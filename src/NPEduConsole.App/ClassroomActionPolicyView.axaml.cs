@@ -9,6 +9,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 {
     internal sealed class Pending
     {
+        internal Guid? CredentialRequest { get; set; }
         public PendingWrite? Write { get; set; }
     }
 
@@ -58,6 +59,8 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         _client = client;
         _school = school;
         _pending = pending;
+        ActionCredentialProgress.LookupRequested += request => LookupCredentialProgress(request);
+        if (_pending.CredentialRequest is { } credentialRequest) ActionCredentialProgress.Open(credentialRequest);
         ActionPolicyContext.Text = school.Name;
         _policyRows =
         [
@@ -83,7 +86,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         };
         ActionPolicyKind.SelectedIndex = 0;
         ActionPolicyUsbLabel.TextChanged += UsbChanged;
-        _verifyStep = pending.Write is not null;
+        _verifyStep = pending.Write is not null || pending.CredentialRequest is not null;
         SizeChanged += (_, args) =>
         {
             _narrow = args.NewSize.Width < 880;
@@ -186,6 +189,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     {
         ClearPreview();
         _scope = null;
+        ManagedBgBanner.IsVisible = false;
         ActionPolicyUsbLabel.Clear();
         ActionPolicyUsbVolumes.ItemsSource = null;
         ActionPolicyUsbRegistry.ItemsSource = null;
@@ -224,8 +228,9 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         ActionPolicySource.Text = savedStatus;
         ActionPolicyInherit.Content = target.ScopeKind == "GRADE" ? "撤下年级默认" : ClassInheritance ? "全部恢复继承" : "恢复继承";
         ActionPolicyUsbRegistry.ItemsSource = scope.UsbKeys.Select(key => new Choice(key.KeyId, key.Label)).ToArray();
-        var evidence = Evidence(scope).ToArray();
+        var evidence = Evidence(scope, _catalog?.SupportsManagedBackgroundPolicy == true).ToArray();
         ActionPolicyScreenEvidence.ItemsSource = evidence.Length == 0 ? new[] {"所选范围当前没有启用的大屏。"} : evidence;
+        UpdateManagedBgMigration(scope);
         ActionPolicyStatus.Text = $"已读取 {scope.Rooms.Length} 个班、{scope.Screens.Length} 台大屏。设备回执可在「逐屏核对」查看。";
         if (_pending.Write is { } pending) ShowPending(pending);
         UpdateActions();
@@ -237,10 +242,15 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         DisplayRule(row, rule);
     }
 
-    private static void DisplayRule(PolicyControls row, ClassroomActionRule? rule)
+    private void DisplayRule(PolicyControls row, ClassroomActionRule? rule)
     {
         var choices = row.IsUninstall ? UninstallModes :
             row.CanUseLegacy || Equals(row.Source.SelectedItem, FollowGrade) ? ClassroomModes : Modes;
+        if (ReferenceEquals(row.Mode, ActionPolicyExitMode) && _catalog?.SupportsManagedBackgroundPolicy == true)
+        {
+            choices = choices.Where(item => item.Id != "ALLOW").ToArray();
+            if (rule?.Mode == "ALLOW") choices = [new("ALLOW", "旧规则 · 允许直接退出"), .. choices];
+        }
         row.Mode.ItemsSource = choices;
         row.Mode.SelectedItem = choices.Single(item => item.Id == (rule?.Mode ?? (row.IsUninstall ? "DENY" : LegacyMode.Id)));
         row.Factor.SelectedItem = Factors.FirstOrDefault(item => item.Id == rule?.Factor) ?? Factors[0];
@@ -488,6 +498,11 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             }
             ct.ThrowIfCancellationRequested();
             _pending.Write = pending;
+            if (change.Operation == "REVOKE_USB")
+            {
+                _verifyStep = true;
+                ActionCredentialProgress.Open(pending.RequestId);
+            }
             _missingReceipt = false;
             ClearPreview();
             UpdateActions();
@@ -544,6 +559,13 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         _pending.Write = null;
         _missingReceipt = false;
         var target = new ClassroomActionTarget(receipt.TermId, receipt.ScopeKind, receipt.ScopeId);
+        if (receipt.Operation == "REVOKE_USB")
+        {
+            _pending.CredentialRequest = receipt.RequestId;
+            _verifyStep = true;
+            ActionCredentialProgress.Open(receipt.RequestId);
+            LookupCredentialProgress(receipt.RequestId);
+        }
         var message = $"本人已发布 · 版本 {receipt.Revision} · {receipt.ChangedClasses} 个班的有效策略变化。回执 {receipt.RequestId:D}。";
         if (!_showingHistory && receipt.Operation == "SET_POLICY" && SelectedTarget is null && _catalog?.Term?.Id == target.TermId)
         {
@@ -688,7 +710,8 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             if (compactRuleSummary)
                 WorkingScope.Text += $" · {ActionPolicySource.Text}{(draft ? " · 草稿未发布" : "")}";
         }
-        StepBar.IsVisible = _narrow && (_scope is not null || _showingHistory || waiting is not null || _preview is not null);
+        StepBar.IsVisible = _narrow && (_verifyStep || _scope is not null || _showingHistory || waiting is not null || _preview is not null);
+        ActionPolicyCredentialJump.IsVisible = _narrow && !_verifyStep && _preview is null;
         EditStepButton.Classes.Set("selected", !_verifyStep);
         VerifyStepButton.Classes.Set("selected", _verifyStep);
         EditStepButton.IsEnabled = !_busy && (waiting is null || _missingReceipt);
@@ -729,7 +752,48 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         string Shown(ClassroomActionRule? rule) => changed.Name == "卸载 NPEduTools" ? UninstallRuleText(rule) : RuleText(rule);
     }
 
-    private static IEnumerable<string> Evidence(ClassroomActionScope scope)
+    private void UpdateManagedBgMigration(ClassroomActionScope scope)
+    {
+        var paired = scope.Screens.Where(screen => screen.DeviceId is not null).ToArray();
+        var rooms = scope.Rooms.ToDictionary(room => room.Id);
+        int ready = paired.Count(screen => screen.ObservationCurrent &&
+            screen.Observed is { Error: null, ManagedBackground: { Startup: "REGISTERED", PolicyPending: false } } receipt &&
+            rooms.TryGetValue(screen.ClassId, out var room) && ReceiptMatches(room.Before, receipt));
+        int review = scope.Rooms.Count(room => room.Before.Actions?.ExitBackground?.Mode == "ALLOW");
+        int missing = scope.Rooms.Count(ExitFactorsMissing);
+        ManagedBgBanner.IsVisible = scope.Rooms.Length > 0 && _catalog?.SupportsManagedBackgroundPolicy == true;
+        ManagedBgSummary.Text = $"登录自启与退出 · {ready} 台设备已回报就绪，{paired.Length - ready} 台待核对";
+        var notices = new List<string>();
+        if (review > 0) notices.Add($"{review} 个班仍设为允许直接退出，请调整为验证或禁止");
+        if (missing > 0) notices.Add($"{missing} 个班缺少所需验证方式");
+        if (notices.Count == 0) notices.Add("无发布规则时使用已配置的本班口令");
+        ManagedBgWarning.Text = string.Join("。", notices) + "。";
+        ManagedBgWarning.IsVisible = true;
+    }
+
+    private static bool ExitFactorsMissing(ClassroomActionRoom room) => room.Before.Actions?.ExitBackground switch
+    {
+        null => !room.PasswordConfigured,
+        { Mode: "VERIFY", Factor: "CLASS_PASSWORD" } => !room.PasswordConfigured,
+        { Mode: "VERIFY", Factor: "USB" } => room.Before.UsbCount == 0,
+        { Mode: "VERIFY", Factor: "ANY" } => !room.PasswordConfigured && room.Before.UsbCount == 0,
+        { Mode: "VERIFY", Factor: "ALL" } => !room.PasswordConfigured || room.Before.UsbCount == 0,
+        _ => false
+    };
+
+    private void FocusExitBackgroundRow(object? sender, RoutedEventArgs e)
+    {
+        if (_scope is null) return;
+        var control = ActionPolicyExitSource.IsVisible ? ActionPolicyExitSource : ActionPolicyExitMode;
+        control.BringIntoView();
+        control.Focus();
+    }
+
+    private static bool ReceiptMatches(ClassroomEffectiveAction policy, ClassroomActionDeviceReceipt receipt) =>
+        receipt.SchemaVersion >= MinimumReceiptSchema(policy) &&
+        receipt.PolicyId == policy.PolicyId && receipt.Revision >= policy.RequiredRevision;
+
+    private static IEnumerable<string> Evidence(ClassroomActionScope scope, bool managedBackgroundSupported)
     {
         foreach (var screen in scope.Screens)
         {
@@ -739,11 +803,20 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             string state = screen.DeviceId is null ? "未配对" :
                 current?.Error is { } error ? PolicyReceiptError(error) :
                 current is not null && current.SchemaVersion < minimumSchema ? UpgradeReceipt(room.Before, current.SchemaVersion) :
-                current is not null && current.PolicyId == room.Before.PolicyId && current.Revision >= room.Before.RequiredRevision ?
+                current is not null && ReceiptMatches(room.Before, current) ?
                     "设备已应用策略" : "等待同步或支持此策略的回执";
             string historical = screen.LastApplied is { } last && screen.LastAppliedAt is { } at ?
                 $" · 上次回报版本 {last.Revision}（{at.ToLocalTime():MM-dd HH:mm:ss}）" : "";
-            yield return $"{room.Name} · {screen.BindingName} · {state}\n{(screen.DeviceName ?? "暂无原生设备")}{historical} · 大屏编号 {screen.BindingId}";
+            string managed = !managedBackgroundSupported || screen.DeviceId is null ? "" : current?.ManagedBackground switch
+            {
+                not null when current.Error is not null || !ReceiptMatches(room.Before, current) => " · 受管状态待核对",
+                { PolicyPending: true } => " · 退出策略待确认",
+                { Startup: "REGISTERED" } => " · 登录启动任务已登记",
+                not null => " · 登录启动未确认",
+                null when current is not null => " · 当前版本未报告受管启动，请核对升级",
+                _ => " · 暂无当前受管回执"
+            };
+            yield return $"{room.Name} · {screen.BindingName} · {state}{managed}\n{(screen.DeviceName ?? "暂无原生设备")}{historical} · 大屏编号 {screen.BindingId}";
         }
     }
 
@@ -850,4 +923,40 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 
     private static string ScopeText(string kind, string name, string id, string? state) =>
         $"{(kind == "GRADE" ? "年级" : "班级")} {name}{(state == "INACTIVE" ? "（已停用）" : state == "MISSING" ? $"（{id}）" : "")}";
+    private void CredentialJumpClicked(object? sender, RoutedEventArgs args)
+    {
+        _verifyStep = true;
+        UpdateActions();
+        ActionCredentialProgress.Reveal();
+    }
+
+    private int _credentialLookup;
+    private async void LookupCredentialProgress(Guid id)
+    {
+        if (_closed) return;
+        int lookup = ++_credentialLookup;
+        ActionCredentialProgress.SetBusy(true);
+        try
+        {
+            var progress = await _client.ReadCredentialProgressAsync(_school.Id, id, _lifetime.Token);
+            if (!_closed && lookup == _credentialLookup) ActionCredentialProgress.ShowProgress(progress);
+        }
+        catch (OperationCanceledException) when (_closed || _lifetime.IsCancellationRequested) { }
+        catch (ConsoleApiException error)
+        {
+            if (_closed || lookup != _credentialLookup) return;
+            if (error.StatusCode is 401 or 403)
+            {
+                AccessLost?.Invoke(error);
+                return;
+            }
+            ActionCredentialProgress.ShowProblem(id, error.StatusCode is 404 or 426
+                ? "查不到本校本人这笔申请，或服务端尚未提供逐屏核对。请核对原编号。"
+                : "暂时无法读取原申请，请稍后用同一编号核对。");
+        }
+        finally
+        {
+            if (!_closed && lookup == _credentialLookup) ActionCredentialProgress.SetBusy(false);
+        }
+    }
 }

@@ -25,7 +25,7 @@ public sealed record ClassroomActionClass(string Id, string Name, string Code, s
 }
 public sealed record ClassroomActionCatalog(string SchoolId, ClassroomActionTerm? Term, ClassroomActionGrade[] Grades, ClassroomActionClass[] Rooms,
     bool SupportsClassroomModeSwitch = false, bool SupportsClassroomActionInheritance = false, bool SupportsManualStudyPolicy = false,
-    bool SupportsManualRecordingPolicy = false, bool SupportsManagedUninstallPolicy = false);
+    bool SupportsManualRecordingPolicy = false, bool SupportsManagedUninstallPolicy = false, bool SupportsManagedBackgroundPolicy = false);
 public sealed record ClassroomActionTarget(string TermId, string ScopeKind, string ScopeId);
 public sealed record ClassroomUsbKey(string KeyId, string Label);
 public sealed record ClassroomActionHistoricalTerm(string Id, string Name, string Status);
@@ -48,7 +48,9 @@ public sealed record ClassroomEffectiveAction(string Source, ClassroomActionRule
     ClassroomActionOrigins? ActionOrigins = null, int? MinimumReceiptSchema = null);
 public sealed record ClassroomActionRoom(string Id, string Name, string Code, bool PasswordConfigured,
     ClassroomEffectiveAction Before, ClassroomEffectiveAction After);
-public sealed record ClassroomActionDeviceReceipt(int SchemaVersion, long? Revision, string? PolicyId, string? Error);
+public sealed record ClassroomManagedBackgroundReceipt(string Startup, string ExitMode, bool PolicyPending);
+public sealed record ClassroomActionDeviceReceipt(int SchemaVersion, long? Revision, string? PolicyId, string? Error,
+    ClassroomManagedBackgroundReceipt? ManagedBackground = null);
 public sealed record ClassroomActionScreen(string ClassId, string BindingId, string BindingName, long BindingRevision,
     string? DeviceId, string? DeviceName, DateTimeOffset? ObservedAt, bool ObservationCurrent, ClassroomActionDeviceReceipt? Observed,
     ClassroomActionDeviceReceipt? LastApplied, DateTimeOffset? LastAppliedAt);
