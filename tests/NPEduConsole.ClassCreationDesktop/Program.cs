@@ -24,6 +24,8 @@ internal static partial class Program
             return CheckSoftwareMaintenancePolling();
         if (args is ["--software-maintenance-retry"])
             return CheckSoftwareMaintenancePolling(retry: true);
+        if (args is ["--website-policy-errors"])
+            return CheckWebsitePolicyErrorsAsync().GetAwaiter().GetResult();
         if (args is ["--live-website-policy", var websiteFixture, var websiteOutput])
             return StartWebsitePolicy(websiteFixture, websiteOutput);
         if (args is ["--live-classroom-credential-progress", var credentialFixture, var credentialOutput])

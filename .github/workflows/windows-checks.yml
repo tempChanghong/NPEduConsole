@@ -39,6 +39,8 @@ jobs:
           dotnet build tests/NPEduConsole.ClassCreationDesktop -c Release --nologo
       - name: Server-status checks
         run: dotnet ./tests/NPEduConsole.Smoke/bin/Release/net10.0/NPEduConsole.Smoke.dll --server-status-checks
+      - name: Website policy response checks
+        run: dotnet ./tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll --website-policy-errors
       - name: Software-maintenance polling
         run: dotnet ./tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll --software-maintenance-poll
       - name: Software-maintenance retry
