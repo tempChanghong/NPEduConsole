@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using NPEduConsole.Core;
 
 internal static partial class ServerStatusSmoke
@@ -178,6 +179,7 @@ internal static partial class ServerStatusSmoke
         }
         catch (OperationCanceledException) when (userCancel.IsCancellationRequested) { }
         await VerifyAuthenticatedAsync(tcpRedirectTarget: trap, ct);
+        await VerifyStudyReceiptSessionAsync(ct);
         Console.WriteLine("PASS: local HTTP server status contracts for account and operations access, backup fallback, credentials, error classification, redirects, and cancellation.");
 
         async Task<ServerStatus> RoundTrip(string body, string status = "200 OK", string contentType = "application/json",
@@ -257,6 +259,82 @@ internal static partial class ServerStatusSmoke
             using var stream = accepted.GetStream();
             await ReadRequestAsync(stream, prefix + path, ct, token, method);
             await WriteResponseAsync(stream, body, status, ct, additionalHeader: additionalHeader);
+        }
+    }
+
+    private static async Task VerifyStudyReceiptSessionAsync(CancellationToken ct)
+    {
+        using var listener = Listen();
+        using var client = new ConsoleClient(Origin(listener));
+        var scope = new StudyEvidenceScope("school-a", "term-a", "class-a");
+        const string initial = "synthetic-previous-session";
+        const string current = "synthetic-current-session";
+        const string path = "/api/v2/npep/schools/school-a/devices/screen-a/study-settings";
+        const string memberships = """
+            {"success":true,"data":[{"role":"ADMIN","school":{"id":"school-a","name":"Fixture","terms":[]}}]}
+            """;
+        var version = new string('a', 64);
+        var body = new
+        {
+            current = new { version, identity = new { deviceId = "screen-a" }, scope },
+            observation = (object?)null, fresh = false, configurationApplied = false,
+            observationAgeMs = (long?)null, receivedAt = (string?)null
+        };
+
+        await Login(initial);
+        var oldReceipt = client.ReadStudyReceiptAsync(scope, "screen-a", ct);
+        using var paused = await listener.AcceptTcpClientAsync(ct);
+        using var oldStream = paused.GetStream();
+        var oldId = await ReadRequestAsync(oldStream, path, ct, initial);
+        var oldDenial = client.ReadStudyReceiptAsync(scope, "screen-a", ct);
+        using var rejected = await listener.AcceptTcpClientAsync(ct);
+        using var rejectedStream = rejected.GetStream();
+        await ReadRequestAsync(rejectedStream, path, ct, initial);
+
+        var logout = client.LogoutAsync(ct);
+        await OrdinaryReply("/accounts/logout", "POST", initial, """{"success":true}""");
+        await logout;
+        await Login(current);
+        await ReplyReceipt(oldStream, oldId);
+        await Expect(409, "STUDY_RECEIPT_SESSION_CHANGED", () => oldReceipt);
+        await WriteResponseAsync(rejectedStream, "{}", "401 Unauthorized", ct);
+        using var doNotProbe = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        doNotProbe.CancelAfter(TimeSpan.FromSeconds(3));
+        await Expect(409, "STUDY_RECEIPT_SESSION_CHANGED", () => oldDenial.WaitAsync(doNotProbe.Token));
+        Check(!listener.Pending(), "an old session's denial does not start a device overview probe");
+
+        var fresh = client.ReadStudyReceiptAsync(scope, "screen-a", ct);
+        using var freshRequest = await listener.AcceptTcpClientAsync(ct);
+        using var freshStream = freshRequest.GetStream();
+        var freshId = await ReadRequestAsync(freshStream, path, ct, current);
+        await ReplyReceipt(freshStream, freshId);
+        Check((await fresh).Current.Version == version, "a new session still reads its own classroom receipt");
+        Console.WriteLine("PASS: late classroom receipt cannot cross the account session.");
+
+        async Task Login(string token)
+        {
+            var login = client.LoginAsync("FIXTURE", "admin", "fixture-password", ct);
+            await OrdinaryReply("/accounts/local/login", "POST", null,
+                JsonSerializer.Serialize(new { success = true, data = new { access_token = token } }));
+            await OrdinaryReply("/api/v2/me/schools", "GET", token, memberships);
+            Check((await login).Count == 1, "fixture account has school access");
+        }
+
+        async Task OrdinaryReply(string route, string method, string? token, string response)
+        {
+            using var accepted = await listener.AcceptTcpClientAsync(ct);
+            using var stream = accepted.GetStream();
+            await ReadRequestAsync(stream, route, ct, token, method);
+            await WriteResponseAsync(stream, response, "200 OK", ct);
+        }
+
+        Task ReplyReceipt(Stream stream, string? requestId)
+        {
+            Check(Guid.TryParse(requestId, out _), "receipt request carries a correlation ID");
+            return WriteResponseAsync(stream, JsonSerializer.Serialize(new
+            {
+                protocolVersion = "0.10", requestId, serverTime = "2026-11-29T00:00:00Z", data = body
+            }, JsonSerializerOptions.Web), "200 OK", ct);
         }
     }
 
@@ -340,20 +418,23 @@ internal static partial class ServerStatusSmoke
 
     private static string Origin(TcpListener listener, string host = "127.0.0.1") => $"http://{host}:{((IPEndPoint)listener.LocalEndpoint).Port}";
 
-    private static async Task ReadRequestAsync(Stream stream, string path, CancellationToken token, string? expectedBearer = FixtureToken, string method = "GET")
+    private static async Task<string?> ReadRequestAsync(Stream stream, string path, CancellationToken token, string? expectedBearer = FixtureToken, string method = "GET")
     {
         using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
         Check(await reader.ReadLineAsync(token) == $"{method} {path} HTTP/1.1", "request uses the expected route with no query");
         string? authorization = null;
+        string? requestId = null;
         int contentLength = 0;
         while (await reader.ReadLineAsync(token) is { Length: > 0 } header)
         {
             if (header.StartsWith("Authorization:", StringComparison.OrdinalIgnoreCase)) authorization = header[14..].Trim();
+            if (header.StartsWith("X-Request-Id:", StringComparison.OrdinalIgnoreCase)) requestId = header[13..].Trim();
             if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
                 contentLength = int.Parse(header[15..], CultureInfo.InvariantCulture);
         }
         if (contentLength > 0) await reader.ReadBlockAsync(new char[contentLength].AsMemory(), token);
         Check(authorization == (expectedBearer is null ? null : "Bearer " + expectedBearer), "only the expected synthetic Bearer is sent");
+        return requestId;
     }
 
     private static async Task WriteResponseAsync(Stream stream, string body, string status, CancellationToken ct,

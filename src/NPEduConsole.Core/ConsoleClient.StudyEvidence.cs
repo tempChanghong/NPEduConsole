@@ -8,20 +8,36 @@ public sealed partial class ConsoleClient
     {
         var started = Stopwatch.GetTimestamp();
         var path = $"api/v2/npep/schools/{Segment(scope.SchoolId)}/devices/{Segment(deviceId)}/study-settings";
-        var token = CurrentSession.Token;
+        var session = CurrentSession;
         StudyEvidenceReceipt result;
-        try { result = await RequestAsync<StudyEvidenceReceipt>(HttpMethod.Get, path, token, ct, version: "0.10"); }
-        catch (ConsoleApiException error) when (error.StatusCode == 401)
+        try { result = await RequestAsync<StudyEvidenceReceipt>(HttpMethod.Get, path, session.Token, ct, version: "0.10"); }
+        catch (ConsoleApiException error)
         {
+            RequireCurrentSession();
+            if (error.StatusCode != 401) throw;
             // KV also returns 401 for an expired device while the school account is still valid.
-            await RequestAsync<OverviewPage>(HttpMethod.Get, $"api/v2/npep/schools/{Segment(scope.SchoolId)}/device-overview?limit=1",
-                token, ct, version: "0.1");
+            try
+            {
+                await RequestAsync<OverviewPage>(HttpMethod.Get, $"api/v2/npep/schools/{Segment(scope.SchoolId)}/device-overview?limit=1",
+                    session.Token, ct, version: "0.1");
+            }
+            catch (ConsoleApiException) { RequireCurrentSession(); throw; }
+            RequireCurrentSession();
             throw new ConsoleApiException(409, "大屏绑定已失效，请刷新班级列表。");
         }
+        RequireCurrentSession();
         if (result.Current.Scope != scope || result.Current.Identity.DeviceId != deviceId ||
             result.Current.Version.Length != 64 || !result.Current.Version.All(char.IsAsciiHexDigitLower))
             throw InvalidResponse();
         return result with { RequestStarted = started };
+
+        void RequireCurrentSession()
+        {
+            ct.ThrowIfCancellationRequested();
+            // A previous account's late 401 must not send the current account back to login.
+            if (!ReferenceEquals(session, _session))
+                throw new ConsoleApiException(409, "登录会话已改变，请在当前会话中重新读取教室回执。", "STUDY_RECEIPT_SESSION_CHANGED");
+        }
     }
 
     public async Task<StudyReportPage> ReadStudyReportsAsync(StudyEvidenceScope scope, string? cursor, CancellationToken ct,
