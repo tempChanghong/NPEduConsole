@@ -26,6 +26,8 @@ internal static partial class Program
             return CheckSoftwareMaintenancePolling(retry: true);
         if (args is ["--live-website-policy", var websiteFixture, var websiteOutput])
             return StartWebsitePolicy(websiteFixture, websiteOutput);
+        if (args is ["--live-classroom-credential-progress", var credentialFixture, var credentialOutput])
+            return StartCredentialProgress(credentialFixture, credentialOutput);
         if (args is ["--live-classroom-action-policy", var classroomActionFixture, var classroomActionOutput])
             return StartClassroomActionPolicy(classroomActionFixture, classroomActionOutput);
         if (args is ["--live-school-overview", var overviewFixture, var overviewOutput])

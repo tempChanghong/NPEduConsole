@@ -16,7 +16,7 @@ internal static class DeviceConnectionsNative
             if (!OperatingSystem.IsWindows() || !new Uri(origin).IsLoopback ||
                 fixture.Text("kind") != "DEVICE_CONNECTIONS_DISPOSABLE_DATABASE") return 2;
             var binding = fixture.Text("bindingId");
-            if (phase is "equipment" or "classroom-actions")
+            if (phase is "equipment" or "classroom-actions" or "credential-progress")
             {
                 step = "start Host device policy";
                 var equipment = Path.Combine(root, "host-equipment");
@@ -33,6 +33,26 @@ internal static class DeviceConnectionsNative
                 await using var runtime = new NpepRuntime(root, "device-connections-acceptance",
                     () => new(Protocol.Version, Guid.NewGuid(), "Succeeded", null, "Acceptance"), study: study, schoolManagement: management);
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(55));
+                if (phase == "credential-progress")
+                {
+                    step = "await durable credential and policy proof";
+                    long revision = fixture.Number("expectedVersion");
+                    string policyId = fixture.Text("policyId");
+                    while (true)
+                    {
+                        var observed = management.ObserveSchool();
+                        var credential = observed["credentialReceipt"] as JsonObject;
+                        var action = observed["actionPolicyReceipt"] as JsonObject;
+                        if (credential?["appliedRevision"]?.GetValue<long>() == revision && credential["error"] is null &&
+                            action?["policyId"]?.GetValue<string>() == policyId && action["error"] is null &&
+                            File.Exists(fixture.Text("observed")))
+                        {
+                            Console.WriteLine($"PASS native credential {revision} and effective action policy on {binding}.");
+                            return 0;
+                        }
+                        await Task.Delay(100, deadline.Token);
+                    }
+                }
                 if (phase == "classroom-actions")
                 {
                     string? switchMode = fixture["switchMode"]?.GetValue<string>();

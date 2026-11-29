@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="NPEduConsole.App.DeviceConnectionsView">
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.DeviceConnectionsView">
   <UserControl.Styles>
     <Style Selector="Button.action.approval-step">
       <Setter Property="MinHeight" Value="30" />
@@ -76,6 +76,7 @@
                 </StackPanel>
               </StackPanel>
             </Border>
+            <local:CredentialProgressCard x:Name="ConnectionCredentialProgress" />
             <Border Classes="card" Padding="12">
               <StackPanel Spacing="7">
                 <TextBlock Text="全校或年级批量办理" Classes="label" />
