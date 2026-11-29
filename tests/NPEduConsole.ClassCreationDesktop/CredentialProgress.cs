@@ -113,13 +113,21 @@ internal static partial class Program
                 var panel = Find<StackPanel>(card, "ScreenRowsPanel");
                 Check(panel.Children.Count == expected.Screens.Count && TopLevel.GetTopLevel(card) == main &&
                       desktop.Windows.Count(window => window.IsVisible) == 1, "two original rows on the original main window");
+                int rebound = expected.Screens.Count(screen => screen.Status == "REBOUND");
+                if (rebound > 0)
+                {
+                    string summary = Find<TextBlock>(card, "ResultSummaryText").Text ?? "";
+                    Check(summary.Contains($"原范围或绑定已变化 {rebound} 屏", StringComparison.Ordinal) &&
+                          !summary.Contains("暂缺确认", StringComparison.Ordinal),
+                        "known scope or binding changes are not counted as awaiting a receipt");
+                }
                 for (int i = 0; i < expected.Screens.Count; i++)
                 {
                     var row = expected.Screens[i];
                     var texts = panel.Children[i].GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text ?? "").ToArray();
                     var state = row.Status switch
                     {
-                        "APPLIED" => "已生效", "WAITING" => "待同步", "REBOUND" => "原绑定已变更", "SUPERSEDED" => "已应用后续版本",
+                        "APPLIED" => "已生效", "WAITING" => "待同步", "REBOUND" => "原范围或绑定已变化", "SUPERSEDED" => "已应用后续版本",
                         _ => throw new InvalidDataException(row.Status)
                     };
                     Check(texts.Any(text => text.Contains(row.BindingName, StringComparison.Ordinal)) &&

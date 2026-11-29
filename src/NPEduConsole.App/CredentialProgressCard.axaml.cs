@@ -277,7 +277,7 @@ public sealed partial class CredentialProgressCard : UserControl
 
     private static string FormatSummary(IReadOnlyList<CredentialProgressScreen> screens)
     {
-        int total = 0, applied = 0, error = 0, superseded = 0, pending = 0;
+        int total = 0, applied = 0, error = 0, superseded = 0, rebound = 0, pending = 0;
         foreach (var screen in screens)
         {
             if (screen is null) continue;
@@ -287,15 +287,17 @@ public sealed partial class CredentialProgressCard : UserControl
                 case "APPLIED": applied++; break;
                 case "ERROR": error++; break;
                 case "SUPERSEDED": superseded++; break;
+                case "REBOUND": rebound++; break;
                 default: pending++; break;
             }
         }
 
         if (total == 0) return "原批次无待核对大屏";
 
-        var parts = new List<string>(4) { $"原批次已确认 {applied} / {total} 屏" };
+        var parts = new List<string>(5) { $"原批次已确认 {applied} / {total} 屏" };
         if (error > 0) parts.Add($"设备已报错 {error} 屏");
         if (superseded > 0) parts.Add($"已由更新批次覆盖 {superseded} 屏");
+        if (rebound > 0) parts.Add($"原范围或绑定已变化 {rebound} 屏");
         if (pending > 0) parts.Add($"暂缺确认 {pending} 屏");
         return string.Join(" · ", parts);
     }
@@ -378,7 +380,7 @@ public sealed partial class CredentialProgressCard : UserControl
         "ERROR" => ("设备已报错", "error", "error", "报错回执"),
         "SUPERSEDED" => ("已应用后续版本", "muted", "muted", "记录"),
         "WAITING" => ("待同步或缺新回执", "pending", "warning", "最近观测"),
-        "REBOUND" => ("原绑定已变更或失效", "attention", "warning", "记录"),
+        "REBOUND" => ("原范围或绑定已变化", "attention", "warning", "记录"),
         "UNPAIRED" => ("发起时未配对", "muted", "muted", "记录"),
         _ => (string.IsNullOrWhiteSpace(rawStatus) ? "状态未知（暂缺证据）" : $"{rawStatus.Trim()}（暂缺证据）",
               "muted", "muted", "记录")
