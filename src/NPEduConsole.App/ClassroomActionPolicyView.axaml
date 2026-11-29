@@ -65,6 +65,17 @@
                     <TextBlock x:Name="ActionPolicyFollowNote" Classes="muted" Text="跟随项随年级更新" VerticalAlignment="Center" IsVisible="False" />
                   </WrapPanel>
                 </DockPanel>
+                <Border x:Name="ManagedBgBanner" IsVisible="False" Background="{DynamicResource FieldBrush}"
+                        CornerRadius="6" Padding="9,6" Margin="0,0,0,3">
+                  <DockPanel LastChildFill="True">
+                    <Button x:Name="ManagedBgFocusExit" DockPanel.Dock="Right" Classes="action policy-step"
+                            Content="定位退出规则" Click="FocusExitBackgroundRow" Margin="8,0,0,0" />
+                    <StackPanel Spacing="2">
+                      <TextBlock x:Name="ManagedBgSummary" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock x:Name="ManagedBgWarning" Classes="muted" TextWrapping="Wrap" IsVisible="False" />
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
                 <Border Classes="card" Padding="9,6">
                   <Grid x:Name="ActionPolicyRuleGrid" Classes="compact-policy" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="1.18*,Auto,1.18*,1.1*" RowSpacing="3" ColumnSpacing="7">
                     <TextBlock Text="停止本场学校监测" VerticalAlignment="Center" TextWrapping="Wrap" />
