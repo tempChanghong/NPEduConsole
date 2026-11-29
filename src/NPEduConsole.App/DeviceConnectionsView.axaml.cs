@@ -8,6 +8,7 @@ public sealed partial class DeviceConnectionsView : UserControl
 {
     internal sealed class Pending
     {
+        internal Guid? CredentialRequest { get; set; }
         public ConnectionBatch? Batch { get; set; }
         public Dictionary<Guid, TrackedApproval> Approvals { get; } = [];
     }
@@ -40,6 +41,8 @@ public sealed partial class DeviceConnectionsView : UserControl
         _school = school;
         _initialTarget = initialTarget;
         _pending = pending;
+        ConnectionCredentialProgress.LookupRequested += request => LookupCredentialProgress(request);
+        if (_pending.CredentialRequest is { } credentialRequest) ConnectionCredentialProgress.Open(credentialRequest);
         _ready = true;
         ConnectionTabs.SelectedIndex = pending.Approvals.Count > 0 && initialTarget is null ? 1 : 0;
         _showOriginalApproval = ConnectionTabs.SelectedIndex == 1;
@@ -285,9 +288,16 @@ public sealed partial class DeviceConnectionsView : UserControl
             ClearSecret();
             _admission = null;
             ConnectionAdmissionState.Text = "正在保存，结果待核对。";
-            await _client.UpdateConnectionAdmissionAsync(snapshot, enabled, secret, Guid.NewGuid(), ct);
+            var requestId = Guid.NewGuid();
+            if (secret is not null)
+            {
+                _pending.CredentialRequest = requestId;
+                ConnectionCredentialProgress.Open(requestId);
+            }
+            await _client.UpdateConnectionAdmissionAsync(snapshot, enabled, secret, requestId, ct);
             Changed = true;
-            SetMessage("学校已保存逐屏设置。");
+            SetMessage(secret is null ? "学校已保存逐屏设置。" : "学校已保存新的班级口令，可按原申请逐屏核对。");
+            if (secret is not null) LookupCredentialProgress(requestId);
             EnableReadWhileChecking();
             await ReadAdmissionAsync(ct);
         }, writing: true);
@@ -418,5 +428,34 @@ public sealed partial class DeviceConnectionsView : UserControl
         ConnectionBatchApply.IsEnabled = !_busy && ConnectionBatchConfirmed.IsChecked == true;
         RenderApproval(tab);
         RenderEquipment(tab);
+    }
+    private int _credentialLookup;
+    private async void LookupCredentialProgress(Guid id)
+    {
+        if (_closed) return;
+        int lookup = ++_credentialLookup;
+        ConnectionCredentialProgress.SetBusy(true);
+        try
+        {
+            var progress = await _client.ReadCredentialProgressAsync(_school.Id, id, _lifetime.Token);
+            if (!_closed && lookup == _credentialLookup) ConnectionCredentialProgress.ShowProgress(progress);
+        }
+        catch (OperationCanceledException) when (_closed || _lifetime.IsCancellationRequested) { }
+        catch (ConsoleApiException error)
+        {
+            if (_closed || lookup != _credentialLookup) return;
+            if (error.StatusCode is 401 or 403)
+            {
+                AccessLost?.Invoke(error);
+                return;
+            }
+            ConnectionCredentialProgress.ShowProblem(id, error.StatusCode is 404 or 426
+                ? "查不到本校本人这笔申请，或服务端尚未提供逐屏核对。请核对原编号。"
+                : "暂时无法读取原申请，请稍后用同一编号核对。");
+        }
+        finally
+        {
+            if (!_closed && lookup == _credentialLookup) ConnectionCredentialProgress.SetBusy(false);
+        }
     }
 }

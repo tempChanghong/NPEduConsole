@@ -9,6 +9,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 {
     internal sealed class Pending
     {
+        internal Guid? CredentialRequest { get; set; }
         public PendingWrite? Write { get; set; }
     }
 
@@ -58,6 +59,8 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         _client = client;
         _school = school;
         _pending = pending;
+        ActionCredentialProgress.LookupRequested += request => LookupCredentialProgress(request);
+        if (_pending.CredentialRequest is { } credentialRequest) ActionCredentialProgress.Open(credentialRequest);
         ActionPolicyContext.Text = school.Name;
         _policyRows =
         [
@@ -83,7 +86,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         };
         ActionPolicyKind.SelectedIndex = 0;
         ActionPolicyUsbLabel.TextChanged += UsbChanged;
-        _verifyStep = pending.Write is not null;
+        _verifyStep = pending.Write is not null || pending.CredentialRequest is not null;
         SizeChanged += (_, args) =>
         {
             _narrow = args.NewSize.Width < 880;
@@ -488,6 +491,11 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             }
             ct.ThrowIfCancellationRequested();
             _pending.Write = pending;
+            if (change.Operation == "REVOKE_USB")
+            {
+                _verifyStep = true;
+                ActionCredentialProgress.Open(pending.RequestId);
+            }
             _missingReceipt = false;
             ClearPreview();
             UpdateActions();
@@ -544,6 +552,13 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         _pending.Write = null;
         _missingReceipt = false;
         var target = new ClassroomActionTarget(receipt.TermId, receipt.ScopeKind, receipt.ScopeId);
+        if (receipt.Operation == "REVOKE_USB")
+        {
+            _pending.CredentialRequest = receipt.RequestId;
+            _verifyStep = true;
+            ActionCredentialProgress.Open(receipt.RequestId);
+            LookupCredentialProgress(receipt.RequestId);
+        }
         var message = $"本人已发布 · 版本 {receipt.Revision} · {receipt.ChangedClasses} 个班的有效策略变化。回执 {receipt.RequestId:D}。";
         if (!_showingHistory && receipt.Operation == "SET_POLICY" && SelectedTarget is null && _catalog?.Term?.Id == target.TermId)
         {
@@ -688,7 +703,8 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             if (compactRuleSummary)
                 WorkingScope.Text += $" · {ActionPolicySource.Text}{(draft ? " · 草稿未发布" : "")}";
         }
-        StepBar.IsVisible = _narrow && (_scope is not null || _showingHistory || waiting is not null || _preview is not null);
+        StepBar.IsVisible = _narrow && (_verifyStep || _scope is not null || _showingHistory || waiting is not null || _preview is not null);
+        ActionPolicyCredentialJump.IsVisible = _narrow && !_verifyStep && _preview is null;
         EditStepButton.Classes.Set("selected", !_verifyStep);
         VerifyStepButton.Classes.Set("selected", _verifyStep);
         EditStepButton.IsEnabled = !_busy && (waiting is null || _missingReceipt);
@@ -850,4 +866,40 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 
     private static string ScopeText(string kind, string name, string id, string? state) =>
         $"{(kind == "GRADE" ? "年级" : "班级")} {name}{(state == "INACTIVE" ? "（已停用）" : state == "MISSING" ? $"（{id}）" : "")}";
+    private void CredentialJumpClicked(object? sender, RoutedEventArgs args)
+    {
+        _verifyStep = true;
+        UpdateActions();
+        ActionCredentialProgress.Reveal();
+    }
+
+    private int _credentialLookup;
+    private async void LookupCredentialProgress(Guid id)
+    {
+        if (_closed) return;
+        int lookup = ++_credentialLookup;
+        ActionCredentialProgress.SetBusy(true);
+        try
+        {
+            var progress = await _client.ReadCredentialProgressAsync(_school.Id, id, _lifetime.Token);
+            if (!_closed && lookup == _credentialLookup) ActionCredentialProgress.ShowProgress(progress);
+        }
+        catch (OperationCanceledException) when (_closed || _lifetime.IsCancellationRequested) { }
+        catch (ConsoleApiException error)
+        {
+            if (_closed || lookup != _credentialLookup) return;
+            if (error.StatusCode is 401 or 403)
+            {
+                AccessLost?.Invoke(error);
+                return;
+            }
+            ActionCredentialProgress.ShowProblem(id, error.StatusCode is 404 or 426
+                ? "查不到本校本人这笔申请，或服务端尚未提供逐屏核对。请核对原编号。"
+                : "暂时无法读取原申请，请稍后用同一编号核对。");
+        }
+        finally
+        {
+            if (!_closed && lookup == _credentialLookup) ActionCredentialProgress.SetBusy(false);
+        }
+    }
 }

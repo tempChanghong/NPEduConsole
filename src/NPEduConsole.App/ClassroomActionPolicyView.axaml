@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             x:Class="NPEduConsole.App.ClassroomActionPolicyView">
+             xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.ClassroomActionPolicyView">
   <UserControl.Styles>
     <Style Selector="Grid.compact-policy ComboBox">
       <Setter Property="MinHeight" Value="31" />
@@ -155,13 +155,16 @@
       </Grid>
 
       <Grid x:Name="VerifyPane" Grid.Column="1">
-        <Grid x:Name="ActionPolicyEvidencePane" RowDefinitions="Auto,Auto,*" RowSpacing="6">
+        <ScrollViewer x:Name="ActionPolicyEvidencePane" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="6">
           <TextBlock x:Name="EvidenceHeading" Text="逐屏核对" FontWeight="SemiBold" TextWrapping="Wrap" />
-          <TextBlock x:Name="EvidenceEmpty" Grid.Row="1" Text="读取范围后，可在这里查看逐屏策略回执。" Classes="muted" TextWrapping="Wrap" />
-          <ListBox x:Name="ActionPolicyScreenEvidence" Grid.Row="2" Classes="object-list" Background="Transparent" AutomationProperties.Name="逐屏策略回执">
+          <TextBlock x:Name="EvidenceEmpty" Text="读取范围后，可在这里查看逐屏策略回执。" Classes="muted" TextWrapping="Wrap" />
+          <local:CredentialProgressCard x:Name="ActionCredentialProgress" />
+          <ListBox x:Name="ActionPolicyScreenEvidence" MaxHeight="280" Classes="object-list" Background="Transparent" AutomationProperties.Name="逐屏策略回执">
             <ListBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding .}" TextWrapping="Wrap" Margin="4" /></DataTemplate></ListBox.ItemTemplate>
           </ListBox>
-        </Grid>
+          </StackPanel>
+        </ScrollViewer>
 
         <Grid x:Name="ActionPolicyReviewPane" IsVisible="False" RowDefinitions="Auto,*" RowSpacing="8">
           <TextBlock x:Name="ActionPolicyReviewSummary" Classes="label" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
@@ -179,6 +182,7 @@
         <DockPanel LastChildFill="False">
           <WrapPanel ItemSpacing="8" LineSpacing="4">
             <Button x:Name="ActionPolicyClose" Classes="action" Content="返回教室设备" Click="CloseClicked" />
+            <Button x:Name="ActionPolicyCredentialJump" Classes="action" Content="凭据变更核对" Click="CredentialJumpClicked" IsVisible="False" />
             <Button x:Name="ActionPolicyRefresh" Classes="action" Content="刷新范围与回执" Click="RefreshClicked" />
           </WrapPanel>
           <WrapPanel DockPanel.Dock="Right" ItemSpacing="8" LineSpacing="4">
