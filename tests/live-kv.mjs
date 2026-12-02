@@ -68,7 +68,7 @@ import {verifyClassroomActionPolicyConsole} from './classroom-action-policy-fixt
 const [checkout, binaries, mode, policySmokeAssembly, ...extra] = process.argv.slice(2);
 assert.ok(!extra.length && (!policySmokeAssembly || (mode === '--policy-compatibility' && policySmokeAssembly.endsWith('.dll'))),
   'An optional prebuilt smoke DLL is supported only by --policy-compatibility.');
-assert.ok(checkout && binaries && (!mode || ['--policy-compatibility', '--website-policy', '--website-policy-product', '--classroom-action-native', '--classroom-credential-progress', '--classroom-action-policy', '--classroom-action-policy-db', '--serve', '--local-authorization', '--serve-local-authorization',
+assert.ok(checkout && binaries && (!mode || ['--study-editor-receipt', '--policy-compatibility', '--website-policy', '--website-policy-product', '--classroom-action-native', '--classroom-credential-progress', '--classroom-action-policy', '--classroom-action-policy-db', '--serve', '--local-authorization', '--serve-local-authorization',
   '--software-update', '--serve-software-update', '--class-admission', '--serve-class-admission',
   '--class-study', '--serve-class-study', '--server-status', '--school-audit', '--serve-school-audit', '--class-roster', '--serve-class-roster',
   '--class-creation', '--serve-class-creation', '--grade-creation', '--grade-rename', '--class-batch', '--class-maintenance', '--school-overview', '--school-opening', '--staff-configuration',
@@ -681,6 +681,22 @@ async function runFixture() {
     instance.once('error', rej);
   });
   const origin = 'http://127.0.0.1:' + server.address().port;
+  if (mode === '--study-editor-receipt') {
+    const project = fileURLToPath(new URL('./NPEduConsole.ClassCreationDesktop/NPEduConsole.ClassCreationDesktop.csproj', import.meta.url));
+    const access = join(directory, 'desktop.json');
+    await writeFile(access, JSON.stringify({origin, schoolId: fixture.school.id, schoolCode: fixture.school.code, password: fixture.pin}),
+      {mode: 0o600});
+    await runDesktop(project, ['--live-school-study-editor-receipt', access]);
+    const receipts = await prisma.npepStudySettingRequest.findMany({where: {schoolId: fixture.school.id}});
+    const settings = await prisma.npepStudySetting.findMany({where: {schoolId: fixture.school.id, termId: fixture.term.id}});
+    assert.equal(receipts.length, 2);
+    assert.deepEqual(new Set(settings.map(row => row.targetId)), new Set(fixture.classes.slice(0, 2)));
+    assert.ok(settings.length === 2 && settings.every(row => row.revision === 1 && row.targetType === 'CLASS'));
+    assert.ok(receipts.every(row => row.actorId === fixture.managerId && row.result.revision === 1 &&
+      settings.some(setting => setting.targetId === row.result.targetId)));
+    console.log('PASS C03 PostgreSQL: two original requests, one persisted revision per class, and no repeat write.');
+    return;
+  }
   if (mode === '--policy-compatibility') {
     const {verifyPolicyCompatibility} = await import('./policy-compatibility-fixture.mjs');
     const smoke = policySmokeAssembly ? resolve(policySmokeAssembly) :

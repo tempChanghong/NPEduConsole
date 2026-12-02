@@ -26,6 +26,14 @@ internal static partial class Program
             return CheckSoftwareMaintenancePolling(retry: true);
         if (args is ["--website-policy-errors"])
             return CheckWebsitePolicyRecovery();
+        if (args is ["--school-study-editor-receipt"])
+            return CheckSchoolStudyEditorReceipt();
+        if (args is ["--live-school-study-editor-receipt", var studyReceiptFixture])
+            return CheckSchoolStudyEditorReceipt(studyReceiptFixture);
+        if (args is ["--course-group-source-recovery"])
+            return CheckCourseGroupSourceRecovery();
+        if (args is ["--study-display-refresh-recovery"])
+            return CheckStudyDisplayRefreshRecovery();
         if (args is ["--live-website-policy", var websiteFixture, var websiteOutput])
             return StartWebsitePolicy(websiteFixture, websiteOutput);
         if (args is ["--live-classroom-credential-progress", var credentialFixture, var credentialOutput])

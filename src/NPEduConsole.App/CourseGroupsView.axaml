@@ -87,6 +87,8 @@
               <StackPanel Spacing="6">
                 <TextBlock x:Name="CourseSourcesHeading" Text="来源行政班" FontSize="17" Classes="label"/>
                 <TextBlock x:Name="CourseSourcesEmpty" TextWrapping="Wrap" Classes="muted"/>
+                <TextBlock x:Name="CourseSourcesWarning" Text="已选包含不可用的行政班，请取消勾选后再继续。" TextWrapping="Wrap"
+                           Foreground="{DynamicResource ErrorBrush}" AutomationProperties.LiveSetting="Polite" IsVisible="False"/>
                 <StackPanel x:Name="CourseSourceRows" Spacing="5"/>
               </StackPanel>
             </Border>
