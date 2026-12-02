@@ -65,8 +65,10 @@ import {verifyStudyDisplay} from './study-display-fixture.mjs';
 import {verifyDeviceFieldActions} from './device-field-actions-fixture.mjs';
 import {verifyClassroomActionPolicyConsole} from './classroom-action-policy-fixture.mjs';
 
-const [checkout, binaries, mode] = process.argv.slice(2);
-assert.ok(checkout && binaries && (!mode || ['--website-policy', '--website-policy-product', '--classroom-action-native', '--classroom-credential-progress', '--classroom-action-policy', '--classroom-action-policy-db', '--serve', '--local-authorization', '--serve-local-authorization',
+const [checkout, binaries, mode, policySmokeAssembly, ...extra] = process.argv.slice(2);
+assert.ok(!extra.length && (!policySmokeAssembly || (mode === '--policy-compatibility' && policySmokeAssembly.endsWith('.dll'))),
+  'An optional prebuilt smoke DLL is supported only by --policy-compatibility.');
+assert.ok(checkout && binaries && (!mode || ['--policy-compatibility', '--website-policy', '--website-policy-product', '--classroom-action-native', '--classroom-credential-progress', '--classroom-action-policy', '--classroom-action-policy-db', '--serve', '--local-authorization', '--serve-local-authorization',
   '--software-update', '--serve-software-update', '--class-admission', '--serve-class-admission',
   '--class-study', '--serve-class-study', '--server-status', '--school-audit', '--serve-school-audit', '--class-roster', '--serve-class-roster',
   '--class-creation', '--serve-class-creation', '--grade-creation', '--grade-rename', '--class-batch', '--class-maintenance', '--school-overview', '--school-opening', '--staff-configuration',
@@ -522,7 +524,8 @@ async function verifyServerStatus(origin, fixture, databasePort) {
 function runDesktop(project, args) {
   return new Promise((res, rej) => {
     // The KV HTTP listener and database pool run on this event loop.
-    const client = spawn('dotnet', ['run', '--project', project, '-c', 'Release', '--', ...args],
+    const command = project.endsWith('.dll') ? [project, ...args] : ['run', '--project', project, '-c', 'Release', '--', ...args];
+    const client = spawn('dotnet', command,
       { windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
     client.once('error', rej);
     client.once('close', code => code === 0 ? res() : rej(new Error('Desktop client smoke failed: ' + code)));
@@ -678,6 +681,13 @@ async function runFixture() {
     instance.once('error', rej);
   });
   const origin = 'http://127.0.0.1:' + server.address().port;
+  if (mode === '--policy-compatibility') {
+    const {verifyPolicyCompatibility} = await import('./policy-compatibility-fixture.mjs');
+    const smoke = policySmokeAssembly ? resolve(policySmokeAssembly) :
+      fileURLToPath(new URL('./NPEduConsole.Smoke/NPEduConsole.Smoke.csproj', import.meta.url));
+    return verifyPolicyCompatibility({prisma, origin, directory, fixture,
+      runSmoke: access => runDesktop(smoke, [access, '--policy-compatibility'])});
+  }
   if (mode === '--classroom-credential-progress') {
     const {verifyCredentialProgress} = await import('./classroom-credential-progress-fixture.mjs');
     const native = fileURLToPath(new URL('./NPEduConsole.TermPreparationNative/NPEduConsole.TermPreparationNative.csproj', import.meta.url));
