@@ -65,14 +65,14 @@ internal static partial class Program
         kv.MapPost(path + "/begin", () =>
         {
             int number = Interlocked.Increment(ref begins);
-            return Envelope(new { requestId = new string((char)('a' + number - 1), 43), expiresInSeconds = number == 3 ? 1 : 30 });
+            return Envelope(new { requestId = new string((char)('a' + number - 1), 43), expiresInSeconds = number is 3 or 6 ? 1 : 30 });
         });
         kv.MapPost(path + "/{id}/claim", async (string id, HttpContext context) =>
         {
             using var data = await JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted);
             polls.Enqueue((id, data.RootElement.GetProperty("verifier").GetString()));
             int attempt = polls.Count(row => row.Id == id);
-            if (id[0] == 'a' && attempt is 1 or 3) return Envelope(new { state = "PENDING" });
+            if (id[0] == 'a' && attempt is 1 or 3 || id[0] == 'f') return Envelope(new { state = "PENDING" });
             if (id[0] == 'a' && attempt == 2 || id[0] == 'c') return Results.StatusCode(503);
             if (id[0] == 'b') return Results.Json(new { code = "OAUTH_DESKTOP_DECLINED" }, statusCode: 409);
             if (id[0] == 'd')
@@ -179,8 +179,9 @@ internal static partial class Program
                 Click(terminalLogin);
                 await Until(() => terminalFeedback.Text?.Contains("过期") == true && terminalLogin.IsEffectivelyVisible &&
                     cancelRequests.Any(id => id[0] == 'c'), "the original expires during an outage");
-                Check(polls.Count(row => row.Id[0] == 'b') == 1 && polls.Count(row => row.Id[0] == 'c') == 1,
-                    "denied or expired requests must not be polled again");
+                Check(polls.Count(row => row.Id[0] == 'b') == 1, "a declined request must not be polled again");
+                int outagePolls = polls.Count(row => row.Id[0] == 'c');
+                Check(outagePolls == 1, $"an expiring request in an outage must be polled once, got {outagePolls}");
                 Click(terminalLogin);
                 await Until(() => polls.Any(row => row.Id[0] == 'd') && terminalCancel.IsEffectivelyVisible, "hold a claim in flight");
                 Click(terminalCancel);
@@ -193,7 +194,12 @@ internal static partial class Program
                 await Until(() => terminalFeedback.Text?.Contains("不兼容") == true && terminalLogin.IsEffectivelyVisible &&
                     cancelRequests.Any(id => id[0] == 'e'), "malformed success is terminal");
                 Check(polls.Count(row => row.Id[0] == 'e') == 1, "a malformed response is not a transport failure");
-                Console.WriteLine("PASS explicit refusal, expiry, malformed response and late completion after cancellation all stay terminal.");
+                Click(terminalLogin);
+                await Until(() => terminalFeedback.Text?.Contains("过期") == true && terminalLogin.IsEffectivelyVisible &&
+                    cancelRequests.Any(id => id[0] == 'f'), "the original expires while waiting for browser confirmation");
+                int pendingPolls = polls.Count(row => row.Id[0] == 'f');
+                Check(pendingPolls == 1, $"an expiring pending request must be polled once, got {pendingPolls}");
+                Console.WriteLine("PASS explicit refusal, expiry during an outage or pending confirmation, malformed response and late completion after cancellation all stay terminal.");
             }
             finally { terminalWindow.Close(); }
         }

@@ -93,7 +93,7 @@ public sealed partial class ConsoleClient
                 ct.ThrowIfCancellationRequested();
                 if (!interrupted) connectionInterrupted?.Invoke(true);
                 interrupted = true;
-                await DelayWithinRequestAsync(retrySeconds);
+                if (!await DelayBeforeNextClaimAsync(retrySeconds)) break;
                 retrySeconds = Math.Min(8, retrySeconds * 2);
                 continue;
             }
@@ -127,16 +127,20 @@ public sealed partial class ConsoleClient
             if (interrupted) connectionInterrupted?.Invoke(false);
             interrupted = false;
             retrySeconds = 2;
-            await DelayWithinRequestAsync(2);
+            if (!await DelayBeforeNextClaimAsync(2)) break;
         }
         ct.ThrowIfCancellationRequested();
         throw DesktopOAuthError(410, "OAUTH_DESKTOP_UNAVAILABLE");
 
-        Task DelayWithinRequestAsync(int seconds)
+        async Task<bool> DelayBeforeNextClaimAsync(int seconds)
         {
             var remaining = request.Remaining;
+            if (remaining <= TimeSpan.Zero) return false;
             var interval = TimeSpan.FromSeconds(seconds);
-            return remaining <= TimeSpan.Zero ? Task.CompletedTask : Task.Delay(remaining < interval ? remaining : interval, ct);
+            var canClaimAgain = interval < remaining;
+            await Task.Delay(canClaimAgain ? interval : remaining, ct);
+            // A timer can complete slightly early. Waiting for expiry must never start another claim.
+            return canClaimAgain;
         }
     }
 
