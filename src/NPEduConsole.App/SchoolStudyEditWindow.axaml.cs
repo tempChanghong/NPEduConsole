@@ -24,7 +24,10 @@ public sealed partial class SchoolStudyEditWindow : Window
         public override string ToString() => $"{Exception.Date:yyyy/MM/dd} · " + (Exception.Weekday is { } day
             ? "按周" + ChineseWeek[day - 1] + "安排" : "当天停排");
     }
-    private sealed record Operation(SchoolStudyEdit Edit, SchoolStudyReview Review, Guid Id);
+    private sealed record Operation(SchoolStudyEdit Edit, SchoolStudyReview Review, Guid Id, bool Monitoring)
+    {
+        public string Title => Monitoring ? "监测策略" : "自习排期";
+    }
     private static readonly ConditionalWeakTable<ConsoleClient, Dictionary<string, Operation>> PendingSaves = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ConsoleClient _client = null!;
@@ -82,7 +85,7 @@ public sealed partial class SchoolStudyEditWindow : Window
         Opened += async (_, _) =>
         {
             BatchWorkspaceWindow.FitSchoolWindow(this);
-            if (Pending is { } operation) await RunAsync(() => VerifyAsync(operation));
+            if (Pending is { } operation && Owns(operation)) await RunAsync(() => VerifyAsync(operation));
         };
         Closing += (_, args) =>
         {
@@ -91,12 +94,15 @@ public sealed partial class SchoolStudyEditWindow : Window
             if (args.Cancel && !_busy) WarnClose();
         };
         Closed += (_, _) => { _closed = true; _lifetime.Cancel(); _lifetime.Dispose(); };
+        if (Pending is { } waiting) ShowPending(waiting);
         UpdateControls();
     }
 
     public bool Published { get; private set; }
+    internal bool OpenOriginalEditor { get; private set; }
     private Dictionary<string, Operation> Operations => PendingSaves.GetOrCreateValue(_client);
     private Operation? Pending => Operations.GetValueOrDefault(_key);
+    private bool Owns(Operation operation) => operation.Monitoring == _monitoring;
     private string Mode => (StudyPolicyMode.SelectedItem as Choice)?.Key ?? "Override";
     private StudySchedule Current => _draft[_calendarIndex];
     internal void CloseForScopeChange() { _allowClose = true; Close(); }
@@ -251,6 +257,7 @@ public sealed partial class SchoolStudyEditWindow : Window
 
     private async void Preview(object? sender, RoutedEventArgs args) => await RunAsync(async () =>
     {
+        if (Pending is not null || Published || _scopeChanged) return;
         var edit = BuildEdit();
         var result = await _client.PreviewSchoolStudyAsync(edit, _date, _lifetime.Token);
         if (_closed) return;
@@ -267,24 +274,26 @@ public sealed partial class SchoolStudyEditWindow : Window
 
     private async void Save(object? sender, RoutedEventArgs args)
     {
+        if (_busy || _closed || Published || _scopeChanged) return;
         if (Pending is { } old)
         {
-            if (_retry) await RunAsync(() => SubmitAsync(old));
+            if (Owns(old) && _retry) await RunAsync(() => SubmitAsync(old));
             return;
         }
         if (!_confirm || _edit is null || _review is null) return;
-        var pending = new Operation(_edit, _review, Guid.NewGuid());
+        var pending = new Operation(_edit, _review, Guid.NewGuid(), _monitoring);
         Operations[_key] = pending;
         await RunAsync(() => SubmitAsync(pending));
     }
 
     private async Task SubmitAsync(Operation operation)
     {
+        if (Pending != operation || !Owns(operation)) return;
         _retry = false;
         try
         {
             int revision = await _client.SaveSchoolStudyAsync(operation.Edit, operation.Review, operation.Id, _lifetime.Token);
-            if (!_closed) Saved(revision);
+            if (!_closed) Saved(operation, revision);
         }
         catch (ConsoleApiException error) when (error.StatusCode is 0 or 408 or >= 500)
         { if (!_closed) await VerifyAsync(operation); }
@@ -360,28 +369,40 @@ public sealed partial class SchoolStudyEditWindow : Window
 
     private async void CheckSave(object? sender, RoutedEventArgs args)
     {
-        if (Pending is { } operation) await RunAsync(() => VerifyAsync(operation));
+        if (_busy || _closed || Pending is not { } operation) return;
+        if (!Owns(operation))
+        {
+            OpenOriginalEditor = true;
+            Close();
+            return;
+        }
+        await RunAsync(() => VerifyAsync(operation));
     }
 
     private async Task VerifyAsync(Operation operation)
     {
+        if (Pending != operation || !Owns(operation)) return;
         _retry = false;
+        ShowPending(operation);
+        UpdateControls();
         var revision = await _client.ReadSchoolStudySaveAsync(operation.Edit, operation.Review, operation.Id, _lifetime.Token);
         if (_closed) return;
-        if (revision.HasValue) Saved(revision.Value);
+        if (revision.HasValue) Saved(operation, revision.Value);
         else
         {
             _retry = true;
-            ShowStatus("服务器暂未找到本次回执。可重新核对，或按原编号重试同一次保存。");
+            ShowPending(operation, "服务器暂未找到原回执。可重新核对，或按原编号重试同一次保存。");
         }
     }
 
-    private void Saved(int revision)
+    private void Saved(Operation operation, int revision)
     {
+        if (Pending != operation || !Owns(operation)) return;
         Operations.Remove(_key);
         Published = true;
         _dirty = _confirm = false;
-        ShowStatus($"学校已保存{(_monitoring ? "监测策略" : "排期")} · 策略版本 {revision}。教室应用请在本班的大屏回执中核对。");
+        string subject = operation.Monitoring ? "监测策略" : "排期";
+        ShowStatus($"学校已保存{subject} · 策略版本 {revision}。原编号 {operation.Id:D}。教室应用请在本班的大屏回执中核对。");
         StudyEditClose.Content = "完成";
     }
 
@@ -394,7 +415,11 @@ public sealed partial class SchoolStudyEditWindow : Window
         catch (OperationCanceledException) when (_closed) { }
         catch (ConsoleApiException error)
         {
-            if (!_closed) ShowStatus((Pending is null ? "" : "本次保存回执待核对。") + error.Message);
+            if (!_closed)
+            {
+                if (Pending is { } operation) ShowPending(operation, error.Message);
+                else ShowStatus(error.Message);
+            }
         }
         catch (ArgumentException error) { if (!_closed) ShowStatus(error.Message); }
         finally { _busy = false; if (!_closed) UpdateControls(); }
@@ -402,10 +427,16 @@ public sealed partial class SchoolStudyEditWindow : Window
 
     private void ShowStatus(string? text) => StudyEditStatus.Text = text ?? "";
 
+    private void ShowPending(Operation operation, string? detail = null) =>
+        ShowStatus($"{operation.Title}保存回执待核对 · {operation.Id:D}。" +
+            (detail ?? (Owns(operation) ? "" : "请前往原编辑页核对。本页暂不能编辑。")));
+
     private void UpdateControls()
     {
         if (_client is null) return;
-        bool waiting = Pending is not null;
+        var pending = Pending;
+        bool waiting = pending is not null;
+        bool foreign = pending is not null && !Owns(pending);
         bool editing = !_busy && !_scopeChanged && !Published && !waiting;
         bool own = Mode == "Override";
         StudyEditTabs.IsEnabled = !_busy && !waiting;
@@ -416,10 +447,13 @@ public sealed partial class SchoolStudyEditWindow : Window
             Mode == "Inherit" ? "保存后本班采用年级完整策略，清除本班独立安排。" : "保存后关闭此范围的学校自习。年级下的独立班级继续沿用本班安排。";
         StudyEditPreview.IsEnabled = editing;
         if (_monitoring) UpdateMonitoringControls(editing, own);
-        StudyEditSave.IsEnabled = !_busy && (_confirm && editing || waiting && _retry);
+        StudyEditSave.IsVisible = !foreign;
+        StudyEditSave.IsEnabled = !_busy && (_confirm && editing || waiting && !foreign && _retry);
         StudyEditSave.Content = waiting ? "按原编号重试" : "确认保存";
         StudyReadSave.IsVisible = waiting;
         StudyReadSave.IsEnabled = !_busy;
+        StudyReadSave.Content = pending is null ? "核对本次回执" :
+            foreign ? $"前往{pending.Title}核对" : $"核对{pending.Title}回执";
         StudyEditClose.IsEnabled = !_busy;
         StudyRemoveRule.IsEnabled = StudyRules.SelectedItem is not null;
         StudyRemoveException.IsEnabled = StudyExceptions.SelectedItem is not null;

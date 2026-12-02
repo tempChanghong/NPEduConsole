@@ -1,6 +1,7 @@
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Threading;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -13,7 +14,7 @@ internal static partial class Program
 {
     private static int CheckSoftwareMaintenancePolling(bool retry = false)
     {
-        AppBuilder.Configure<ConsoleApplication>().UsePlatformDetect().SetupWithoutStarting();
+        AppBuilder.Configure<ConsoleApplication>().UseHeadless(new AvaloniaHeadlessPlatformOptions()).SetupWithoutStarting();
         using var end = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         int result = 1;
         Dispatcher.UIThread.Post(async () =>
@@ -32,7 +33,7 @@ internal static partial class Program
 
     private static async Task ExerciseSoftwarePollingAsync(CancellationToken token)
     {
-        const string school = "software-fixture", device = "front-screen";
+        const string school = "software-fixture", device = "20000000-0000-4000-8000-000000000001";
         int reads = 0;
         var allowRecoveredRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var allowForbiddenRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -41,6 +42,7 @@ internal static partial class Program
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         await using var service = builder.Build();
+        service.MapGet("/accounts/profile", () => Results.Json(new { success = true, data = new { id = "poll-test-owner" } }));
         var enrollment = Guid.NewGuid();
         var plan = Guid.NewGuid().ToString("D");
         service.MapGet($"/api/v2/npep/schools/{school}/devices/{device}/software-update", async (HttpContext ctx) =>
@@ -70,6 +72,7 @@ internal static partial class Program
                 data = new SoftwareUpdate("NPEduTools", true, "MANAGED", enrollment, read, [new("1.1.10.0"), new("1.1.11.0")],
                     new SoftwareUpdatePlan(plan, "1.1.11.0", read == 1 ? "APPROVED" : "AWAITING_RESTART", null, DateTimeOffset.UtcNow),
                     "1.1.10.0", DateTimeOffset.UtcNow, "AVAILABLE")
+                { BindingId = "binding", BindingRevision = 1 }
             });
         });
         await service.StartAsync(token);

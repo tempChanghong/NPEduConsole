@@ -147,7 +147,8 @@ public sealed partial class MainWindow
             if (overview.Term is not { } term || task.ClassId is not { } classId) return;
             SchoolOverviewWorkspace.ShowNavigationMessage("正在核对待办对应的班级和大屏…");
             SetInactiveClassesFilter(false);
-            bool loaded = await LoadSchoolAsync(school, classId, selectDefaultDevice: false);
+            bool loaded = await LoadSchoolAsync(school, classId, selectDefaultDevice: false,
+                requireDeviceEvidence: task.Action == "PREPARE_SCREEN" || task.Code is "SCREEN_AWAITING_PAIRING" or "SCREEN_REPAIR_REQUIRED");
             if (!StillHere() || !SchoolOverviewWorkspace.Shows(overview)) return;
             if (!loaded)
             {

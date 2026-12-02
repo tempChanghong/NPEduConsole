@@ -65,8 +65,10 @@ import {verifyStudyDisplay} from './study-display-fixture.mjs';
 import {verifyDeviceFieldActions} from './device-field-actions-fixture.mjs';
 import {verifyClassroomActionPolicyConsole} from './classroom-action-policy-fixture.mjs';
 
-const [checkout, binaries, mode] = process.argv.slice(2);
-assert.ok(checkout && binaries && (!mode || ['--website-policy', '--website-policy-product', '--classroom-action-native', '--classroom-credential-progress', '--classroom-action-policy', '--classroom-action-policy-db', '--serve', '--local-authorization', '--serve-local-authorization',
+const [checkout, binaries, mode, policySmokeAssembly, ...extra] = process.argv.slice(2);
+assert.ok(!extra.length && (!policySmokeAssembly || (mode === '--policy-compatibility' && policySmokeAssembly.endsWith('.dll'))),
+  'An optional prebuilt smoke DLL is supported only by --policy-compatibility.');
+assert.ok(checkout && binaries && (!mode || ['--device-operation-recovery', '--study-editor-receipt', '--policy-compatibility', '--website-policy', '--website-policy-product', '--classroom-action-native', '--classroom-credential-progress', '--classroom-action-policy', '--classroom-action-policy-db', '--serve', '--local-authorization', '--serve-local-authorization',
   '--software-update', '--serve-software-update', '--class-admission', '--serve-class-admission',
   '--class-study', '--serve-class-study', '--server-status', '--school-audit', '--serve-school-audit', '--class-roster', '--serve-class-roster',
   '--class-creation', '--serve-class-creation', '--grade-creation', '--grade-rename', '--class-batch', '--class-maintenance', '--school-overview', '--school-opening', '--staff-configuration',
@@ -270,7 +272,7 @@ async function seed() {
   await account('viewer', 'VIEWER');
   if (studyMonitoring) await account('owner', 'OWNER');
   if (gradeRename || classBatch || classMaintenance || schoolStudy || organizationImport || teacherAllocation || managementAccounts || schoolOpening || structureRetirement ||
-    ['--screen-duty', '--exam-workbench', '--homework-settings', '--staff-configuration', '--device-connections-release'].includes(mode))
+    ['--device-operation-recovery', '--screen-duty', '--exam-workbench', '--homework-settings', '--staff-configuration', '--device-connections-release'].includes(mode))
     await account('admin2', 'ADMIN');
   const term = await prisma.academicTerm.create({ data: {
     schoolId: school.id, academicYear: 2026, semester: 1, status: 'ACTIVE', name: '秋季学期',
@@ -522,7 +524,8 @@ async function verifyServerStatus(origin, fixture, databasePort) {
 function runDesktop(project, args) {
   return new Promise((res, rej) => {
     // The KV HTTP listener and database pool run on this event loop.
-    const client = spawn('dotnet', ['run', '--project', project, '-c', 'Release', '--', ...args],
+    const command = project.endsWith('.dll') ? [project, ...args] : ['run', '--project', project, '-c', 'Release', '--', ...args];
+    const client = spawn('dotnet', command,
       { windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
     client.once('error', rej);
     client.once('close', code => code === 0 ? res() : rej(new Error('Desktop client smoke failed: ' + code)));
@@ -678,6 +681,37 @@ async function runFixture() {
     instance.once('error', rej);
   });
   const origin = 'http://127.0.0.1:' + server.address().port;
+  if (mode === '--device-operation-recovery') {
+    const {verifyDeviceOperationRecovery} = await import('./device-operation-recovery-fixture.mjs');
+    const project = fileURLToPath(new URL('./NPEduConsole.ClassCreationDesktop/NPEduConsole.ClassCreationDesktop.csproj', import.meta.url));
+    const desktop = join(directory, 'desktop-bin');
+    run('dotnet', ['build', project, '-c', 'Release', '--nologo', '-o', desktop], process.env, 'desktop-build.log');
+    return verifyDeviceOperationRecovery({prisma, origin, directory, fixture,
+      assembly: join(desktop, 'NPEduConsole.ClassCreationDesktop.dll')});
+  }
+  if (mode === '--study-editor-receipt') {
+    const project = fileURLToPath(new URL('./NPEduConsole.ClassCreationDesktop/NPEduConsole.ClassCreationDesktop.csproj', import.meta.url));
+    const access = join(directory, 'desktop.json');
+    await writeFile(access, JSON.stringify({origin, schoolId: fixture.school.id, schoolCode: fixture.school.code, password: fixture.pin}),
+      {mode: 0o600});
+    await runDesktop(project, ['--live-school-study-editor-receipt', access]);
+    const receipts = await prisma.npepStudySettingRequest.findMany({where: {schoolId: fixture.school.id}});
+    const settings = await prisma.npepStudySetting.findMany({where: {schoolId: fixture.school.id, termId: fixture.term.id}});
+    assert.equal(receipts.length, 2);
+    assert.deepEqual(new Set(settings.map(row => row.targetId)), new Set(fixture.classes.slice(0, 2)));
+    assert.ok(settings.length === 2 && settings.every(row => row.revision === 1 && row.targetType === 'CLASS'));
+    assert.ok(receipts.every(row => row.actorId === fixture.managerId && row.result.revision === 1 &&
+      settings.some(setting => setting.targetId === row.result.targetId)));
+    console.log('PASS C03 PostgreSQL: two original requests, one persisted revision per class, and no repeat write.');
+    return;
+  }
+  if (mode === '--policy-compatibility') {
+    const {verifyPolicyCompatibility} = await import('./policy-compatibility-fixture.mjs');
+    const smoke = policySmokeAssembly ? resolve(policySmokeAssembly) :
+      fileURLToPath(new URL('./NPEduConsole.Smoke/NPEduConsole.Smoke.csproj', import.meta.url));
+    return verifyPolicyCompatibility({prisma, origin, directory, fixture,
+      runSmoke: access => runDesktop(smoke, [access, '--policy-compatibility'])});
+  }
   if (mode === '--classroom-credential-progress') {
     const {verifyCredentialProgress} = await import('./classroom-credential-progress-fixture.mjs');
     const native = fileURLToPath(new URL('./NPEduConsole.TermPreparationNative/NPEduConsole.TermPreparationNative.csproj', import.meta.url));

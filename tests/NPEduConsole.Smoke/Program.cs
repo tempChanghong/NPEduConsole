@@ -43,6 +43,12 @@ if (args is ["--server-status-checks"])
     return;
 }
 
+if (args is [var policyFixture, "--policy-compatibility"])
+{
+    await PolicyCompatibilitySmoke.RunAsync(policyFixture);
+    return;
+}
+
 if (args.Length == 2 && args[1] == "--software-update")
 {
     await SoftwareUpdateSmoke.RunAsync(args[0]);

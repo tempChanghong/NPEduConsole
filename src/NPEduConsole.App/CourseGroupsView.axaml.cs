@@ -29,6 +29,8 @@ public sealed partial class CourseGroupsView : UserControl
     private readonly School _school = null!;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly HashSet<string> _selected = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _unavailableSources = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _selectedSourceNames = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CheckBox> _sourceChecks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PreviewRowView> _previewRows = new(StringComparer.Ordinal);
     private readonly string? _initialTerm, _initialGroup, _initialClass, _initialSubject;
@@ -44,6 +46,7 @@ public sealed partial class CourseGroupsView : UserControl
     private Vector _editOffset;
     private bool _noticeCoveredByReview;
     private bool _editing, _reviewing, _readyToSave, _canRetry, _binding, _dirty, _scopeLost, _busy, _writing, _closed;
+    private bool _pendingSourcesUnavailable;
 
     public CourseGroupsView() => InitializeComponent();
 
@@ -90,6 +93,10 @@ public sealed partial class CourseGroupsView : UserControl
     private CourseGroupDirectoryRow? DirectorySelection => CourseGroupRows.SelectedItem as CourseGroupDirectoryRow;
     private string? SelectedSourceEntry => _editorSourceEntry is { } source && _selected.Contains(source) ? source : null;
     private bool CanGoBack => !_writing && (!_busy || Pending is not null || !_editing);
+    private bool CanEditPendingSources => _pendingSourcesUnavailable && Pending?.Draft is { } draft && _catalog is { } catalog &&
+        catalog.TermId == draft.TermId && catalog.Grades.Any(row => row.Id == draft.GradeId) &&
+        catalog.Subjects.Any(row => row.Id == draft.SubjectId) && (draft.GroupId is null ||
+        catalog.Groups.Any(row => row.Id == draft.GroupId && row.GradeId == draft.GradeId && row.SubjectId == draft.SubjectId));
 
     private PendingOperation? FindPendingForEntry()
     {
@@ -108,6 +115,7 @@ public sealed partial class CourseGroupsView : UserControl
     {
         if (Pending is { } operation) Operations.Remove(operation);
         Pending = null;
+        _pendingSourcesUnavailable = false;
     }
 
     private PendingOperation? FindPendingForEditor()
@@ -161,7 +169,11 @@ public sealed partial class CourseGroupsView : UserControl
     private async Task LoadAsync(string? term = null)
     {
         var result = await _client.GetCourseGroupsAsync(_school.Id, term, _lifetime.Token);
-        if (_closed) return;
+        if (!_closed) BindCatalog(result);
+    }
+
+    private void BindCatalog(CourseGroupCatalog result)
+    {
         string? oldGrade = (CourseGradeFilter.SelectedItem as CourseGroupLabel)?.Id;
         string? oldSubject = (CourseSubjectFilter.SelectedItem as CourseGroupLabel)?.Id;
         _catalog = result;
@@ -240,6 +252,7 @@ public sealed partial class CourseGroupsView : UserControl
         _dirty = false;
         _scopeLost = false;
         _selected.Clear();
+        _selectedSourceNames.Clear();
         if (group is not null) _selected.UnionWith(group.SourceClassIds);
         if (sourceId is not null) _selected.Add(sourceId);
         _binding = true;
@@ -271,6 +284,8 @@ public sealed partial class CourseGroupsView : UserControl
         CourseSelectable.IsChecked = draft.IsStudentSelectable;
         _selected.Clear();
         _selected.UnionWith(draft.SourceClassIds);
+        foreach (var row in pending.Preview.Rows.Where(row => _selected.Contains(row.ClassId)))
+            _selectedSourceNames[row.ClassId] = row.ClassName;
         _binding = false;
         _dirty = true;
         BindSources();
@@ -282,6 +297,8 @@ public sealed partial class CourseGroupsView : UserControl
         if (_catalog is not { } catalog) return;
         string? subjectId = Subject?.Id;
         var candidates = catalog.Classes.Where(room => room.GradeId == Grade?.Id).ToArray();
+        _unavailableSources.Clear();
+        _unavailableSources.UnionWith(UnavailableSources(_selected, candidates));
         CourseSourceRows.Children.Clear();
         _sourceChecks.Clear();
         CourseSourcesEmpty.Text = Grade is null || Subject is null ? "请选择年级和学科。" :
@@ -301,9 +318,11 @@ public sealed partial class CourseGroupsView : UserControl
             };
             AddSource(room.Id, room.Name, description);
         }
-        if (_editingGroup is not null || Pending is not null)
-            foreach (string id in _selected.Where(id => !_sourceChecks.ContainsKey(id)).ToArray())
-                AddSource(id, "原来源班 " + id, "当前不再可用，可取消勾选后重新预览。");
+        foreach (string id in _unavailableSources)
+        {
+            string name = _courseClassNames.GetValueOrDefault(id) ?? _selectedSourceNames.GetValueOrDefault(id) ?? "原来源班 " + id;
+            AddSource(id, name, "当前不可用，取消勾选可将它移出本次草稿。", unavailable: true);
+        }
         var reusable = _editingGroup is null && Grade is { } grade && Subject is { } subject
             ? catalog.Groups.Where(row => row.GradeId == grade.Id && row.SubjectId == subject.Id).Select(DirectoryRow).ToArray() : [];
         CourseExistingEntry.IsVisible = reusable.Length > 0;
@@ -312,9 +331,16 @@ public sealed partial class CourseGroupsView : UserControl
         UpdateSourceCount();
     }
 
-    private void AddSource(string id, string name, string description)
+    private static IEnumerable<string> UnavailableSources(IEnumerable<string> selected, IEnumerable<CourseGroupClass> candidates)
     {
-        var check = new CheckBox {Content = name, IsChecked = _selected.Contains(id)};
+        var available = candidates.Select(room => room.Id).ToHashSet(StringComparer.Ordinal);
+        return selected.Where(id => !available.Contains(id));
+    }
+
+    private void AddSource(string id, string name, string description, bool unavailable = false)
+    {
+        var check = new CheckBox {Content = unavailable ? name + " · 已失效" : name, IsChecked = _selected.Contains(id)};
+        if (check.IsChecked == true) _selectedSourceNames[id] = name;
         AutomationProperties.SetAutomationId(check, "CourseSource-" + id);
         var row = new StackPanel {Spacing = 1};
         row.Children.Add(check);
@@ -324,14 +350,35 @@ public sealed partial class CourseGroupsView : UserControl
         _sourceChecks[id] = check;
         check.IsCheckedChanged += (_, _) =>
         {
-            if (check.IsChecked == true) _selected.Add(id);
-            else _selected.Remove(id);
+            if (check.IsChecked == true)
+            {
+                _selected.Add(id);
+                _selectedSourceNames[id] = name;
+            }
+            else
+            {
+                _selected.Remove(id);
+                _selectedSourceNames.Remove(id);
+                if (unavailable)
+                {
+                    _unavailableSources.Remove(id);
+                    _sourceChecks.Remove(id);
+                    CourseSourceRows.Children.Remove(row);
+                    Focus(FirstUnavailableSource() ?? _sourceChecks.Values.FirstOrDefault() ?? (Control)CoursePrimary);
+                }
+            }
             UpdateSourceCount();
             DraftChanged();
         };
     }
 
-    private void UpdateSourceCount() => CourseSourcesHeading.Text = $"来源行政班 · 已选 {_selected.Count} 班";
+    private CheckBox? FirstUnavailableSource() => _unavailableSources.Select(id => _sourceChecks.GetValueOrDefault(id)).FirstOrDefault();
+
+    private void UpdateSourceCount()
+    {
+        CourseSourcesHeading.Text = $"来源行政班 · 已选 {_selected.Count} 班" +
+            (_unavailableSources.Count == 0 ? "" : $" · {_unavailableSources.Count} 班待移除");
+    }
 
     private void LayoutEditor()
     {
@@ -368,7 +415,11 @@ public sealed partial class CourseGroupsView : UserControl
     private void EditorScopeChanged(object? sender, SelectionChangedEventArgs args)
     {
         if (_binding || !_editing) return;
-        if (Grade?.Id != _editorGrade) _selected.Clear();
+        if (Grade?.Id != _editorGrade)
+        {
+            _selected.Clear();
+            _selectedSourceNames.Clear();
+        }
         _editorGrade = Grade?.Id;
         BindSources();
         DraftChanged();
@@ -404,11 +455,14 @@ public sealed partial class CourseGroupsView : UserControl
     {
         if (!CourseUseExisting.IsEnabled || CourseExistingPicker.SelectedItem is not CourseGroupDirectoryRow existing) return;
         string[] choices = [.. _selected];
+        var sourceNames = _selectedSourceNames.ToArray();
         OpenEditor(existing.Group, existing.Group.GradeId, existing.Group.SubjectId);
         _selected.UnionWith(choices);
+        foreach (var (id, name) in sourceNames) _selectedSourceNames.TryAdd(id, name);
         BindSources();
         _dirty = true;
         Feedback($"已改为维护「{existing.Group.Name}」。原教学班信息保留，已勾选的来源班仍在草稿中。");
+        Render();
     }
 
     private void EditClicked(object? sender, RoutedEventArgs args)
@@ -459,7 +513,7 @@ public sealed partial class CourseGroupsView : UserControl
 
     private CourseGroupDraft? MakeDraft()
     {
-        if (_catalog?.TermId is not { } term) return null;
+        if (_catalog is not { TermId: { } term } catalog) return null;
         string name = (CourseName.Text ?? "").Trim();
         string code = (CourseCode.Text ?? "").Trim().ToUpperInvariant();
         if (Grade is not { } grade || Subject is not { } subject)
@@ -478,6 +532,12 @@ public sealed partial class CourseGroupsView : UserControl
         {
             Feedback("请选择 1 至 500 个来源行政班。");
             Focus(_sourceChecks.Values.FirstOrDefault());
+            return null;
+        }
+        if (UnavailableSources(_selected, catalog.Classes.Where(room => room.GradeId == grade.Id)).FirstOrDefault() is { } invalid)
+        {
+            Feedback("已选包含不可用的行政班，请取消勾选后再继续。");
+            Focus(_sourceChecks.GetValueOrDefault(invalid));
             return null;
         }
         return new(term, _editingGroup?.Id, grade.Id, subject.Id, name, code, CourseSelectable.IsChecked == true, [.. _selected]);
@@ -566,6 +626,7 @@ public sealed partial class CourseGroupsView : UserControl
 
     private async Task SubmitAsync(PendingOperation pending)
     {
+        if (_pendingSourcesUnavailable) return;
         _writing = true;
         _canRetry = false;
         Feedback("正在保存走班配置…");
@@ -606,13 +667,35 @@ public sealed partial class CourseGroupsView : UserControl
     private async Task ReadReceiptAsync(PendingOperation pending)
     {
         _canRetry = false;
+        _pendingSourcesUnavailable = false;
+        CourseDiscard.IsVisible = false;
         Feedback("正在按原请求编号只读核对走班回执…");
         var receipt = await _client.GetCourseGroupReceiptAsync(_school.Id, pending.Draft, pending.RequestId, _lifetime.Token);
         if (_closed) return;
         if (receipt is not null) { await CompleteAsync(receipt); return; }
         var current = await _client.GetCourseGroupsAsync(_school.Id, null, _lifetime.Token);
         if (_closed) return;
-        _canRetry = current.TermId == pending.Draft.TermId;
+        bool sameTerm = current.TermId == pending.Draft.TermId;
+        _pendingSourcesUnavailable = sameTerm && UnavailableSources(pending.Draft.SourceClassIds,
+            current.Classes.Where(room => room.GradeId == pending.Draft.GradeId)).Any();
+        if (sameTerm)
+        {
+            BindCatalog(current);
+            if (_editing) BindSources();
+        }
+        if (_pendingSourcesUnavailable)
+        {
+            if (CanEditPendingSources && (!_editing || _editingGroup?.Id != pending.Draft.GroupId ||
+                Grade?.Id != pending.Draft.GradeId || Subject?.Id != pending.Draft.SubjectId)) RestoreEditor(pending);
+            _reviewing = false;
+            ClearPreview();
+            Feedback(CanEditPendingSources ? "暂未找到原回执，原申请包含不可用的行政班。可继续核对，或结束核对后修改原草稿。" :
+                "暂未找到原回执，原教学目标与来源均已变化。可继续核对，或结束核对后返回目录。");
+            CourseDiscard.IsVisible = true;
+            Focus(CourseDiscard);
+            return;
+        }
+        _canRetry = sameTerm;
         Feedback(_canRetry
             ? "暂未找到本次回执。可以继续核对，或用同一个请求编号重试。列表中的同码教学班无法证明本次已保存。"
             : "暂未找到本次回执，启用学期已变化。仍可核对原回执，或结束本次核对。");
@@ -693,8 +776,8 @@ public sealed partial class CourseGroupsView : UserControl
         if (_editing)
         {
             BindSources();
-            Feedback("已返回走班草稿。请重新预览来源班的当前安排。");
-            Focus(_sourceChecks.GetValueOrDefault(targetId) ?? (Control)CoursePrimary);
+            Feedback(_unavailableSources.Count == 0 ? "已返回走班草稿。请重新预览来源班的当前安排。" : "已返回走班草稿。请先移除不可用的来源班。");
+            Focus(FirstUnavailableSource() ?? _sourceChecks.GetValueOrDefault(targetId) ?? (Control)CoursePrimary);
         }
         else
         {
@@ -715,8 +798,12 @@ public sealed partial class CourseGroupsView : UserControl
         }
         if (!_editing) { _scopeLost = false; await LoadAsync(_initialTerm); if (!_closed) Feedback(null); return; }
         if (_catalog?.TermId is not { } term) return;
+        if (_reviewing) ReturnToEditor();
         await LoadAsync(term);
-        if (!_closed) { ReturnToEditor(); BindSources(); Feedback("已刷新原学期的来源列表，草稿已保留。请重新预览。"); }
+        if (_closed) return;
+        BindSources();
+        Feedback(_unavailableSources.Count == 0 ? "已刷新原学期的来源列表，草稿已保留。请重新预览。" : "已刷新来源列表，草稿已保留。");
+        Focus(FirstUnavailableSource() ?? (Control)CoursePrimary);
     });
 
     private void ShowDirectory()
@@ -758,6 +845,14 @@ public sealed partial class CourseGroupsView : UserControl
     {
         if (_busy) return;
         if (Pending is not null && _canRetry) return;
+        if (CanEditPendingSources)
+        {
+            ClearPending();
+            CourseDiscard.IsVisible = false;
+            ReturnToEditor(FirstUnavailableSource());
+            Feedback("已结束原申请核对。请移除不可用的来源班后重新预览。");
+            return;
+        }
         ClearPending();
         ShowDirectory();
         Feedback("已返回教学班列表。可刷新读取服务器当前安排。");
@@ -813,9 +908,10 @@ public sealed partial class CourseGroupsView : UserControl
         CoursePrimary.Content = pending ? _canRetry ? "按原编号重试" : "核对原请求" :
             !_editing ? "新建教学班" : _readyToSave ? "确认保存" : _preview is null ? "预览改动" : "重新预览";
         CoursePrimary.IsVisible = !pending || _canRetry;
-        CoursePrimary.IsEnabled = !_busy && _sameTargetPending is null && (pending || !_scopeLost && _catalog?.TermId is not null &&
-            (_editing || _catalog.Grades.Length > 0 && _catalog.Subjects.Length > 0));
-        if (pending) CourseDiscard.Content = "结束核对";
+        CoursePrimary.IsEnabled = !_busy && _sameTargetPending is null && (pending ? _canRetry : !_scopeLost && _catalog?.TermId is not null &&
+            (_editing ? _unavailableSources.Count == 0 : _catalog.Grades.Length > 0 && _catalog.Subjects.Length > 0));
+        if (pending) CourseDiscard.Content = CanEditPendingSources ? "结束核对并编辑" : "结束核对";
+        CourseSourcesWarning.IsVisible = _unavailableSources.Count > 0 && !pending;
         LayoutEditor();
         UpdateNoticeVisibility();
     }

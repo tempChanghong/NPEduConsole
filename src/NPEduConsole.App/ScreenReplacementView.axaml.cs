@@ -11,15 +11,18 @@ namespace NPEduConsole.App;
 
 public sealed partial class ScreenReplacementView : UserControl
 {
-    private sealed record Scope(ConsoleClient Client, string SchoolId, string ScreenId);
+    private sealed record Scope(ConsoleClient Client, string SchoolId, string ScreenId, DeviceOperationJournal Journal);
     private sealed record Review(ScreenReplacement Request, ScreenReplacementDecision Decision, Guid RequestId);
 
     private Scope? _scope;
     private CancellationTokenSource? _operation;
     private ScreenReplacementList? _list;
-    private Review? _draft, _unconfirmed;
+    private Review? _draft, _retry;
     private Button? _draftOpener;
-    private bool _canRetry;
+    private DeviceOperationScope? _journalScope;
+    private DeviceOperationEntry? _pending;
+    private DeviceOperationEntry? _confirmed;
+    private bool _journalReady;
     private string? _readError, _feedback;
 
     public ScreenReplacementView() => InitializeComponent();
@@ -28,10 +31,10 @@ public sealed partial class ScreenReplacementView : UserControl
     public event Action<ConsoleApiException>? SessionExpired;
     public event Action<ScreenReplacementDetail>? HandoverObserved;
 
-    public async Task OpenAsync(ConsoleClient client, string schoolId, string screenId, string label)
+    internal async Task OpenAsync(ConsoleClient client, string schoolId, string screenId, string label, DeviceOperationJournal journal)
     {
         Reset();
-        var scope = _scope = new(client, schoolId, screenId);
+        var scope = _scope = new(client, schoolId, screenId, journal);
         ReplacementScope.Text = label;
         IsVisible = true;
         await RefreshAsync();
@@ -45,9 +48,12 @@ public sealed partial class ScreenReplacementView : UserControl
         operation?.Cancel();
         _scope = null;
         _list = null;
-        _draft = _unconfirmed = null;
+        _draft = _retry = null;
         _draftOpener = null;
-        _canRetry = false;
+        _journalScope = null;
+        _pending = null;
+        _confirmed = null;
+        _journalReady = false;
         _readError = _feedback = null;
         IsVisible = false;
         Render();
@@ -61,7 +67,17 @@ public sealed partial class ScreenReplacementView : UserControl
     }
     private async void RetryClicked(object? sender, RoutedEventArgs args)
     {
-        if (_canRetry && _unconfirmed is { } review) await SubmitAsync(review);
+        if (_scope is not { } scope || _operation is not null || _retry is not { } original) return;
+        using var operation = StartOperation();
+        try
+        {
+            // A previously missing receipt is not permanent permission to retry.
+            await LoadAsync(scope, operation);
+            if (_operation == operation && _pending?.RequestId == original.RequestId &&
+                _retry is { } fresh && fresh.RequestId == original.RequestId)
+                await SendReviewAsync(scope, fresh, operation);
+        }
+        finally { Finish(operation); }
     }
 
     private void CancelReviewClicked(object? sender, RoutedEventArgs args)
@@ -76,7 +92,6 @@ public sealed partial class ScreenReplacementView : UserControl
     private async Task RefreshAsync()
     {
         if (_scope is not { } scope || _operation is not null || _draft is not null) return;
-        if (_unconfirmed is null) _feedback = null;
         using var operation = StartOperation();
         try { await LoadAsync(scope, operation); }
         finally { Finish(operation); }
@@ -87,7 +102,8 @@ public sealed partial class ScreenReplacementView : UserControl
         _operation = new();
         _list = null;
         _readError = null;
-        _canRetry = false;
+        _retry = null;
+        _journalReady = false;
         Render();
         return _operation;
     }
@@ -103,98 +119,181 @@ public sealed partial class ScreenReplacementView : UserControl
     {
         try
         {
-            ScreenReplacementDetail? checkedReview = null;
-            if (_unconfirmed is { } review)
+            var owner = await scope.Client.IdentifyDeviceOperationOwnerAsync(operation.Token);
+            if (_operation != operation) return;
+            var journalScope = new DeviceOperationScope(owner.Server, owner.AccountId, scope.SchoolId, scope.ScreenId, "screen-replacement");
+            if (_journalScope is not null && _journalScope != journalScope)
+            {
+                HandleExpired(new ConsoleApiException(401, "登录会话已改变，请重新登录。"));
+                return;
+            }
+            _journalScope = journalScope;
+            ReadPending(scope, journalScope);
+            ScreenReplacementReviewReference? missing = null;
+            if (_journalReady && _pending is { } entry && OriginalReview(journalScope, entry) is { } original)
             {
                 try
                 {
-                    checkedReview = await scope.Client.GetScreenReplacementAsync(scope.SchoolId, scope.ScreenId,
-                        review.Request.PairingId, operation.Token);
+                    var state = await scope.Client.ReadScreenReplacementReviewAsync(original, operation.Token);
+                    if (_operation != operation) return;
+                    if (state == ScreenReplacementReceiptState.Accepted)
+                        FinishReview(scope, entry.RequestId, original.Decision == ScreenReplacementDecision.Approve
+                            ? "学校已记录这次批准。新机交接和首报请查看当前进度。"
+                            : "学校已拒绝原审核，该换机申请已取消。");
+                    else
+                    {
+                        missing = original;
+                        _feedback = "学校尚未收到原审核，正在核对当前申请。";
+                    }
                 }
-                catch (ConsoleApiException error) when (error.StatusCode is 404 or 410)
+                catch (ConsoleApiException error) when (error.StatusCode is not (401 or 403))
                 {
                     if (_operation != operation) return;
-                    _unconfirmed = null;
-                    _feedback = "这份申请已无法查询。请核对当前申请和最近一次交接。";
+                    _feedback = "暂未找到可核对的回执，尚不能确认原审核是否生效。";
                 }
             }
 
             var list = await scope.Client.GetScreenReplacementsAsync(scope.SchoolId, scope.ScreenId, operation.Token);
             if (_operation != operation) return;
             _list = list;
+            if (missing is { } unresolved)
+            {
+                var current = list.Items.SingleOrDefault(item => item.State == "PENDING" && item.PairingId == unresolved.PairingId &&
+                    item.ExpectedDeviceId == unresolved.ExpectedDeviceId && item.ExpectedBindingRevision == unresolved.ExpectedBindingRevision &&
+                    item.ExpiresAt > DateTimeOffset.UtcNow);
+                _retry = current is null ? null : new(current, unresolved.Decision, unresolved.RequestId);
+                _feedback = _retry is null ? "原申请已不在当前待审范围，原审核仍待核实。" :
+                    "学校尚未收到原审核，同一份申请仍待审核。可按原编号重试。";
+            }
             if (list.LatestHandover is { } handover) HandoverObserved?.Invoke(handover);
-            if (_unconfirmed is { } unresolved && checkedReview is { } detail)
-                ObserveUnconfirmedReview(unresolved, detail, list);
         }
         catch (ConsoleApiException error)
         {
             if (_operation != operation || HandleExpired(error)) return;
+            if (error.StatusCode == 403) HideReviewEvidence();
             _readError = error.Message;
             _list = null;
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested) { }
     }
 
-    private void ObserveUnconfirmedReview(Review review, ScreenReplacementDetail detail, ScreenReplacementList list)
+    private void ReadPending(Scope scope, DeviceOperationScope journalScope)
     {
-        // A concurrent administrator or candidate can advance the same request between the two reads.
-        if (list.LatestHandover is { } latest && latest.Request.PairingId == review.Request.PairingId) detail = latest;
-        if (detail.Request.ExpectedDeviceId != review.Request.ExpectedDeviceId || detail.Request.ExpectedBindingRevision != review.Request.ExpectedBindingRevision)
-            _feedback = "核对到的原设备或绑定版本已变化，请查看这台大屏的最新记录。";
-        else if (detail.Progress == "AWAITING_REVIEW")
+        _journalReady = false;
+        try
         {
-            _canRetry = list.Items.Any(item => item.State == "PENDING" && item.PairingId == review.Request.PairingId &&
-                item.ExpectedDeviceId == review.Request.ExpectedDeviceId && item.ExpectedBindingRevision == review.Request.ExpectedBindingRevision);
-            if (_canRetry)
+            _pending = scope.Journal.Read(journalScope);
+            if (_pending is { } entry && OriginalReview(journalScope, entry) is null)
             {
-                _feedback = "已核对，同一份申请仍待审核。需要时可重试原审核。";
+                _feedback = "本机原审核记录不完整。请先恢复记录，再继续办理。";
                 return;
             }
-            if (list.Items.Any(item => item.PairingId == review.Request.PairingId && item.State == "APPROVED"))
-                _feedback = "已核对，该申请正在等待新机现场确认。";
-            else _feedback = "核对期间申请状态已变化。请查看这台大屏的最新记录。";
+            _journalReady = true;
         }
-        else _feedback = "已核对 · " + ProgressText(detail);
-        _unconfirmed = null;
+        catch (Exception error) when (DeviceOperationJournal.IsAccessError(error))
+        { _feedback = "暂无法读取本机原审核记录，请刷新后再办理。"; }
     }
 
     private async Task SubmitAsync(Review review)
     {
-        if (_scope is not { } scope || _operation is not null) return;
-        _draft = _unconfirmed = null;
+        if (_scope is not { } scope || _operation is not null || _journalScope is not { } journalScope ||
+            !_journalReady || _pending is not null) return;
+        _draft = null;
         _draftOpener = null;
-        _feedback = "正在提交审核…";
         using var operation = StartOperation();
         try
         {
+            var entry = new DeviceOperationEntry(review.RequestId, review.Request.ExpectedDeviceId, review.Request.ExpectedBindingRevision,
+                Action: review.Decision == ScreenReplacementDecision.Approve ? "APPROVE" : "REJECT", PairingId: review.Request.PairingId);
+            bool reserved;
             try
             {
-                var receipt = await scope.Client.ReviewScreenReplacementAsync(review.Request, review.Decision, review.RequestId, operation.Token);
-                if (_operation != operation) return;
-                _feedback = receipt.State switch
-                {
-                    "APPROVED" => "学校已批准。新机现场确认成功后才会接替旧机。",
-                    "ACTIVATED" => "该申请已交接，请核对最近一次交接的首报进度。",
-                    "CANCELLED" when review.Decision == ScreenReplacementDecision.Reject => "已拒绝本次换机申请。",
-                    _ => "该申请已取消，请核对当前大屏。"
-                };
+                // Reserve before sending so cancellation, close, or process exit never loses the original number.
+                reserved = scope.Journal.Reserve(journalScope, entry);
             }
-            catch (ConsoleApiException error)
+            catch (Exception error) when (DeviceOperationJournal.IsAccessError(error))
             {
-                if (_operation != operation || HandleExpired(error)) return;
-                _feedback = error.Message;
-                if (error.StatusCode == 403)
-                {
-                    _readError = "当前账号暂无法审核这台大屏。";
-                    return;
-                }
-                if (error.Code == "REPLACEMENT_REVIEW_UNCONFIRMED") _unconfirmed = review;
+                _journalReady = false;
+                _feedback = "本机未能保存原审核编号，本次没有发给学校。请刷新后重试。";
+                return;
             }
-            await LoadAsync(scope, operation);
+            if (!reserved) await LoadAsync(scope, operation);
+            else
+            {
+                _pending = entry;
+                _confirmed = null;
+                await SendReviewAsync(scope, review, operation);
+            }
         }
-        catch (OperationCanceledException) when (operation.IsCancellationRequested) { }
         finally { Finish(operation); }
         if (ReferenceEquals(_scope, scope)) RefreshReplacementButton.Focus();
+    }
+
+    private async Task SendReviewAsync(Scope scope, Review review, CancellationTokenSource operation)
+    {
+        _feedback = "正在提交原审核…";
+        _retry = null;
+        Render();
+        try
+        {
+            var receipt = await scope.Client.ReviewScreenReplacementAsync(review.Request, review.Decision, review.RequestId, operation.Token);
+            if (_operation != operation) return;
+            FinishReview(scope, review.RequestId, receipt.State switch
+            {
+                "APPROVED" => "学校已批准。新机现场确认成功后才会接替旧机。",
+                "ACTIVATED" => "学校已受理原审核，当前进度请查看最近一次交接。",
+                "CANCELLED" when review.Decision == ScreenReplacementDecision.Reject => "学校已拒绝原审核，该换机申请已取消。",
+                _ => "学校已受理原审核，这份申请目前已取消。"
+            });
+        }
+        catch (ConsoleApiException error)
+        {
+            if (_operation != operation || HandleExpired(error)) return;
+            if (error.StatusCode == 403)
+            {
+                HideReviewEvidence();
+                _readError = "当前账号暂无法审核这台大屏。";
+                return;
+            }
+            _feedback = error.Message;
+        }
+        catch (OperationCanceledException) when (operation.IsCancellationRequested) { return; }
+        await LoadAsync(scope, operation);
+    }
+
+    private void FinishReview(Scope scope, Guid requestId, string confirmation)
+    {
+        if (_journalScope is not { } journalScope || _pending is not { } pending || pending.RequestId != requestId) return;
+        _confirmed = pending;
+        _feedback = confirmation;
+        try
+        {
+            scope.Journal.Remove(journalScope, requestId);
+            _pending = null;
+        }
+        catch (Exception error) when (DeviceOperationJournal.IsAccessError(error))
+        {
+            _journalReady = false;
+            _feedback += " 本机记录未能更新，请刷新。";
+        }
+    }
+
+    private void HideReviewEvidence()
+    {
+        _pending = null;
+        _confirmed = null;
+        _retry = null;
+        _journalReady = false;
+        _feedback = null;
+    }
+
+    private static ScreenReplacementReviewReference? OriginalReview(DeviceOperationScope scope, DeviceOperationEntry original)
+    {
+        if (original.PairingId is not { } pairing || pairing == Guid.Empty || original.RequestId == Guid.Empty ||
+            original.DeviceId == Guid.Empty || original.BindingRevision is < 1 or > 9007199254740991L ||
+            original.Action is not ("APPROVE" or "REJECT")) return null;
+        return new(scope.SchoolId, scope.ScreenId, pairing, original.RequestId, original.DeviceId, original.BindingRevision,
+            original.Action == "APPROVE" ? ScreenReplacementDecision.Approve : ScreenReplacementDecision.Reject);
     }
 
     private bool HandleExpired(ConsoleApiException error)
@@ -211,6 +310,11 @@ public sealed partial class ScreenReplacementView : UserControl
             _list?.Items.Count > 0 ? "当前换机申请" : "当前没有待处理的换机申请。");
         ReplacementFeedback.Text = _feedback;
         ReplacementFeedback.IsVisible = _feedback is not null;
+        var original = _pending ?? _confirmed;
+        ReplacementOriginalNumber.Text = original is null ? null :
+            $"原审核 · {OriginalActionLabel(original.Action)}\n编号 {original.RequestId:D}";
+        ReplacementOriginalNumber.IsVisible = original is not null;
+        ReplacementOriginal.IsVisible = original is not null || _feedback is not null;
         ReplacementItems.Children.Clear();
         if (_list is { } list)
             foreach (var row in list.Items) ReplacementItems.Children.Add(BuildRequest(row));
@@ -224,9 +328,10 @@ public sealed partial class ScreenReplacementView : UserControl
     private void RenderReview()
     {
         bool busy = _operation is not null;
-        ReplacementItems.IsEnabled = !busy && _draft is null && _unconfirmed is null;
+        ReplacementItems.IsEnabled = !busy && _draft is null && _pending is null && _journalReady;
+        RefreshReplacementButton.Content = _pending is null ? "刷新进度" : "核对原审核";
         RefreshReplacementButton.IsEnabled = !busy && _draft is null;
-        RetryReplacementButton.IsVisible = !busy && _canRetry;
+        RetryReplacementButton.IsVisible = !busy && _retry is not null && _journalReady;
         ReplacementConfirmation.IsVisible = _draft is not null;
         if (_draft is not { } draft) return;
         bool approve = draft.Decision == ScreenReplacementDecision.Approve;
@@ -262,7 +367,7 @@ public sealed partial class ScreenReplacementView : UserControl
         AutomationProperties.SetAutomationId(button, $"ScreenReplacement{decision}-{item.PairingId:D}");
         button.Click += (_, _) =>
         {
-            if (_operation is not null || _unconfirmed is not null || _draft is not null) return;
+            if (_operation is not null || _pending is not null || _draft is not null || !_journalReady) return;
             var draft = _draft = new(item, decision, Guid.NewGuid());
             _draftOpener = button;
             RenderReview();
@@ -284,6 +389,13 @@ public sealed partial class ScreenReplacementView : UserControl
         "EXPIRED" => "这份申请已过期。",
         "CANCELLED" => "这份申请已取消。",
         _ => "这份申请待学校审核。"
+    };
+
+    private static string OriginalActionLabel(string? action) => action switch
+    {
+        "APPROVE" => "批准换机",
+        "REJECT" => "拒绝换机",
+        _ => "换机审核"
     };
 
     private static string LocalTime(DateTimeOffset value) => value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);

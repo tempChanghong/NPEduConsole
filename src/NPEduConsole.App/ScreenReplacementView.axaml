@@ -12,8 +12,14 @@
           <Button x:Name="CloseReplacementButton" Classes="action" Content="关闭" Click="CloseClicked" />
         </StackPanel>
       </Grid>
-      <TextBlock x:Name="ReplacementFeedback" Classes="muted" IsVisible="False" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-      <Button x:Name="RetryReplacementButton" Classes="action" Content="重试原审核" Click="RetryClicked" IsVisible="False" />
+      <Border x:Name="ReplacementOriginal" Classes="card" Padding="12" IsVisible="False">
+        <StackPanel Spacing="6">
+          <TextBlock x:Name="ReplacementOriginalNumber" Classes="label" TextWrapping="Wrap"/>
+          <TextBlock x:Name="ReplacementFeedback" Classes="muted" IsVisible="False" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          <Button x:Name="RetryReplacementButton" Classes="action" Content="按原编号重试" HorizontalAlignment="Left"
+                  Click="RetryClicked" IsVisible="False" />
+        </StackPanel>
+      </Border>
       <Border x:Name="ReplacementLatest" Classes="card" Padding="12" IsVisible="False">
         <StackPanel Spacing="5">
           <TextBlock Text="最近一次交接" Classes="label" />

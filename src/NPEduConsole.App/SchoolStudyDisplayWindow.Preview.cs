@@ -25,6 +25,11 @@ public sealed partial class SchoolStudyDisplayWindow
     private async void ReloadClicked(object? sender, RoutedEventArgs args) => await RunAsync(ReloadAsync);
     private async Task ReloadAsync()
     {
+        if (_catalogStale && _confirmedSave is { } saved)
+        {
+            await RefreshAfterConfirmedSaveAsync(saved);
+            return;
+        }
         var target = Selected;
         var previous = _original;
         var local = ReadControls();
@@ -66,7 +71,7 @@ public sealed partial class SchoolStudyDisplayWindow
 
     private async void PlanClicked(object? sender, RoutedEventArgs args) => await RunAsync(async () =>
     {
-        if (Selected is not { Editable: true } target || Pending is not null) return;
+        if (_scopeLost || _catalogStale || Selected is not { Editable: true } target || Pending is not null) return;
         if (ReadControls() is not { } options)
         {
             DisplayRotation.Focus();
@@ -108,9 +113,10 @@ public sealed partial class SchoolStudyDisplayWindow
 
     private async void SaveClicked(object? sender, RoutedEventArgs args)
     {
-        if (_closed || _scopeLost || _busy || Pending is not null || _edit is not { } edit || _review is not { } preview ||
+        if (_closed || _scopeLost || _catalogStale || _busy || Pending is not null || Selected is not { } target ||
+            _edit is not { } edit || _review is not { } preview ||
             _draftBeforeReview is not { } draft || ReadControls() is not { } current || !draft.SameSettings(current)) return;
-        var operation = new Operation(edit, preview, Guid.NewGuid());
+        var operation = new Operation(edit, preview, target, Guid.NewGuid());
         Operations[OperationKey] = operation;
         await RunAsync(() => SubmitAsync(operation));
     }
@@ -142,7 +148,7 @@ public sealed partial class SchoolStudyDisplayWindow
             else throw;
             return;
         }
-        if (!_closed) await ConfirmedAsync(revision);
+        if (!_closed) await ConfirmedAsync(operation, revision);
     }
 
     private static bool NeedsNewPreview(ConsoleApiException error) => error.Code is "STUDY_PREVIEW_CHANGED" or
@@ -172,28 +178,62 @@ public sealed partial class SchoolStudyDisplayWindow
         if (_closed) return;
         if (revision is { } saved)
         {
-            await ConfirmedAsync(saved);
+            await ConfirmedAsync(operation, saved);
             return;
         }
         _checkedMissing = true;
         Notice("暂未找到本账号的回执。可再次核对，或由服务器按原编号和原预览重新检查。");
     }
 
-    private async Task ConfirmedAsync(int revision)
+    private async Task ConfirmedAsync(Operation operation, int revision)
     {
         Operations.Remove(OperationKey);
         _checkedMissing = false;
-        _savedRevision = revision;
+        var saved = new ConfirmedSave(operation.Target, operation.Id, revision);
+        _confirmedSave = saved;
+        _catalogStale = true;
         Published = true;
         _review = null; _edit = null; _draftBeforeReview = null;
-        var target = Selected;
-        var current = await _client.ReadSchoolStudyAsync(_school.Id, _lifetime.Token);
+        _savedDisplay = null;
+        SetDisplay(null);
+        DisplayScreenRows.ItemsSource = null;
+        if (DisplayScopeChoice.Items.OfType<Target>().Any(target => target.Type == saved.Target.Type && target.Id == saved.Target.Id))
+        {
+            var edit = operation.Edit;
+            var options = StudyDisplayOptions.Read(new(edit.TargetType, edit.TargetId, revision, edit.Policy));
+            BindTargets(saved.Target, options);
+            _original = options;
+        }
+        Notice("正在重新读取学校当前设置。");
+        Render();
+        await RefreshAfterConfirmedSaveAsync(saved);
+    }
+
+    private async Task RefreshAfterConfirmedSaveAsync(ConfirmedSave saved)
+    {
+        SchoolStudyCatalog current;
+        try { current = await _client.ReadSchoolStudyAsync(_school.Id, _lifetime.Token); }
+        catch (ConsoleApiException error) when (!IsDisplayScopeLost(error))
+        {
+            if (!_closed) Notice($"目录未能刷新，请重新读取后再编辑。{error.Message}");
+            return;
+        }
         if (_closed) return;
-        if (current.TermId != _scope.TermId || current.Classes.All(row => row.Id != _scope.ClassId))
-            throw new ConsoleApiException(409, $"学校已保存 v{revision}。当前学期或班级后来已变化，请返回核对。", "TERM_NOT_ACTIVE");
+        var room = current.Classes.FirstOrDefault(row => row.Id == _scope.ClassId);
+        if (current.TermId != _scope.TermId || room is null ||
+            saved.Target.Type == "GRADE" && (room.GradeId != saved.Target.Id || current.Grades.All(row => row.Id != saved.Target.Id)))
+            throw new ConsoleApiException(409, "本页的学期、班级或原办理年级已变化，请返回学校自习重新选择。", "TERM_NOT_ACTIVE");
+        if (current.Policy(saved.Target.Type, saved.Target.Id) is not { } latest || latest.Revision < saved.Revision)
+        {
+            Notice("目录尚未读到本次保存的版本，请重新读取后再编辑。");
+            return;
+        }
+        if (saved.Target.Type == "GRADE" && latest.Mode != "Override")
+            throw new ConsoleApiException(409, "原办理年级的展示设置已不能继续编辑，请返回学校自习重新选择。", "TERM_NOT_ACTIVE");
         _catalog = current;
-        BindTargets(target);
-        Notice($"学校已保存 · 已核对本人回执 v{revision}。教室应用请逐屏核对。");
+        BindTargets(saved.Target);
+        _catalogStale = false;
+        Notice("已重新读取学校当前设置。教室应用请逐屏核对。");
         await ReadDisplayAsync();
         if (_closed) return;
         await ReadScreenEvidenceAsync();
@@ -289,15 +329,23 @@ public sealed partial class SchoolStudyDisplayWindow
     {
         DisplayDevicePanel.IsExpanded = true;
         DisplayScreenRows.ItemsSource = new StudyDisplayLine[] { new("正在核对本班绑定", "") };
-        var metadata = await _client.ReadSchoolSeatingAsync(_scope, _lifetime.Token);
-        if (_closed) return;
-        var lines = await Task.WhenAll(metadata.Bindings.Select(ReadBindingAsync));
-        if (!_closed) DisplayScreenRows.ItemsSource = lines.Length > 0 ? lines : [new("本班暂无已登记的大屏", "")];
+        try
+        {
+            var metadata = await _client.ReadSchoolSeatingAsync(_scope, _lifetime.Token);
+            if (_closed) return;
+            var lines = await Task.WhenAll(metadata.Bindings.Select(ReadBindingAsync));
+            if (!_closed) DisplayScreenRows.ItemsSource = lines.Length > 0 ? lines : [new("本班暂无已登记的大屏", "")];
+        }
+        catch (ConsoleApiException error) when (!IsDisplayScopeLost(error))
+        {
+            if (!_closed) DisplayScreenRows.ItemsSource = new StudyDisplayLine[]
+                { new("本班大屏待核对", error.Message) };
+        }
     }
 
     private async Task<StudyDisplayLine> ReadBindingAsync(StudySeatingBinding binding)
     {
-        string school = $"绑定编号 {binding.BindingId}\n" + (_savedRevision is { } revision ? $"学校保存回执 v{revision}\n" : "");
+        string school = $"绑定编号 {binding.BindingId}\n";
         if (binding.DeviceId is not { } device) return new(binding.Name, school + "无有效教室终端。应用与窗口状态待核对。");
         try
         {
@@ -310,7 +358,7 @@ public sealed partial class SchoolStudyDisplayWindow
                 : "窗口可见性待核对";
             return new(binding.Name, school + application + "\n" + window, binding);
         }
-        catch (ConsoleApiException error) when (error.StatusCode is not (401 or 403))
+        catch (ConsoleApiException error) when (!IsDisplayScopeLost(error))
         {
             return new(binding.Name, school + "暂未读取本屏当前回执，应用与窗口状态待核对。", binding);
         }

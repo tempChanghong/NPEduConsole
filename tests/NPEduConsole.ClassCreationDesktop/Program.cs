@@ -20,10 +20,34 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--browser-login-recovery" or "--browser-discovery-recovery"])
+            return CheckBrowserLoginRecovery(discovery: args[0] == "--browser-discovery-recovery");
+        if (args is ["--classroom-directory-loading"])
+            return CheckClassroomDirectoryLoading();
+        if (args is ["--shell-input-recovery"])
+            return CheckShellInputRecovery();
+        if (args is ["--device-operation-journal"])
+            return CheckDeviceOperationJournal();
+        if (args is ["--device-operation-journal-worker", var journalProfile, var journalPhase])
+            return RunDeviceOperationJournalWorker(journalProfile, journalPhase);
+        if (args is ["--screen-replacement-recovery"])
+            return CheckScreenReplacementRecovery();
+        if (args is ["--live-device-operation-worker", var deviceOperationFixture, var deviceOperationPhase])
+            return RunLiveDeviceOperationWorker(deviceOperationFixture, deviceOperationPhase);
         if (args is ["--software-maintenance-poll"])
             return CheckSoftwareMaintenancePolling();
         if (args is ["--software-maintenance-retry"])
             return CheckSoftwareMaintenancePolling(retry: true);
+        if (args is ["--website-policy-errors"])
+            return CheckWebsitePolicyRecovery();
+        if (args is ["--school-study-editor-receipt"])
+            return CheckSchoolStudyEditorReceipt();
+        if (args is ["--live-school-study-editor-receipt", var studyReceiptFixture])
+            return CheckSchoolStudyEditorReceipt(studyReceiptFixture);
+        if (args is ["--course-group-source-recovery"])
+            return CheckCourseGroupSourceRecovery();
+        if (args is ["--study-display-refresh-recovery"])
+            return CheckStudyDisplayRefreshRecovery();
         if (args is ["--live-website-policy", var websiteFixture, var websiteOutput])
             return StartWebsitePolicy(websiteFixture, websiteOutput);
         if (args is ["--live-classroom-credential-progress", var credentialFixture, var credentialOutput])

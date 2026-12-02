@@ -1,9 +1,12 @@
 namespace NPEduConsole.Core;
 
 public enum ScreenReplacementDecision { Approve, Reject }
+public enum ScreenReplacementReceiptState { Accepted, Missing }
 
 public sealed record ScreenReplacementList(IReadOnlyList<ScreenReplacement> Items, ScreenReplacementDetail? LatestHandover);
 public sealed record ScreenReplacementDetail(ScreenReplacement Request, string Progress, Guid? DeviceId, DateTimeOffset? FirstReportedAt);
+public sealed record ScreenReplacementReviewReference(string SchoolId, string ScreenId, Guid PairingId, Guid RequestId,
+    Guid ExpectedDeviceId, long ExpectedBindingRevision, ScreenReplacementDecision Decision);
 
 public sealed class ScreenReplacement
 {
@@ -58,6 +61,34 @@ public sealed partial class ConsoleClient
         var response = await ReadReplacementResponseAsync<ReplacementDetailWire>(session, $"{ReplacementPath(scope)}/{pairingId:D}", ct);
         if (response.PairingId != pairingId) throw InvalidResponse();
         return ReplacementDetail(response, scope);
+    }
+
+    public async Task<ScreenReplacementReceiptState> ReadScreenReplacementReviewAsync(ScreenReplacementReviewReference original,
+        CancellationToken ct)
+    {
+        if (original.PairingId == Guid.Empty || original.RequestId == Guid.Empty || original.ExpectedDeviceId == Guid.Empty ||
+            original.ExpectedBindingRevision is < 1 or > 9007199254740991L)
+            throw new ArgumentException("缺少原换机审核编号或绑定版本。", nameof(original));
+        var expectedDecision = original.Decision switch
+        {
+            ScreenReplacementDecision.Approve => "APPROVED",
+            ScreenReplacementDecision.Reject => "CANCELLED",
+            _ => throw new ArgumentOutOfRangeException(nameof(original))
+        };
+        var session = CurrentSession;
+        var scope = new ScreenReplacementScope(session.Id, original.SchoolId, original.ScreenId);
+        var path = $"{ReplacementPath(scope)}/{original.PairingId:D}/receipts/{original.RequestId:D}";
+        var receipt = await ReadReplacementResponseAsync<ReplacementReceiptWire>(session, path, ct);
+        if (receipt.SchoolId != original.SchoolId || receipt.BindingId != original.ScreenId ||
+            receipt.PairingId != original.PairingId || receipt.RequestId != original.RequestId ||
+            receipt.ExpectedDeviceId != original.ExpectedDeviceId || receipt.ExpectedBindingRevision != original.ExpectedBindingRevision)
+            throw InvalidResponse();
+        return receipt.State switch
+        {
+            "ACCEPTED" when receipt.Decision == expectedDecision => ScreenReplacementReceiptState.Accepted,
+            "MISSING" when receipt.Decision is null => ScreenReplacementReceiptState.Missing,
+            _ => throw InvalidResponse()
+        };
     }
 
     public async Task<ScreenReplacement> ReviewScreenReplacementAsync(ScreenReplacement snapshot, ScreenReplacementDecision decision,
@@ -155,6 +186,8 @@ public sealed partial class ConsoleClient
     private static bool ValidReplacementTime(DateTimeOffset value) => value != default && value.Offset == TimeSpan.Zero;
 
     private sealed record ReplacementListWire(ScreenReplacementWire[] Items, ReplacementDetailWire? LatestHandover = null);
+    private sealed record ReplacementReceiptWire(string State, string SchoolId, string BindingId, Guid PairingId, Guid RequestId,
+        Guid ExpectedDeviceId, long ExpectedBindingRevision, string? Decision = null);
     private sealed record ReplacementDetailWire(Guid PairingId, string DeviceName, string AppVersion, DateTimeOffset ExpiresAt,
         Guid ExpectedDeviceId, string CurrentDeviceName, long ExpectedBindingRevision, string State,
         string Progress, Guid? DeviceId, DateTimeOffset? FirstReportedAt)

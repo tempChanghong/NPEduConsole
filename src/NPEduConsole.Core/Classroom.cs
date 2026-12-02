@@ -13,6 +13,7 @@ public sealed record Classroom(string Id, string Name, string? GradeName, IReadO
     public string? Code { get; init; }
     public bool IsActive { get; init; } = true;
     public bool HasInactiveScreens { get; internal init; }
+    public bool DeviceOverviewPending { get; internal init; }
     internal FirstScreenScope? FirstScreen { get; init; }
     public bool CanPrepareFirstScreen => FirstScreen is { } scope && Id == scope.ClassId && TermId == scope.TermId && Screens.Count == 0;
 }
@@ -20,6 +21,8 @@ internal sealed record FirstScreenScope(Guid SessionId, string SchoolId, string 
 public sealed record Screen(string Id, string Name, IReadOnlyList<Device> Devices)
 {
     public bool DeviceOverviewUnavailable { get; init; }
+    public bool DeviceOverviewPending { get; internal init; }
+    public long BindingRevision { get; internal init; }
 }
 public sealed record Device(string Id, string Name, string Connectivity, DateTimeOffset? LastSeenAt);
 public sealed record Microphone(string Id, string Name);
@@ -113,6 +116,7 @@ public sealed record Equipment(long PublishedRevision, long? AppliedRevision, bo
 
 public sealed class ConsoleApiException(int statusCode, string message, string? code = null) : Exception(message)
 {
+    internal bool IsTransportFailure { get; init; }
     public string? RelatedAccountId { get; init; }
     public int StatusCode { get; } = statusCode;
     public string? Code { get; } = code;

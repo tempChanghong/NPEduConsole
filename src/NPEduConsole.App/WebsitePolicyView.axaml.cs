@@ -294,13 +294,9 @@ public sealed partial class WebsitePolicyView : UserControl
             _posting = false;
             await FinishAsync(write, receipt);
         }
-        catch (ConsoleApiException e) when (e.Code == "WEBSITE_POLICY_STALE" || e.Code == "WEBSITE_POLICY_TERM_CHANGED")
+        catch (ConsoleApiException e) when (e.Code is "WEBSITE_POLICY_STALE" or "WEBSITE_POLICY_TERM_CHANGED" or "WEBSITE_POLICY_SCOPE_NOT_FOUND")
         {
-            if (_closing) return;
-            _pending.Value = null;
-            _preview = null;
-            Feedback.Text = "当前范围已变化，本次未保存。保留编辑内容，重新预览后再确认。";
-            RenderRows();
+            await ResolveRejectedScopeAsync(write, e.Code!);
         }
         catch (ConsoleApiException e) when (e.StatusCode is 401 or 403) { LoseAccess(e); }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
@@ -311,11 +307,57 @@ public sealed partial class WebsitePolicyView : UserControl
         finally { _posting = false; UpdateActions(); }
     }
 
+    private async Task ResolveRejectedScopeAsync(Write write, string code)
+    {
+        if (_closing || _pending.Value != write) return;
+        _pending.Value = null;
+        _preview = null;
+        string result = $"原申请未保存 · {write.RequestId:D}。";
+        if (code == "WEBSITE_POLICY_STALE" && _target == write.Target && _scope is not null && _dirty)
+        {
+            Feedback.Text = result + "当前范围已变化。保留编辑内容，请重新预览后再确认。";
+            RenderRows();
+            return;
+        }
+
+        _scope = null;
+        _target = null;
+        _dirty = _reviewStep = _downgradeBlocked = false;
+        ScopeChoice.SelectedIndex = -1;
+        RenderRows();
+        if (code == "WEBSITE_POLICY_STALE")
+        {
+            Feedback.Text = result + "当前范围已变化，请重新选择并读取原范围。";
+            return;
+        }
+
+        result += code == "WEBSITE_POLICY_TERM_CHANGED" ? "启用学期已变化。" : "原年级或班级已不可用。";
+        Feedback.Text = result + "正在更新范围目录。";
+        _catalog = null;
+        ScopeChoice.ItemsSource = null;
+        ContextText.Text = _school.Name;
+        UpdateActions();
+        try
+        {
+            await LoadCatalogAsync();
+            if (!_closing) Feedback.Text = result + (_catalog?.Term is null ? "暂无启用学期。" : "请选择新的办理范围。");
+        }
+        catch (ConsoleApiException e) when (e.StatusCode is 401 or 403) { LoseAccess(e); }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
+        catch (Exception)
+        {
+            if (!_closing) Feedback.Text = result + "范围目录暂不可用，请返回后重新打开。";
+        }
+    }
+
     private async void ReceiptClicked(object? sender, RoutedEventArgs args)
     {
         if (_pending.Value is not { } write) return;
         await RunAsync(async () =>
         {
+            _canRetry = false;
+            Feedback.Text = $"正在核对原申请 · {write.RequestId:D}";
+            UpdateActions();
             try
             {
                 var receipt = await _client.GetWebsitePolicyReceiptAsync(_school.Id, write.Target, write.RequestId, _lifetime.Token);
@@ -365,7 +407,12 @@ public sealed partial class WebsitePolicyView : UserControl
             Feedback.Text = "当前服务端不支持分时网站规则，已保留当前草稿且未降格写入。";
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception e) { if (!_closing) Feedback.Text = e.Message; }
+        catch (Exception e)
+        {
+            if (!_closing) Feedback.Text = _pending.Value is { } original
+                ? $"原申请待核对 · {original.RequestId:D}。{e.Message}"
+                : e.Message;
+        }
         finally { _reading = false; UpdateActions(); }
     }
 

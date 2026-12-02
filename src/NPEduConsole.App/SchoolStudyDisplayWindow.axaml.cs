@@ -20,7 +20,8 @@ public sealed partial class SchoolStudyDisplayWindow : Window
     {
         public override string ToString() => Label;
     }
-    private sealed record Operation(SchoolStudyEdit Edit, SchoolStudyReview Preview, Guid Id);
+    private sealed record Operation(SchoolStudyEdit Edit, SchoolStudyReview Preview, Target Target, Guid Id);
+    private sealed record ConfirmedSave(Target Target, Guid Id, int Revision);
     private static readonly ConditionalWeakTable<ConsoleClient, Dictionary<(string, string, string), Operation>> PendingByScope = new();
     private static readonly Choice[] NoiseStyles = [new("Status", "只显示状态"), new("StatusTrend", "状态与实时趋势"),
         new("StatusDbfs", "状态与当前单位数值")];
@@ -40,7 +41,8 @@ public sealed partial class SchoolStudyDisplayWindow : Window
     private SchoolStudyEdit? _edit;
     private DeviceFieldActionWindow? _fieldAction;
     private bool _busy, _sending, _filling, _closed, _scopeLost, _closeConfirmed, _showPreview, _compact, _sampleSignal = true, _checkedMissing;
-    private int? _savedRevision;
+    private ConfirmedSave? _confirmedSave;
+    private bool _catalogStale;
     private int _page;
     private DisplayPage[] _pages = [];
 
@@ -48,7 +50,7 @@ public sealed partial class SchoolStudyDisplayWindow : Window
     private (string, string, string) OperationKey => (_school.Id, _scope.TermId, _scope.ClassId);
     private Operation? Pending => Operations.GetValueOrDefault(OperationKey);
     private Target? Selected => DisplayScopeChoice.SelectedItem as Target;
-    private bool Dirty => _original is not null && (ReadControls() is not { } value || !_original.SameSettings(value));
+    private bool Dirty => !_catalogStale && _original is not null && (ReadControls() is not { } value || !_original.SameSettings(value));
     internal bool Published { get; private set; }
     internal bool OpenSchedule { get; private set; }
 
@@ -210,8 +212,9 @@ public sealed partial class SchoolStudyDisplayWindow : Window
         catch (ConsoleApiException error)
         {
             if (_closed) return;
-            if (error.StatusCode is 401 or 403 || error.Code is "TERM_NOT_ACTIVE")
+            if (IsDisplayScopeLost(error))
             {
+                if (error.StatusCode is 401 or 403 || error.Code is "STUDY_RECEIPT_SESSION_CHANGED") _confirmedSave = null;
                 _scopeLost = true;
                 _savedDisplay = null;
                 SetDisplay(null);
@@ -223,17 +226,29 @@ public sealed partial class SchoolStudyDisplayWindow : Window
         finally { _busy = false; if (!_closed) Render(); }
     }
 
-    private void Notice(string text) => DisplayNotice.Text = text;
+    private static bool IsDisplayScopeLost(ConsoleApiException error) =>
+        error.StatusCode is 401 or 403 || error.Code is "TERM_NOT_ACTIVE" or "STUDY_RECEIPT_SESSION_CHANGED";
+
+    private void Notice(string text)
+    {
+        DisplayNotice.Text = text;
+        DisplayNotice.IsVisible = text.Length > 0;
+    }
+
     private void Render()
     {
         var target = Selected;
         var pending = Pending;
-        var editable = !_scopeLost && !_busy && pending is null && target?.Editable == true;
-        DisplayScopeChoice.IsEnabled = !_scopeLost && !_busy && pending is null;
+        var canChange = !_scopeLost && !_catalogStale && !_busy && pending is null;
+        var editable = canChange && target?.Editable == true;
+        DisplaySavedReceipt.Text = _confirmedSave is { } saved
+            ? $"学校已保存 v{saved.Revision} · {saved.Target.Label}\n操作编号 {saved.Id:D}" : null;
+        DisplaySavedReceipt.IsVisible = _confirmedSave is not null;
+        DisplayScopeChoice.IsEnabled = canChange;
         DisplayFields.IsEnabled = editable;
         DisplayFields.IsVisible = !_scopeLost && target?.Editable == true;
         DisplayOpenSchedule.IsVisible = !_scopeLost && target is { Type: "CLASS", Editable: false };
-        DisplayOpenSchedule.IsEnabled = !_busy && pending is null;
+        DisplayOpenSchedule.IsEnabled = canChange;
         DisplaySourcePane.IsVisible = DisplaySourceMode.SelectedItem is Choice { Id: "SelectedClasses" };
         DisplayPlan.IsVisible = !_scopeLost && _review is null && pending is null;
         DisplayPlan.IsEnabled = editable && (Dirty || target?.Independent == true);
@@ -247,7 +262,7 @@ public sealed partial class SchoolStudyDisplayWindow : Window
         DisplayCheckReceipt.IsEnabled = DisplayRetry.IsEnabled = !_busy;
         DisplayClose.IsEnabled = !_sending;
         DisplayImpactPanel.IsVisible = _review is not null;
-        DisplayRefreshScreens.IsEnabled = !_scopeLost && !_busy;
+        DisplayRefreshScreens.IsEnabled = !_scopeLost && !_catalogStale && !_busy;
         DisplayScreenRows.IsEnabled = DisplayRefreshScreens.IsEnabled;
         RenderSample();
     }

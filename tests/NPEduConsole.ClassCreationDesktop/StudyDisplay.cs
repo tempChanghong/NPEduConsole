@@ -147,7 +147,7 @@ internal static partial class Program
             scope = Find<ComboBox>(editor, "DisplayScopeChoice");
             sourceControl = (StudyDisplaySourcesView)Find<ContentControl>(editor, "DisplaySourceControl").Content!;
             search = Find<TextBox>(sourceControl, "SourceSearchBox");
-            await Until(() => Read(editor, "DisplayNotice").Contains("本人回执 v3"), "成功回包丢失只读找回");
+            await Until(() => HasSavedReceipt(editor, 3), "成功回包丢失只读找回");
             await Signal("saved");
             await PressScoped(editor, "DisplayRefreshScreens");
             var screens = Find<ItemsControl>(editor, "DisplayScreenRows");
@@ -176,10 +176,18 @@ internal static partial class Program
                 Read(editor, "DisplayAssignmentSources").Contains("高二（10）班"), "本班独立采用十班来源和管理员改过的 30 秒");
             Check(!Find<TextBlock>(editor, "DisplaySampleTrend").IsEffectivelyVisible, "只显示状态样例无趋势");
             await PressScoped(editor, "DisplaySave");
-            await Until(() => Read(editor, "DisplayNotice").Contains("本人回执 v1"), "本班独立回执");
+            await Until(() => HasSavedReceipt(editor, 1), "本班独立回执");
             await Signal("independent");
             Console.WriteLine("PASS: 真实 Windows 展示预览、旧网页冲突、本人回执、原生双屏证据以及继承班明确独立。");
             Environment.ExitCode = 0;
+
+            static bool HasSavedReceipt(SchoolStudyDisplayWindow display, int revision)
+            {
+                var lines = Read(display, "DisplaySavedReceipt").Split('\n');
+                const string numberLabel = "操作编号 ";
+                return lines is [var summary, var number] && summary.StartsWith($"学校已保存 v{revision} ·", StringComparison.Ordinal) &&
+                    number.StartsWith(numberLabel, StringComparison.Ordinal) && Guid.TryParseExact(number[numberLabel.Length..], "D", out _);
+            }
 
             async Task OpenDisplay(string classId)
             {

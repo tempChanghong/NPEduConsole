@@ -1,12 +1,48 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace NPEduConsole.Core;
 
 public sealed partial class ConsoleClient
 {
+    private const long MaxSoftwareRevision = 9007199254740991;
+
     public Task<SoftwareUpdate> GetSoftwareUpdateAsync(string schoolId, string deviceId, CancellationToken ct) =>
         RequestSoftwareUpdateAsync(HttpMethod.Get, CurrentSession, schoolId, deviceId, ct);
+
+    public async Task<SoftwareUpdateOriginalReceipt> GetSoftwareUpdateReceiptAsync(string schoolId, Guid deviceId,
+        string bindingId, long bindingRevision, long expectedRevision, Guid requestId, CancellationToken ct)
+    {
+        if (deviceId == Guid.Empty || requestId == Guid.Empty || string.IsNullOrWhiteSpace(bindingId) ||
+            bindingRevision is < 1 or > MaxSoftwareRevision || expectedRevision is < 0 or > MaxSoftwareRevision)
+            throw new ArgumentException("软件维护原操作的编号或绑定范围无效。");
+
+        var session = CurrentSession;
+        string path = SoftwareUpdatePath(schoolId, deviceId.ToString("D")) + $"/receipts/{requestId:D}" +
+            $"?bindingId={Segment(bindingId)}&bindingRevision={bindingRevision.ToString(CultureInfo.InvariantCulture)}" +
+            $"&expectedRevision={expectedRevision.ToString(CultureInfo.InvariantCulture)}";
+        var receipt = ReadData<SoftwareUpdateOriginalReceipt>(await SendAsync(HttpMethod.Get, path, session.Token, ct, "0.18"));
+        CheckCreationSession(session, ct);
+        if (receipt.SchoolId != schoolId || receipt.DeviceId != deviceId || receipt.BindingId != bindingId ||
+            receipt.BindingRevision != bindingRevision || receipt.RequestId != requestId || receipt.ExpectedRevision != expectedRevision)
+            throw InvalidResponse();
+        bool valid = receipt.State switch
+        {
+            "MISSING" => receipt.Revision is null && receipt.Action is null && receipt.TargetVersion is null && receipt.EnrollmentId is null,
+            "ACCEPTED" => receipt.Revision is { } revision && revision == expectedRevision + 1 && revision <= MaxSoftwareRevision &&
+                (receipt.Action switch
+                {
+                    "ENROLL" or "CANCEL" => receipt.TargetVersion is null && receipt.EnrollmentId is null,
+                    "APPROVE" => SoftwareRelease.Parse(receipt.TargetVersion) is not null && receipt.EnrollmentId is null,
+                    "WITHDRAW_INVITATION" => receipt.TargetVersion is null && receipt.EnrollmentId is { } id && id != Guid.Empty,
+                    _ => false
+                }),
+            _ => false
+        };
+        if (!valid) throw InvalidResponse();
+        return receipt;
+    }
 
     public async Task<SoftwareUpdate> SetSoftwareUpdateAsync(SoftwareUpdate snapshot, SoftwareUpdateAction action,
         string? targetVersion, Guid requestId, CancellationToken ct)
@@ -27,11 +63,12 @@ public sealed partial class ConsoleClient
             throw new ConsoleApiException(400, "维护操作缺少请求标识。", "INVALID_UPDATE_ACTION");
 
         var body = new SoftwareUpdateWrite(requestId, snapshot.Revision, operation, targetVersion,
-            action == SoftwareUpdateAction.WithdrawInvitation ? snapshot.EnrollmentId : null);
+            action == SoftwareUpdateAction.WithdrawInvitation ? snapshot.EnrollmentId : null, snapshot.BindingId, snapshot.BindingRevision);
         try
         {
             var saved = await RequestSoftwareUpdateAsync(HttpMethod.Post, session, scope.SchoolId, scope.DeviceId, ct, body);
-            if (saved.Revision <= snapshot.Revision || !MatchesSoftwareUpdate(saved, body))
+            if (saved.Revision <= snapshot.Revision || !MatchesSoftwareUpdate(saved, body) ||
+                snapshot.BindingRevision is not null && (saved.BindingId != snapshot.BindingId || saved.BindingRevision != snapshot.BindingRevision))
                 throw InvalidResponse();
             return saved;
         }
@@ -57,7 +94,7 @@ public sealed partial class ConsoleClient
         var startedAt = DateTimeOffset.UtcNow;
         long started = Stopwatch.GetTimestamp();
         var schoolPath = $"api/v2/npep/schools/{Segment(schoolId)}";
-        var path = $"{schoolPath}/devices/{Segment(deviceId)}/software-update";
+        var path = SoftwareUpdatePath(schoolId, deviceId);
         Envelope envelope;
         try
         {
@@ -70,7 +107,11 @@ public sealed partial class ConsoleClient
         }
 
         var status = ReadData<SoftwareUpdate>(envelope);
-        if (status.Product != "NPEduTools" || status.Revision < 0 ||
+        CheckCreationSession(session, ct);
+        if (status.Product != "NPEduTools" || status.Revision is < 0 or > MaxSoftwareRevision ||
+            (status.BindingId is null) != (status.BindingRevision is null) ||
+            status.BindingId is not null && string.IsNullOrWhiteSpace(status.BindingId) ||
+            status.BindingRevision is <= 0 or > MaxSoftwareRevision ||
             (status.ObservedVersion is not null && SoftwareRelease.Parse(status.ObservedVersion) is null) ||
             status.Catalog is null || status.Catalog.Any(release => release is null || SoftwareRelease.Parse(release.Version) is null) ||
             status.Plan is { } plan && SoftwareRelease.Parse(plan.TargetVersion) is null)
@@ -82,7 +123,12 @@ public sealed partial class ConsoleClient
         };
     }
 
+    private static string SoftwareUpdatePath(string schoolId, string deviceId) =>
+        $"api/v2/npep/schools/{Segment(schoolId)}/devices/{Segment(deviceId)}/software-update";
+
     private sealed record SoftwareUpdateWrite(Guid RequestId, long ExpectedRevision, string Action,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetVersion,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? EnrollmentId);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? EnrollmentId,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BindingId,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? BindingRevision);
 }

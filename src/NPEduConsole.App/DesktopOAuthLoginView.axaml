@@ -31,10 +31,20 @@
       <TextBlock Grid.Column="1" Text="浏览器登录" Classes="oauth-head" Margin="10,0,0,0" />
     </Grid>
 
-    <TextBlock x:Name="DesktopOAuthNotice"
-               Classes="oauth-note"
-               IsVisible="False"
-               AutomationProperties.LiveSetting="Polite" />
+    <Grid x:Name="DesktopOAuthAvailability" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+      <TextBlock x:Name="DesktopOAuthNotice"
+                 Classes="oauth-note"
+                 IsVisible="False"
+                 VerticalAlignment="Center"
+                 AutomationProperties.LiveSetting="Polite" />
+      <Button x:Name="DesktopOAuthRefresh"
+              Grid.Column="1"
+              Classes="action"
+              Content="重试"
+              IsVisible="False"
+              Click="RefreshClicked"
+              AutomationProperties.Name="重新读取浏览器登录方式" />
+    </Grid>
 
     <Grid x:Name="DesktopOAuthChoice" ColumnDefinitions="*,Auto" ColumnSpacing="8">
       <ComboBox x:Name="DesktopOAuthProviders"
@@ -63,6 +73,11 @@
       <TextBlock x:Name="DesktopOAuthPendingText"
                  Classes="oauth-note"
                  AutomationProperties.LiveSetting="Polite" />
+      <TextBlock x:Name="DesktopOAuthConnectionNotice"
+                 Classes="oauth-note"
+                 Text="暂时无法连接学校服务，正在继续核对本次登录。"
+                 IsVisible="False"
+                 AutomationProperties.LiveSetting="Polite" />
       <WrapPanel>
         <Button x:Name="DesktopOAuthReopen"
                 Classes="action"
@@ -77,13 +92,5 @@
                 AutomationProperties.Name="取消 OAuth 登录" />
       </WrapPanel>
     </StackPanel>
-
-    <Button x:Name="DesktopOAuthRefresh"
-            Classes="action"
-            Content="重新读取登录方式"
-            HorizontalAlignment="Left"
-            IsVisible="False"
-            Click="RefreshClicked"
-            AutomationProperties.Name="重新读取 OAuth 登录方式" />
   </StackPanel>
 </UserControl>

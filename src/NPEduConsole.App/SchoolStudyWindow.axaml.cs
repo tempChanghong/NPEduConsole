@@ -249,6 +249,12 @@ public sealed partial class SchoolStudyWindow : Window
         var editor = new SchoolStudyEditWindow(_client, _school, catalog, type, id, name, _date, monitoring, grade is not null);
         await OpenChild(editor);
         if (_closed) return;
+        if (editor.OpenOriginalEditor && _catalog?.TermId == catalog.TermId)
+        {
+            await OpenEditor(type, id, name, returnTo, !monitoring, grade ??
+                (type == "CLASS" ? SchoolStudyGrade.SelectedItem as StudyTargetLabel : null));
+            return;
+        }
         if (editor.OpenGradeMonitoring && grade is not null)
         {
             await OpenEditor("GRADE", grade.Id, grade.Name, returnTo, true);

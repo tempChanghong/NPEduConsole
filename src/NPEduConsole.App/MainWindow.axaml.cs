@@ -16,6 +16,7 @@ namespace NPEduConsole.App;
 public sealed partial class MainWindow : Window
 {
     private readonly Dictionary<Button, DeviceSelection> _deviceButtons = new();
+    private readonly DeviceOperationJournal _deviceOperationJournal;
     private ConsoleClient? _client;
     private CancellationTokenSource? _request;
     private School? _school;
@@ -32,9 +33,11 @@ public sealed partial class MainWindow : Window
 
     public MainWindow() : this(null) { }
 
-    internal MainWindow(string? lastServerFile)
+    internal MainWindow(string? lastServerFile, string? operationProfilePath = null)
     {
         _lastServerFile = lastServerFile;
+        _deviceOperationJournal = new DeviceOperationJournal(operationProfilePath ??
+            (lastServerFile is null ? null : System.IO.Path.GetDirectoryName(lastServerFile)));
         InitializeComponent();
         SchoolPicker.ItemTemplate = new FuncDataTemplate<School>((school, _) =>
             new TextBlock { Text = school?.ManagementRole switch
@@ -264,7 +267,8 @@ public sealed partial class MainWindow : Window
         return LoadSchoolAsync(school);
     }
 
-    private async Task<bool> LoadSchoolAsync(School? school, string? restoredClass = null, DeviceSelection? restoredDevice = null, bool selectDefaultDevice = true)
+    private async Task<bool> LoadSchoolAsync(School? school, string? restoredClass = null,
+        DeviceSelection? restoredDevice = null, bool selectDefaultDevice = true, bool requireDeviceEvidence = false)
     {
         if (_client is not { } client) return false;
         using var request = StartRequest();
@@ -306,16 +310,18 @@ public sealed partial class MainWindow : Window
         WorkspaceProgress.IsVisible = true;
         SetWorkspaceMessage("正在读取该学校的班级…");
         Classroom? selected = null;
+        ClassroomDirectory? directory = null;
         bool loaded = false;
         try
         {
             IReadOnlyList<Classroom> rooms = inactiveOnly
                 ? (await client.GetInactiveCurrentClassesAsync(school.Id, request.Token)).Select(row =>
                     new Classroom(row.Id, row.Name, row.GradeName, []) { TermId = row.TermId, Code = row.Code, IsActive = false }).ToArray()
-                : await client.GetClassroomsAsync(school.Id, request.Token);
+                : (directory = await client.GetClassroomDirectoryAsync(school.Id, request.Token)).Rooms;
             if (!IsCurrent(request)) return false;
-            if (rooms.FirstOrDefault()?.TermId is { } termId)
+            if (directory is not null || rooms.FirstOrDefault()?.TermId is not null)
             {
+                var termId = directory?.TermId ?? rooms.FirstOrDefault()?.TermId;
                 if (_directoryTermId is not null && _directoryTermId != termId) ClassSearch.Clear();
                 _directoryTermId = termId;
             }
@@ -346,6 +352,11 @@ public sealed partial class MainWindow : Window
 
         if (selected is not null && _client == client && _school == school)
             await SelectClassroomAsync(selected, restoredDevice, userRefresh: restoredDevice is not null, selectDefaultDevice: selectDefaultDevice);
+        if (directory is { Rooms.Count: > 0 } && _client == client && _school == school && ReferenceEquals(_directoryClasses, directory.Rooms))
+        {
+            var evidence = LoadClassroomDeviceEvidenceAsync(client, school, directory);
+            if (requireDeviceEvidence) await evidence;
+        }
         return loaded;
     }
 
@@ -354,6 +365,8 @@ public sealed partial class MainWindow : Window
         if (!_settingSelection && _client is not null)
         {
             var room = ClassPicker.SelectedItem as Classroom;
+            if (room is { } selected && _directoryClasses is { } directory)
+                room = directory.FirstOrDefault(candidate => candidate.Id == selected.Id && candidate.TermId == selected.TermId);
             if (room is not null) _schoolAffairsSelected = false;
             if (_firstScreen is { } preparation && !preparation.Matches(room)) ResetFirstScreen();
             await SelectClassroomAsync(room);
@@ -379,9 +392,24 @@ public sealed partial class MainWindow : Window
         foreach (var screen in room.Screens)
             ScreenCards.Children.Add(BuildScreenCard(screen));
         ScreensHeading.IsVisible = room.Screens.Count > 0;
-        SetWorkspaceMessage(room.Screens.Count > 0 || room.CanPrepareFirstScreen ? "" : room.HasInactiveScreens
-            ? "本班有停用的大屏记录，请核对原有大屏。" : "本班暂无可用大屏。可刷新班级，核对当前大屏状态。");
+        ShowClassroomScreenStatus(room);
         ApplyScreenVisibility();
+        if (room.DeviceOverviewPending)
+        {
+            _pendingClassroomDeviceSelection = new(room, restoredDevice, userRefresh, selectDefaultDevice);
+            return;
+        }
+        await SelectPreferredClassroomDeviceAsync(restoredDevice, userRefresh, selectDefaultDevice);
+    }
+
+    private void ShowClassroomScreenStatus(Classroom room) =>
+        SetWorkspaceMessage(room.Screens.Count > 0 || room.CanPrepareFirstScreen ? "" : room.HasInactiveScreens
+            ? "本班有停用的大屏记录，请核对原有大屏。" : room.DeviceOverviewPending
+                ? "本班尚无已登记大屏，正在核对设备状态。"
+                : "本班暂无可用大屏。可刷新班级，核对当前大屏状态。");
+
+    private Task SelectPreferredClassroomDeviceAsync(DeviceSelection? restoredDevice, bool userRefresh, bool selectDefaultDevice)
+    {
         var previous = restoredDevice is null ? null : _deviceButtons.Values.FirstOrDefault(device =>
             device.ScreenId == restoredDevice.ScreenId && device.Device.Id == restoredDevice.Device.Id);
         var available = _page == ShellPage.Screen
@@ -389,7 +417,7 @@ public sealed partial class MainWindow : Window
             : _deviceButtons.Values;
         var candidates = selectDefaultDevice ? available.Take(2).ToArray() : [];
         var selected = previous ?? (candidates is [var only] ? only : null);
-        if (selected is not null) await LoadDeviceAsync(selected, userRefresh: userRefresh);
+        return selected is not null ? LoadDeviceAsync(selected, userRefresh: userRefresh) : Task.CompletedTask;
     }
 
     private Control BuildScreenCard(CoreScreen screen)
@@ -408,7 +436,7 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetName(details, $"查看大屏：{ScreenDisplayName(screen)}");
         details.Click += async (_, _) =>
         {
-            if (_page == ShellPage.Classes && _classroom is { TermId: { } termId } room && room.Screens.Contains(screen))
+            if (_page == ShellPage.Classes && _classroom is { TermId: { } termId } room && IsCurrentCard())
                 await OpenShellTargetAsync(room.Id, screen.Id, termId);
         };
         Grid.SetColumn(details, 1);
@@ -421,7 +449,7 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetAutomationId(web, "ClassScreenDuty-" + screen.Id);
         web.Click += async (_, _) =>
         {
-            if (_client is { } client && _school is { } school && _classroom is { } room && room.Screens.Contains(screen))
+            if (_client is { } client && _school is { } school && _classroom is { } room && IsCurrentCard())
                 await ShowScreenDutyAsync(client, school, screen.Id, room.Id, web, scopeTermId: room.TermId);
         };
         var screenActions = new WrapPanel { ItemSpacing = 7, LineSpacing = 5 };
@@ -431,9 +459,25 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetName(exam, $"考试与放映 · {ScreenDisplayName(screen)}");
         exam.Click += async (_, _) =>
         {
-            if (_classroom is { } room && room.Screens.Contains(screen)) await ShowScreenExamAsync(room, screen.Id, exam);
+            if (_classroom is { } room && IsCurrentCard()) await ShowScreenExamAsync(room, screen.Id, exam);
         };
         screenActions.Children.Add(exam);
+        list.Children.Add(screenActions);
+        var deviceContent = new StackPanel { Spacing = 8 };
+        list.Children.Add(deviceContent);
+        var parts = new ClassroomScreenParts(screenActions, deviceContent, replacement);
+        _classroomScreenParts[screen.Id] = parts;
+        RenderClassroomDeviceCard(screen, parts);
+        return card;
+
+        bool IsCurrentCard() => ReferenceEquals(_overviewScreenCards.GetValueOrDefault(screen.Id), card);
+    }
+
+    private void RenderClassroomDeviceCard(CoreScreen screen, ClassroomScreenParts parts)
+    {
+        parts.Replacement.Tag = screen;
+        var list = parts.Devices;
+        list.Children.Clear();
         if (screen.Devices.Count > 0)
         {
             var action = new Button { Content = "现场处置", Classes = { "action", "class-screen-entry" } };
@@ -442,13 +486,12 @@ public sealed partial class MainWindow : Window
             {
                 if (_classroom is { } room && room.Screens.Contains(screen)) await ShowScreenFieldAsync(room, screen, action);
             };
-            screenActions.Children.Add(action);
+            parts.Actions.Children.Add(action);
         }
-        list.Children.Add(screenActions);
         if (screen.DeviceOverviewUnavailable)
         {
-            list.Children.Add(new TextBlock { Text = "设备状态暂不可用", Classes = { "muted" } });
-            return card;
+            list.Children.Add(new TextBlock { Text = screen.DeviceOverviewPending ? "正在读取设备状态…" : "设备状态暂不可用", Classes = { "muted" } });
+            return;
         }
         if (screen.Devices.Count == 0)
         {
@@ -482,7 +525,6 @@ public sealed partial class MainWindow : Window
             list.Children.Add(button);
         }
 
-        return card;
     }
 
     private async void DeviceClicked(object? sender, RoutedEventArgs args)
@@ -715,6 +757,7 @@ public sealed partial class MainWindow : Window
         CloseSoftwareMaintenance();
         ResetEquipmentView();
         _classroom = room;
+        _pendingClassroomDeviceSelection = null;
         OpenScreenFieldButton.IsEnabled = false;
         OpenScreenReportsButton.IsEnabled = false;
         ScreenEvidenceCard.IsVisible = false;
@@ -722,6 +765,7 @@ public sealed partial class MainWindow : Window
         _deviceButtons.Clear();
         _admissionButtons.Clear();
         _overviewScreenCards.Clear();
+        _classroomScreenParts.Clear();
         ScreenCards.Children.Clear();
         ScreensHeading.IsVisible = EquipmentCard.IsVisible = EquipmentDetails.IsVisible = false;
         EquipmentDevice.Text = EquipmentStatus.Text = null;

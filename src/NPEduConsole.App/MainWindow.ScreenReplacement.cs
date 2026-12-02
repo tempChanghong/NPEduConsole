@@ -20,8 +20,8 @@ public sealed partial class MainWindow
         AutomationProperties.SetAutomationId(opener, "OpenScreenReplacement-" + screen.Id);
         opener.Click += async (_, _) =>
         {
-            if (_client is not { } client || _school is not { } school || _classroom is not { } room ||
-                _showClassStudy || _showSchoolAudit || !room.Screens.Any(candidate => ReferenceEquals(candidate, screen))) return;
+            if (opener.Tag is not CoreScreen current || _client is not { } client || _school is not { } school || _classroom is not { } room ||
+                _showClassStudy || _showSchoolAudit || !room.Screens.Any(candidate => ReferenceEquals(candidate, current))) return;
             if (ReferenceEquals(_replacementOpener, opener))
             {
                 ScreenReplacementWorkspace.BringIntoView();
@@ -30,7 +30,8 @@ public sealed partial class MainWindow
             CloseClassAdmission();
             CloseSoftwareMaintenance();
             _replacementOpener = opener;
-            var load = ScreenReplacementWorkspace.OpenAsync(client, school.Id, screen.Id, $"{school.Name} / {ClassroomName(room)} / {ScreenDisplayName(screen)}");
+            var load = ScreenReplacementWorkspace.OpenAsync(client, school.Id, current.Id,
+                $"{school.Name} / {ClassroomName(room)} / {ScreenDisplayName(current)}", _deviceOperationJournal);
             Dispatcher.UIThread.Post(() =>
             {
                 if (ReferenceEquals(_replacementOpener, opener)) ScreenReplacementWorkspace.BringIntoView();
@@ -52,6 +53,8 @@ public sealed partial class MainWindow
     private void RetireReplacedDevice(ScreenReplacementDetail handover)
     {
         if (_replacementOpener?.Tag is not CoreScreen screen) return;
+        if (screen.DeviceOverviewPending && screen.BindingRevision <= handover.Request.ExpectedBindingRevision)
+            _retiredWhileReadingEvidence.Add((screen.Id, handover.Request.ExpectedDeviceId));
         bool IsRetired(DeviceSelection selection) => selection.ScreenId == screen.Id &&
             Guid.TryParse(selection.Device.Id, out var id) && id == handover.Request.ExpectedDeviceId;
 

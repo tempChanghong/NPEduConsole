@@ -47,7 +47,7 @@ public sealed partial class MainWindow
         bool returned;
         try { returned = await ShowClassMaintenancePageAsync(client, school, view); }
         finally { if (_classMaintenanceView == view) _classMaintenanceView = null; }
-        if (!returned || _client != client || _school != school || _classroom != room) return;
+        if (!returned || _client != client || _school != school || _classroom?.Id != room.Id || _classroom.TermId != room.TermId) return;
         if (view.ObservedChange is { } updated)
         {
             _showClassStudy = false;

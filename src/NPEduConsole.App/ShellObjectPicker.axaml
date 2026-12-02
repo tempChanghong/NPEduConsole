@@ -92,7 +92,7 @@
             <ListBox x:Name="ResultsList" Classes="object-list" Background="Transparent" BorderThickness="0"
                      MaxHeight="320" SelectionMode="Single"
                      AutomationProperties.Name="检索结果"
-                     KeyDown="ResultsKeyDown" PointerReleased="ResultsReleased">
+                     KeyDown="ResultsKeyDown" Tapped="ResultsTapped">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="local:ShellSearchItem">
                   <StackPanel Spacing="2">

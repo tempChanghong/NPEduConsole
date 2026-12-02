@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace NPEduConsole.Core;
 
 public sealed record WebsitePolicyRule(string Host, string Period);
@@ -82,6 +84,29 @@ public sealed partial class ConsoleClient
         ct.ThrowIfCancellationRequested();
         if (!ReferenceEquals(session, _session)) throw new ConsoleApiException(401, "登录会话已改变，请重新登录。");
         return data;
+    }
+
+    private static async Task<ConsoleApiException> WebsitePolicyErrorAsync(HttpResponseMessage response, string requestId, CancellationToken ct)
+    {
+        int status = (int)response.StatusCode;
+        if (status is 401 or 403) return HttpError(status, false);
+        Envelope? envelope = null;
+        try { envelope = await ReadEnvelopeAsync(response.Content, ct); }
+        catch (JsonException) { }
+        string? code = envelope?.RequestId == requestId && envelope.ProtocolVersion == "0.16" ? envelope.Error?.Code : null;
+        return (status, code) switch
+        {
+            (400, "WEBSITE_POLICY_INVALID_HOSTS") => new(status, "请核对域名格式，最多可填写 24 个域名。", code),
+            (400, "WEBSITE_POLICY_INVALID_TIMING") => new(status, "请核对域名、限制时段及课表不可用时的处理方式。", code),
+            (404, "WEBSITE_POLICY_RECEIPT_NOT_FOUND") => new(status, "暂未查到本人的原申请回执。", code),
+            (404, "WEBSITE_POLICY_SCOPE_NOT_FOUND") => new(status, "原年级或班级已变化，请刷新办理范围。", code),
+            (409, "WEBSITE_POLICY_STALE" or "WEBSITE_POLICY_TERM_CHANGED") => new(status, "学期、规则或大屏范围已变化，请重新预览。", code),
+            (409, "WEBSITE_POLICY_TIMING_UPGRADE_REQUIRED") => new(status, "此范围已有分时网站规则，请用支持分时的管理端重新读取。", code),
+            (409, "WEBSITE_POLICY_TIMING_UNSUPPORTED") => new(status, "当前 KV 不支持分时网站规则。", code),
+            (409, "IDEMPOTENCY_CONFLICT") => ProtocolConflict(code),
+            (503, "WEBSITE_POLICY_UPGRADE_REQUIRED") => new(status, "当前 KV 未提供网站访问规则，请核对服务版本与数据库迁移。", code),
+            _ => HttpError(status, false)
+        };
     }
 
     private static WebsitePolicySnapshot CheckWebsiteScope(WebsitePolicySnapshot data, string schoolId, ClassroomActionTarget target)

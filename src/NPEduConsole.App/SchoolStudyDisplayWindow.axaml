@@ -17,8 +17,12 @@
       <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="6">
         <Button x:Name="ShowDisplaySettings" Content="设置" Classes="action" Click="ShowSettings" IsVisible="False"/>
         <Button x:Name="ShowDisplayPreview" Grid.Column="1" Content="学生页预览" Classes="action" Click="ShowPreview" IsVisible="False"/>
-        <TextBlock x:Name="DisplayNotice" Grid.Column="2" Classes="muted" TextWrapping="Wrap"
-                   VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center">
+          <TextBlock x:Name="DisplaySavedReceipt" TextWrapping="Wrap" IsVisible="False"
+                     Foreground="{DynamicResource SuccessBrush}" AutomationProperties.LiveSetting="Polite"/>
+          <TextBlock x:Name="DisplayNotice" Classes="muted" TextWrapping="Wrap"
+                     IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
       </Grid>
       <Grid x:Name="DisplayColumns" Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="8">
         <Border x:Name="DisplaySettingsPane" Classes="card" Padding="10">

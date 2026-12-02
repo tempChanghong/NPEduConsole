@@ -39,7 +39,30 @@ jobs:
           dotnet build tests/NPEduConsole.ClassCreationDesktop -c Release --nologo
       - name: Server-status checks
         run: dotnet ./tests/NPEduConsole.Smoke/bin/Release/net10.0/NPEduConsole.Smoke.dll --server-status-checks
+      - name: Website policy response checks
+        run: dotnet ./tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll --website-policy-errors
+      - name: Academic editing recovery
+        run: |
+          $desktop = './tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll'
+          foreach ($check in @('--school-study-editor-receipt', '--course-group-source-recovery', '--study-display-refresh-recovery')) {
+            dotnet $desktop $check
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Software-maintenance polling
         run: dotnet ./tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll --software-maintenance-poll
       - name: Software-maintenance retry
         run: dotnet ./tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll --software-maintenance-retry
+      - name: Original device operation recovery
+        run: |
+          $desktop = './tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll'
+          foreach ($check in @('--device-operation-journal', '--screen-replacement-recovery')) {
+            dotnet $desktop $check
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Browser sign-in and shell navigation
+        run: |
+          $desktop = './tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll'
+          foreach ($check in @('--browser-discovery-recovery', '--browser-login-recovery', '--classroom-directory-loading', '--shell-input-recovery')) {
+            dotnet $desktop $check
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
