@@ -53,24 +53,27 @@ public sealed partial class MainWindow
         BrowserLogin.IsVisible = false;
         if (address.Length == 0) return;
 
+        Uri endpoint;
+        try { endpoint = ConsoleClient.NormalizeKvAddress(address); }
+        catch (ConsoleApiException) { return; }
+
         using var read = new CancellationTokenSource();
         _browserDiscovery = read;
-        BrowserLogin.SetAvailability([], "正在读取此服务器的浏览器登录方式…");
         try
         {
             if (debounce) await Task.Delay(400, read.Token);
-            using var client = new ConsoleClient(address);
+            BrowserLogin.SetAvailability([], "正在读取登录方式…", isChecking: true);
+            BrowserLogin.IsVisible = true;
+            using var client = new ConsoleClient(endpoint.AbsoluteUri);
             var providers = await client.GetDesktopOAuthProvidersAsync(read.Token);
             if (!ReferenceEquals(_browserDiscovery, read)) return;
             _browserProviders = providers;
             _browserProvidersAddress = address;
             BrowserLogin.SetAvailability(providers);
-            BrowserLogin.IsVisible = providers.Count > 0;
         }
         catch (ConsoleApiException error) when (ReferenceEquals(_browserDiscovery, read))
         {
             var message = error.StatusCode is 404 or 426 ? error.Message : "暂时无法读取浏览器登录方式。可重试，或使用本地账号。";
-            BrowserLogin.IsVisible = error.StatusCode != 0;
             BrowserLogin.SetAvailability([], message, canRefresh: error.StatusCode is not (404 or 426));
         }
         catch (Exception error) when (IsServiceError(error) && !ReferenceEquals(_browserDiscovery, read)) { }
@@ -102,7 +105,10 @@ public sealed partial class MainWindow
                 attempt.Claiming = true;
                 BrowserLogin.SetClaiming();
                 SetLoginMessage("");
-            }, attempt.Lifetime.Token);
+            }, attempt.Lifetime.Token, interrupted =>
+            {
+                if (IsCurrentBrowserLogin(attempt)) BrowserLogin.SetConnectionInterrupted(interrupted);
+            });
             if (!IsCurrentBrowserLogin(attempt)) return;
             ShowSignedIn(attempt.Client, result.Schools, result.AccountName);
             signedIn = true;

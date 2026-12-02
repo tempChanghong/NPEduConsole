@@ -9,14 +9,81 @@ public sealed partial class MainWindow
 {
     private IReadOnlyList<Classroom>? _directoryClasses;
     private string? _directoryTermId;
+    private CancellationTokenSource? _classroomEvidenceRead;
+    private PendingClassroomDeviceSelection? _pendingClassroomDeviceSelection;
+    private readonly Dictionary<string, ClassroomScreenParts> _classroomScreenParts = new(StringComparer.Ordinal);
+    private readonly HashSet<(string Screen, Guid Device)> _retiredWhileReadingEvidence = [];
+
+    private sealed record PendingClassroomDeviceSelection(Classroom Room, DeviceSelection? Restored, bool UserRefresh, bool SelectDefault);
+    private sealed record ClassroomScreenParts(WrapPanel Actions, StackPanel Devices, Button Replacement);
 
     private void ClearClassDirectory()
     {
+        var evidenceRead = _classroomEvidenceRead;
+        _classroomEvidenceRead = null;
+        evidenceRead?.Cancel();
+        _retiredWhileReadingEvidence.Clear();
         _directoryClasses = null;
         ClassDirectoryCount.Text = "";
         _settingSelection = true;
         ClassPicker.ItemsSource = null;
         _settingSelection = false;
+    }
+
+    private async Task LoadClassroomDeviceEvidenceAsync(ConsoleClient client, School school, ClassroomDirectory directory)
+    {
+        using var request = new CancellationTokenSource();
+        _classroomEvidenceRead = request;
+        try
+        {
+            var rooms = await client.ReadClassroomDeviceEvidenceAsync(directory, request.Token);
+            if (!StillCurrent()) return;
+            if (_retiredWhileReadingEvidence.Count != 0)
+            {
+                rooms = rooms.Select(room => room with
+                {
+                    Screens = room.Screens.Select(ExcludeRetiredScreenDevices).ToArray()
+                }).ToArray();
+            }
+            _directoryClasses = rooms;
+            // Class and search controls already show the authoritative names and IDs. Keep their focus,
+            // selection and query as the optional device section settles.
+            if (_classroom is not { } selected || rooms.FirstOrDefault(room => room.Id == selected.Id && room.TermId == selected.TermId) is not { } settled)
+                return;
+            _classroom = settled;
+            foreach (var screen in settled.Screens)
+                if (_classroomScreenParts.TryGetValue(screen.Id, out var parts)) RenderClassroomDeviceCard(screen, parts);
+            if (settled.Screens.Count == 0 && !settled.HasInactiveScreens) ShowClassroomScreenStatus(settled);
+            ApplyScreenVisibility();
+            RenderFirstScreen();
+            var pendingSelection = _pendingClassroomDeviceSelection;
+            _pendingClassroomDeviceSelection = null;
+            if (pendingSelection is not null && ReferenceEquals(pendingSelection.Room, selected) && _request is null &&
+                _academicPages.Count == 0 && !_showClassStudy && !_schoolAffairsSelected && _replacementOpener is null &&
+                _page is ShellPage.Classes or ShellPage.Screen)
+                await SelectPreferredClassroomDeviceAsync(pendingSelection.Restored, pendingSelection.UserRefresh, pendingSelection.SelectDefault);
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (ConsoleApiException error)
+        {
+            if (!StillCurrent() || ReturnToLoginIfExpired(error)) return;
+            if (error is { StatusCode: 403, Code: "SCHOOL_ADMIN_REQUIRED" }) AcademicScopeUnavailable(error, client, school);
+        }
+        finally
+        {
+            if (ReferenceEquals(_classroomEvidenceRead, request)) _classroomEvidenceRead = null;
+        }
+
+        bool StillCurrent() => _classroomEvidenceRead == request && !request.IsCancellationRequested &&
+            _client == client && _school == school && _directoryTermId == directory.TermId && ReferenceEquals(_directoryClasses, directory.Rooms);
+    }
+
+    private NPEduConsole.Core.Screen ExcludeRetiredScreenDevices(NPEduConsole.Core.Screen screen)
+    {
+        if (!_retiredWhileReadingEvidence.Any(retired => retired.Screen == screen.Id)) return screen;
+        var devices = screen.Devices.Where(device => !Guid.TryParse(device.Id, out var id) ||
+            !_retiredWhileReadingEvidence.Contains((screen.Id, id))).ToArray();
+        return screen with { Devices = devices, DeviceOverviewUnavailable = devices.Length == 0 };
     }
 
     private Classroom? FilterClassDirectory(string? selectedId, bool revealTarget = false)

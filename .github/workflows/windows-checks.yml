@@ -59,3 +59,10 @@ jobs:
             dotnet $desktop $check
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+      - name: Browser sign-in and shell navigation
+        run: |
+          $desktop = './tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll'
+          foreach ($check in @('--browser-discovery-recovery', '--browser-login-recovery', '--classroom-directory-loading', '--shell-input-recovery')) {
+            dotnet $desktop $check
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

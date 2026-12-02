@@ -97,6 +97,21 @@
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="Padding" Value="0,6" />
     </Style>
+    <Style Selector="Border.sidebar">
+      <Setter Property="Padding" Value="10,18,10,13" />
+    </Style>
+    <Style Selector="Grid.compact Border.sidebar">
+      <Setter Property="Padding" Value="8,18,8,13" />
+    </Style>
+    <Style Selector="Grid.sidebar-layout, Grid.sidebar-navigation">
+      <Setter Property="RowSpacing" Value="24" />
+    </Style>
+    <Style Selector="Grid.short-sidebar Grid.sidebar-layout">
+      <Setter Property="RowSpacing" Value="16" />
+    </Style>
+    <Style Selector="Grid.short-sidebar Grid.sidebar-navigation">
+      <Setter Property="RowSpacing" Value="4" />
+    </Style>
   </Window.Styles>
   <Grid Background="{DynamicResource CanvasBrush}">
     <Grid x:Name="LoginShell" RowDefinitions="46,*">
@@ -163,88 +178,94 @@
 
     </Grid>
     <Grid x:Name="Workspace" ColumnDefinitions="184,*" IsVisible="False" SizeChanged="ShellSizeChanged">
-      <Border Background="{DynamicResource SidebarBrush}" Padding="10,18,10,13">
-        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="24">
+      <Border Classes="sidebar" Background="{DynamicResource SidebarBrush}">
+        <Grid Classes="sidebar-layout" RowDefinitions="Auto,*">
           <StackPanel Orientation="Horizontal" Spacing="8" Margin="7,0,0,0" VerticalAlignment="Center" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
             <Image Source="/Assets/Branding/npeduconsole-64.png" Width="29" Height="29" />
             <TextBlock Classes="shell-label" Text="NPEduConsole" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
           </StackPanel>
-          <StackPanel Grid.Row="1" Spacing="6">
-          <Button x:Name="OpenSchoolOverviewButton" Classes="shell-nav" Click="SchoolOverviewClicked" IsEnabled="False"
-                  AutomationProperties.Name="学校总览" ToolTip.Tip="学校总览">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24">
-                <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
-                <Path Classes="shell-glyph" Data="{StaticResource OverviewGlyph}" />
-              </Grid>
-              <TextBlock Grid.Column="1" Classes="shell-label" Text="学校总览" />
-            </Grid>
-          </Button>
-          <Button x:Name="OpenClassWorkspaceButton" Classes="shell-nav" Click="OpenClassWorkspaceClicked" IsEnabled="False"
-                  AutomationProperties.Name="班级与教务" ToolTip.Tip="班级与教务">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24">
-                <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
-                <Path Classes="shell-glyph" Data="{StaticResource TeachingGlyph}" />
-              </Grid>
-              <TextBlock Grid.Column="1" Classes="shell-label" Text="班级与教务" />
-            </Grid>
-          </Button>
-          <Button x:Name="OpenDeviceDirectoryButton" Classes="shell-nav" Click="OpenDeviceDirectoryClicked" IsEnabled="False"
-                  AutomationProperties.Name="教室设备" ToolTip.Tip="教室设备">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24">
-                <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
-                <Path Classes="shell-glyph" Data="{StaticResource ScreenGlyph}" />
-              </Grid>
-              <TextBlock Grid.Column="1" Classes="shell-label" Text="教室设备" />
-            </Grid>
-          </Button>
-          </StackPanel>
-          <StackPanel Grid.Row="3" Spacing="5">
-          <Border Height="1" Background="{DynamicResource LineBrush}" Margin="7,0,7,5" />
-          <Button x:Name="OpenSchoolManagementAccountsButton" Classes="shell-nav" Click="SchoolManagementAccountsClicked"
-                  IsEnabled="False" AutomationProperties.Name="账号与权限" ToolTip.Tip="账号与权限">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24">
-                <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
-                <Path Classes="shell-glyph" Data="{StaticResource TeacherGlyph}" />
-              </Grid>
-              <TextBlock Grid.Column="1" Classes="shell-label" Text="账号与权限" />
-            </Grid>
-          </Button>
-          <Button x:Name="OpenSchoolAuditButton" Classes="shell-nav" Click="SchoolAuditClicked" IsEnabled="False"
-                  AutomationProperties.Name="审计记录" ToolTip.Tip="审计记录">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24">
-                <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
-                <Path Classes="shell-glyph" Data="{StaticResource HistoryGlyph}" />
-              </Grid>
-              <TextBlock Grid.Column="1" Classes="shell-label" Text="审计记录" />
-            </Grid>
-          </Button>
-          <Button x:Name="OpenSchoolServerStatusButton" Classes="shell-nav" Click="OpenSchoolServerStatusClicked" IsEnabled="False"
-                  AutomationProperties.Name="服务器状态" ToolTip.Tip="服务器状态">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24">
-                <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
-                <Path Classes="shell-glyph" Data="{StaticResource ServerGlyph}" />
-              </Grid>
-              <StackPanel Grid.Column="1" Classes="shell-label" Spacing="2">
-                <TextBlock Text="服务器状态" />
-                <TextBlock x:Name="SchoolServerStatusSummary" Classes="muted" TextTrimming="CharacterEllipsis" MaxWidth="119"
-                           FontSize="10" AutomationProperties.LiveSetting="Polite" />
+          <ScrollViewer x:Name="SidebarNavigationScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled"
+                        VerticalScrollBarVisibility="Auto" BringIntoViewOnFocusChange="True">
+            <Grid Classes="sidebar-navigation" RowDefinitions="Auto,*,Auto"
+                  MinHeight="{Binding Viewport.Height, ElementName=SidebarNavigationScroll}">
+              <StackPanel Spacing="6">
+                <Button x:Name="OpenSchoolOverviewButton" Classes="shell-nav" Click="SchoolOverviewClicked" IsEnabled="False"
+                        AutomationProperties.Name="学校总览" ToolTip.Tip="学校总览">
+                  <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                    <Grid Width="29" Height="24">
+                      <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
+                      <Path Classes="shell-glyph" Data="{StaticResource OverviewGlyph}" />
+                    </Grid>
+                    <TextBlock Grid.Column="1" Classes="shell-label" Text="学校总览" />
+                  </Grid>
+                </Button>
+                <Button x:Name="OpenClassWorkspaceButton" Classes="shell-nav" Click="OpenClassWorkspaceClicked" IsEnabled="False"
+                        AutomationProperties.Name="班级与教务" ToolTip.Tip="班级与教务">
+                  <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                    <Grid Width="29" Height="24">
+                      <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
+                      <Path Classes="shell-glyph" Data="{StaticResource TeachingGlyph}" />
+                    </Grid>
+                    <TextBlock Grid.Column="1" Classes="shell-label" Text="班级与教务" />
+                  </Grid>
+                </Button>
+                <Button x:Name="OpenDeviceDirectoryButton" Classes="shell-nav" Click="OpenDeviceDirectoryClicked" IsEnabled="False"
+                        AutomationProperties.Name="教室设备" ToolTip.Tip="教室设备">
+                  <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                    <Grid Width="29" Height="24">
+                      <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
+                      <Path Classes="shell-glyph" Data="{StaticResource ScreenGlyph}" />
+                    </Grid>
+                    <TextBlock Grid.Column="1" Classes="shell-label" Text="教室设备" />
+                  </Grid>
+                </Button>
+              </StackPanel>
+              <StackPanel Grid.Row="2" Spacing="5">
+                <Border Height="1" Background="{DynamicResource LineBrush}" Margin="7,0,7,5" />
+                <Button x:Name="OpenSchoolManagementAccountsButton" Classes="shell-nav" Click="SchoolManagementAccountsClicked"
+                        IsEnabled="False" AutomationProperties.Name="账号与权限" ToolTip.Tip="账号与权限">
+                  <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                    <Grid Width="29" Height="24">
+                      <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
+                      <Path Classes="shell-glyph" Data="{StaticResource TeacherGlyph}" />
+                    </Grid>
+                    <TextBlock Grid.Column="1" Classes="shell-label" Text="账号与权限" />
+                  </Grid>
+                </Button>
+                <Button x:Name="OpenSchoolAuditButton" Classes="shell-nav" Click="SchoolAuditClicked" IsEnabled="False"
+                        AutomationProperties.Name="审计记录" ToolTip.Tip="审计记录">
+                  <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                    <Grid Width="29" Height="24">
+                      <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
+                      <Path Classes="shell-glyph" Data="{StaticResource HistoryGlyph}" />
+                    </Grid>
+                    <TextBlock Grid.Column="1" Classes="shell-label" Text="审计记录" />
+                  </Grid>
+                </Button>
+                <Button x:Name="OpenSchoolServerStatusButton" Classes="shell-nav" Click="OpenSchoolServerStatusClicked" IsEnabled="False"
+                        AutomationProperties.Name="服务器状态" ToolTip.Tip="服务器状态">
+                  <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                    <Grid Width="29" Height="24">
+                      <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
+                      <Path Classes="shell-glyph" Data="{StaticResource ServerGlyph}" />
+                    </Grid>
+                    <StackPanel Grid.Column="1" Classes="shell-label" Spacing="2">
+                      <TextBlock Text="服务器状态" />
+                      <TextBlock x:Name="SchoolServerStatusSummary" Classes="muted" TextTrimming="CharacterEllipsis" MaxWidth="119"
+                                 FontSize="10" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                  </Grid>
+                </Button>
+                <Button x:Name="OpenSchoolTransferButton" Classes="shell-nav" Click="OpenSchoolTransferClicked" IsEnabled="False"
+                        AutomationProperties.Name="学校迁移" ToolTip.Tip="学校迁移">
+                  <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                    <Grid Width="29" Height="24"><Path Classes="shell-glyph" Data="{StaticResource HistoryGlyph}" /></Grid>
+                    <TextBlock Grid.Column="1" Classes="shell-label" Text="学校迁移" />
+                  </Grid>
+                </Button>
               </StackPanel>
             </Grid>
-          </Button>
-          <Button x:Name="OpenSchoolTransferButton" Classes="shell-nav" Click="OpenSchoolTransferClicked" IsEnabled="False"
-                  AutomationProperties.Name="学校迁移" ToolTip.Tip="学校迁移">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24"><Path Classes="shell-glyph" Data="{StaticResource HistoryGlyph}" /></Grid>
-              <TextBlock Grid.Column="1" Classes="shell-label" Text="学校迁移" />
-            </Grid>
-          </Button>
-          </StackPanel>
+          </ScrollViewer>
         </Grid>
       </Border>
       <Grid Grid.Column="1" RowDefinitions="46,*" MinWidth="0">

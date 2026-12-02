@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Net.Http.Json;
 using System.Text;
@@ -11,6 +12,8 @@ public sealed record DesktopOAuthSignIn(string AccountName, IReadOnlyList<School
 
 public sealed class DesktopOAuthRequest
 {
+    private readonly Stopwatch _elapsed = Stopwatch.StartNew();
+
     internal DesktopOAuthRequest(ConsoleClient client, string id, string verifier, Uri browserUri, TimeSpan lifetime)
     {
         Client = client;
@@ -25,7 +28,8 @@ public sealed class DesktopOAuthRequest
     internal ConsoleClient Client { get; }
     internal string Id { get; }
     internal string Verifier { get; }
-    internal TimeSpan Lifetime { get; }
+    private TimeSpan Lifetime { get; }
+    internal TimeSpan Remaining => Lifetime - _elapsed.Elapsed;
 }
 
 public sealed partial class ConsoleClient
@@ -41,7 +45,7 @@ public sealed partial class ConsoleClient
     public async Task<IReadOnlyList<DesktopOAuthProvider>> GetDesktopOAuthProvidersAsync(CancellationToken ct)
     {
         var providers = await RequestAsync<DesktopOAuthProvider[]>(HttpMethod.Get, DesktopOAuthPath + "providers", null, ct);
-        if (providers.Length > 32 || providers.Any(provider => provider is null || !OAuthProviderId.IsMatch(provider.Id) ||
+        if (providers.Length > 32 || providers.Any(provider => provider is null || string.IsNullOrEmpty(provider.Id) || !OAuthProviderId.IsMatch(provider.Id) ||
             string.IsNullOrWhiteSpace(provider.Name) || provider.Name.Length > 128 || provider.Name.Any(char.IsControl)) ||
             providers.DistinctBy(provider => provider.Id).Count() != providers.Length)
             throw InvalidResponse();
@@ -56,25 +60,51 @@ public sealed partial class ConsoleClient
         var challenge = Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
         var begin = await RequestAsync<DesktopOAuthBegin>(HttpMethod.Post, DesktopOAuthPath + "begin", null, ct,
             body: new { provider = provider.Id, challenge });
-        if (!OAuthKey.IsMatch(begin.RequestId) || begin.ExpiresInSeconds is < 1 or > 600) throw InvalidResponse();
+        if (string.IsNullOrEmpty(begin.RequestId) || !OAuthKey.IsMatch(begin.RequestId) || begin.ExpiresInSeconds is < 1 or > 600)
+            throw InvalidResponse();
         var uri = new Uri(_http.BaseAddress!, DesktopOAuthPath + begin.RequestId + "/browser");
         return new(this, begin.RequestId, verifier, uri, TimeSpan.FromSeconds(begin.ExpiresInSeconds));
     }
 
-    public async Task<DesktopOAuthSignIn> WaitForDesktopOAuthAsync(DesktopOAuthRequest request, Action browserVerified, CancellationToken ct)
+    public Task<DesktopOAuthSignIn> WaitForDesktopOAuthAsync(DesktopOAuthRequest request, Action browserVerified, CancellationToken ct) =>
+        WaitForDesktopOAuthAsync(request, browserVerified, ct, null);
+
+    public async Task<DesktopOAuthSignIn> WaitForDesktopOAuthAsync(DesktopOAuthRequest request, Action browserVerified, CancellationToken ct,
+        Action<bool>? connectionInterrupted)
     {
         VerifyDesktopOAuthClient(request);
-        var elapsed = System.Diagnostics.Stopwatch.StartNew();
-        while (elapsed.Elapsed < request.Lifetime)
+        int retrySeconds = 2;
+        bool interrupted = false;
+        while (request.Remaining is { Ticks: > 0 } remaining)
         {
             ct.ThrowIfCancellationRequested();
-            // A claim already sent to KV can create a session. Read its bounded response even after local cancellation
-            // so any delivered session can be explicitly signed out without attaching it to this client.
-            var result = await RequestAsync<DesktopOAuthClaim>(HttpMethod.Post, DesktopOAuthPath + request.Id + "/claim", null,
-                CancellationToken.None, body: new { verifier = request.Verifier });
-            if (result.State == "COMPLETE" && result.AccessToken is {Length: <= 8192} token && OAuthAccountToken.IsMatch(token))
+            // A claim already sent to KV can return a provisional token. Finish that read within the original
+            // deadline so local cancellation can release a returned token without attaching it to this client.
+            using var readDeadline = new CancellationTokenSource(remaining);
+            DesktopOAuthClaim result;
+            try
+            {
+                result = await RequestAsync<DesktopOAuthClaim>(HttpMethod.Post, DesktopOAuthPath + request.Id + "/claim", null,
+                    readDeadline.Token, body: new { verifier = request.Verifier });
+            }
+            catch (OperationCanceledException) when (readDeadline.IsCancellationRequested) { break; }
+            catch (ConsoleApiException error) when (error.IsTransportFailure || error.StatusCode is 408 or 500 or 502 or 503 or 504)
             {
                 ct.ThrowIfCancellationRequested();
+                if (!interrupted) connectionInterrupted?.Invoke(true);
+                interrupted = true;
+                await DelayWithinRequestAsync(retrySeconds);
+                retrySeconds = Math.Min(8, retrySeconds * 2);
+                continue;
+            }
+            if (result.State == "COMPLETE" && result.AccessToken is {Length: <= 8192} token && OAuthAccountToken.IsMatch(token))
+            {
+                if (ct.IsCancellationRequested || request.Remaining <= TimeSpan.Zero)
+                {
+                    await AbandonLoginSessionAsync(token);
+                    ct.ThrowIfCancellationRequested();
+                    break;
+                }
                 browserVerified();
                 try
                 {
@@ -93,9 +123,21 @@ public sealed partial class ConsoleClient
                 return await AttachSchoolSessionAsync(token, includeIdentity: true, ct);
             }
             if (result.State != "PENDING" || result.AccessToken is not null) throw InvalidResponse();
-            await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            ct.ThrowIfCancellationRequested();
+            if (interrupted) connectionInterrupted?.Invoke(false);
+            interrupted = false;
+            retrySeconds = 2;
+            await DelayWithinRequestAsync(2);
         }
+        ct.ThrowIfCancellationRequested();
         throw DesktopOAuthError(410, "OAUTH_DESKTOP_UNAVAILABLE");
+
+        Task DelayWithinRequestAsync(int seconds)
+        {
+            var remaining = request.Remaining;
+            var interval = TimeSpan.FromSeconds(seconds);
+            return remaining <= TimeSpan.Zero ? Task.CompletedTask : Task.Delay(remaining < interval ? remaining : interval, ct);
+        }
     }
 
     public async Task CancelDesktopOAuthAsync(DesktopOAuthRequest request, CancellationToken ct)

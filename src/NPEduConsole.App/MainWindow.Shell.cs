@@ -27,6 +27,7 @@ public sealed partial class MainWindow
     {
         bool compact = args.NewSize.Width < 1000;
         Workspace.Classes.Set("compact", compact);
+        Workspace.Classes.Set("short-sidebar", args.NewSize.Height < 500);
         Workspace.ColumnDefinitions[0].Width = new GridLength(compact ? 61 : 184);
         UpdateClassLayout();
     }

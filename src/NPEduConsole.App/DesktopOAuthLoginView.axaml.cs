@@ -21,6 +21,7 @@ public sealed partial class DesktopOAuthLoginView : UserControl
     private string? _providerId;
     private string? _availabilityMessage;
     private bool _canRefresh;
+    private bool _isChecking;
     private bool _pending;
     private bool _claiming;
     private bool _canReopen;
@@ -40,13 +41,15 @@ public sealed partial class DesktopOAuthLoginView : UserControl
     }
 
     /// <summary>可用的提供方；message 用于说明「未开启」或「读取失败」，canRefresh 决定是否给重试按钮。</summary>
-    public void SetAvailability(IReadOnlyList<DesktopOAuthProvider> providers, string? message = null, bool canRefresh = false)
+    public void SetAvailability(IReadOnlyList<DesktopOAuthProvider> providers, string? message = null, bool canRefresh = false, bool isChecking = false)
     {
         _providers = providers ?? Array.Empty<DesktopOAuthProvider>();
         _availabilityMessage = string.IsNullOrWhiteSpace(message) ? null : message!.Trim();
         _canRefresh = canRefresh;
+        _isChecking = isChecking;
         _pending = false;
         _claiming = false;
+        SetConnectionInterrupted(false);
         DesktopOAuthProviders.ItemsSource = _providers;
         var keep = _providerId is not null ? _providers.FirstOrDefault(row => row.Id == _providerId) : null;
         DesktopOAuthProviders.SelectedItem = keep ?? (DesktopOAuthProviders.IsVisible ? _providers.FirstOrDefault() : null);
@@ -64,6 +67,7 @@ public sealed partial class DesktopOAuthLoginView : UserControl
 
         var name = string.IsNullOrWhiteSpace(providerName) ? "身份提供方" : providerName.Trim();
         var code = string.IsNullOrWhiteSpace(confirmationCode) ? string.Empty : confirmationCode.Trim();
+        if (code.Length == 0) SetConnectionInterrupted(false);
         var text = code.Length == 0 ? $"正在准备「{name}」登录请求。"
             : $"已在浏览器打开「{name}」。核对码 {code}（应与浏览器页面一致，无需输入）。在浏览器里点击确认后，这里会自动继续。";
         if (!string.IsNullOrWhiteSpace(server)) text += $"服务器：{server.Trim()}";
@@ -82,6 +86,7 @@ public sealed partial class DesktopOAuthLoginView : UserControl
         _pending = true;
         _claiming = true;
         _canReopen = false;
+        SetConnectionInterrupted(false);
         DesktopOAuthPendingText.Text = string.IsNullOrWhiteSpace(message)
             ? "浏览器认证已完成，正在确认本窗口的登录结果及学校权限…"
             : message!.Trim();
@@ -89,6 +94,9 @@ public sealed partial class DesktopOAuthLoginView : UserControl
         Render();
         FocusFirst();
     }
+
+    public void SetConnectionInterrupted(bool interrupted) =>
+        DesktopOAuthConnectionNotice.IsVisible = _pending && !_claiming && interrupted;
 
     /// <summary>
     /// 把焦点放到当前状态下最安全的主操作。
@@ -139,12 +147,12 @@ public sealed partial class DesktopOAuthLoginView : UserControl
         if (notice is null)
         {
             if (_providers.Count == 0)
-                notice = _canRefresh ? "暂时读不到可用的 OAuth 登录方式，可以重试一次。" : "此服务器未开启桌面 OAuth 登录。";
+                notice = _canRefresh ? "暂时无法读取浏览器登录方式，请重试。" : "此服务器未配置浏览器登录。";
         }
 
         DesktopOAuthNotice.Text = notice ?? string.Empty;
-        DesktopOAuthNotice.IsVisible = notice is not null;
-        DesktopOAuthNotice.Classes.Set("error", _providers.Count == 0 && _availabilityMessage is not null);
+        DesktopOAuthAvailability.IsVisible = DesktopOAuthNotice.IsVisible = !_pending && notice is not null;
+        DesktopOAuthNotice.Classes.Set("error", !_isChecking && _canRefresh);
 
         SyncPrimary();
     }

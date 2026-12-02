@@ -129,84 +129,6 @@ public sealed partial class ConsoleClient : IDisposable
     private static bool IsAdministrator(Membership membership) => membership.Role is "OWNER" or "ADMIN";
     private Session CurrentSession => _session ?? throw new ConsoleApiException(401, "请先登录管理账号。");
 
-    public async Task<IReadOnlyList<Classroom>> GetClassroomsAsync(string schoolId, CancellationToken ct)
-    {
-        var session = CurrentSession;
-        var token = session.Token;
-        var path = "api/v2/admin/schools/" + Segment(schoolId);
-        // This protected endpoint checks the current school grant even when there is no active term.
-        var screens = await RequestAsync<ScreenRow[]>(HttpMethod.Get, path + "/classroom-screens", token, ct);
-        var memberships = await MembershipsAsync(token, ct);
-        var membership = memberships.FirstOrDefault(m => m.School.Id == schoolId && IsAdministrator(m));
-        if (membership is null) throw new ConsoleApiException(403, "当前账号已无权查看该学校。", "SCHOOL_ADMIN_REQUIRED");
-        var term = membership.School.Terms.FirstOrDefault(t => t.Status == "ACTIVE");
-        if (term is null) return [];
-
-        var structureTask = RequestAsync<Structure>(HttpMethod.Get, path + "/academic-structure?termId=" + Segment(term.Id), token, ct);
-        var devicesTask = ReadOptionalDevicesAsync(schoolId, token, ct);
-        await Task.WhenAll(structureTask, devicesTask);
-        var structure = await structureTask;
-        if (structure.Term.Id != term.Id || structure.Term.Status != "ACTIVE")
-            throw new ConsoleApiException(409, "学校已切换学期，请刷新班级列表。");
-
-        // A screen account may already exist before NPEduTools pairs. Keep it visible in that state.
-        var devices = await devicesTask;
-        var byScreen = (devices ?? []).ToLookup(d => (d.AdministrativeClassId, d.ScreenBindingId, d.BindingRevision));
-        var byClass = RequireNonNullRows(screens).Where(s => s.SchoolId == schoolId && s.AdministrativeClassId is not null)
-            .ToLookup(s => s.AdministrativeClassId!);
-        var classrooms = new List<Classroom>();
-        foreach (var room in RequireNonNullRows(structure.AdministrativeClasses).Where(c => c.IsActive))
-        {
-            var roomScreens = new List<Screen>();
-            var bindings = byClass[room.Id];
-            foreach (var screen in bindings.Where(screen => screen.IsActive))
-            {
-                var matched = byScreen[(room.Id, screen.Id, screen.NpepBindingRevision)];
-                var connected = matched.Select(d => new Device(d.DeviceId, d.DeviceName, d.Connectivity, d.LastSeenAt));
-                roomScreens.Add(new Screen(screen.Id, screen.Name, connected.ToArray()) { DeviceOverviewUnavailable = devices is null });
-            }
-            classrooms.Add(new Classroom(room.Id, room.Name, room.Grade?.Name, roomScreens)
-            {
-                TermId = term.Id,
-                GradeId = room.Grade?.Id,
-                Code = room.Code,
-                HasInactiveScreens = bindings.Any(screen => !screen.IsActive),
-                FirstScreen = devices is not null && !bindings.Any() ? new(session.Id, schoolId, term.Id, room.Id) : null
-            });
-        }
-        ct.ThrowIfCancellationRequested();
-        if (!ReferenceEquals(session, _session)) throw new ConsoleApiException(401, "登录会话已改变，请重新登录。");
-        return classrooms;
-    }
-
-    private async Task<List<DeviceRow>?> ReadOptionalDevicesAsync(string schoolId, string token, CancellationToken ct)
-    {
-        try { return await ReadDevicesAsync(schoolId, token, ct); }
-        catch (ConsoleApiException ex) when (ex.StatusCode is 0 or 404 or 408 or 426 or 429 or >= 500 and <= 599)
-        {
-            // The screen registrations are authoritative even if a page of native device evidence is unavailable.
-            return null;
-        }
-    }
-
-    private async Task<List<DeviceRow>> ReadDevicesAsync(string schoolId, string token, CancellationToken ct)
-    {
-        var devices = new List<DeviceRow>();
-        var path = "api/v2/npep/schools/" + Segment(schoolId) + "/device-overview?limit=100";
-        string? cursor = null;
-        do
-        {
-            var url = cursor is null ? path : path + "&cursor=" + Segment(cursor);
-            var page = await RequestAsync<OverviewPage>(HttpMethod.Get, url, token, ct, version: "0.1");
-            devices.AddRange(RequireNonNullRows(page.Items).Where(d => d.SchoolId == schoolId && d.State == "ACTIVE" && !d.BindingChanged));
-            if (page.NextCursor is not null && (!Guid.TryParseExact(page.NextCursor, "D", out _)
-                || string.CompareOrdinal(page.NextCursor, cursor) <= 0))
-                throw InvalidResponse();
-            cursor = page.NextCursor;
-        } while (cursor is not null);
-        return devices;
-    }
-
     public async Task<Equipment> GetEquipmentAsync(string schoolId, string deviceId, CancellationToken ct)
     {
         var session = CurrentSession;
@@ -487,6 +409,10 @@ public sealed partial class ConsoleClient : IDisposable
                     path.StartsWith("api/v2/admin/schools/", StringComparison.Ordinal) &&
                     await AcademicErrorCodeAsync(response, ct) == "SCHOOL_ADMIN_REQUIRED")
                     throw new ConsoleApiException(status, "当前账号已无权管理该学校。", "SCHOOL_ADMIN_REQUIRED");
+                if (status == 403 && method == HttpMethod.Get && version == ClassroomDeviceOverviewVersion &&
+                    path.Contains(ClassroomDeviceOverviewQuery, StringComparison.Ordinal) &&
+                    await ReadClassroomDeviceScopeDenialAsync(response, requestId, ct))
+                    throw new ConsoleApiException(status, "当前账号已无权管理该学校。", "SCHOOL_ADMIN_REQUIRED");
                 throw HttpError(status, token is null);
             }
             if (path == OwnerRecoveryPath && (response.StatusCode != HttpStatusCode.OK ||
@@ -501,8 +427,15 @@ public sealed partial class ConsoleClient : IDisposable
         catch (JsonException) { throw InvalidResponse(); }
         catch (ObjectDisposedException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        { throw new ConsoleApiException(0, "KV 服务响应超时，请检查连接后重试。"); }
-        catch (HttpRequestException) { throw new ConsoleApiException(0, "无法连接 KV 服务，请检查地址、网络和服务证书。"); }
+        { throw new ConsoleApiException(0, "KV 服务响应超时，请检查连接后重试。") { IsTransportFailure = true }; }
+        catch (HttpRequestException error)
+        {
+            throw new ConsoleApiException(0, "无法连接 KV 服务，请检查地址、网络和服务证书。")
+            {
+                IsTransportFailure = error.HttpRequestError is HttpRequestError.NameResolutionError or
+                    HttpRequestError.ConnectionError or HttpRequestError.ResponseEnded
+            };
+        }
     }
 
     private static async Task<string?> AcademicErrorCodeAsync(HttpResponseMessage response, CancellationToken ct)

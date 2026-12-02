@@ -207,11 +207,13 @@ public sealed partial class ShellObjectPicker : UserControl
         }
     }
 
-    private void ResultsReleased(object? sender, PointerReleasedEventArgs e)
+    private void ResultsTapped(object? sender, TappedEventArgs e)
     {
-        if (e.InitialPressMouseButton != MouseButton.Left) return;
-        if (e.Source is not Visual source) return;
-        if (source.FindAncestorOfType<ListBoxItem>() is { DataContext: ShellSearchItem item }) Choose(item);
+        if (!PickerPopup.IsOpen || e.Source is not Visual source ||
+            source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is not { } row ||
+            ResultsList.ItemFromContainer(row) is not ShellSearchItem item) return;
+        e.Handled = true;
+        Choose(item);
     }
 
     private void Move(int delta)

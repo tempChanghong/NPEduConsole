@@ -86,7 +86,7 @@ public sealed partial class MainWindow
         RenderFirstScreen();
         try
         {
-            bool refreshed = await LoadSchoolAsync(preparation.School, preparation.ClassId);
+            bool refreshed = await LoadSchoolAsync(preparation.School, preparation.ClassId, requireDeviceEvidence: true);
             if (!IsCurrentFirstScreen(preparation)) return;
             if (!refreshed || _classroom is not { } room || !preparation.Matches(room))
             {

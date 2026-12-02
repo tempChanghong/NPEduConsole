@@ -20,6 +20,12 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--browser-login-recovery" or "--browser-discovery-recovery"])
+            return CheckBrowserLoginRecovery(discovery: args[0] == "--browser-discovery-recovery");
+        if (args is ["--classroom-directory-loading"])
+            return CheckClassroomDirectoryLoading();
+        if (args is ["--shell-input-recovery"])
+            return CheckShellInputRecovery();
         if (args is ["--device-operation-journal"])
             return CheckDeviceOperationJournal();
         if (args is ["--device-operation-journal-worker", var journalProfile, var journalPhase])
