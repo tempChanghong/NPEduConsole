@@ -68,7 +68,7 @@ import {verifyClassroomActionPolicyConsole} from './classroom-action-policy-fixt
 const [checkout, binaries, mode, policySmokeAssembly, ...extra] = process.argv.slice(2);
 assert.ok(!extra.length && (!policySmokeAssembly || (mode === '--policy-compatibility' && policySmokeAssembly.endsWith('.dll'))),
   'An optional prebuilt smoke DLL is supported only by --policy-compatibility.');
-assert.ok(checkout && binaries && (!mode || ['--study-editor-receipt', '--policy-compatibility', '--website-policy', '--website-policy-product', '--classroom-action-native', '--classroom-credential-progress', '--classroom-action-policy', '--classroom-action-policy-db', '--serve', '--local-authorization', '--serve-local-authorization',
+assert.ok(checkout && binaries && (!mode || ['--device-operation-recovery', '--study-editor-receipt', '--policy-compatibility', '--website-policy', '--website-policy-product', '--classroom-action-native', '--classroom-credential-progress', '--classroom-action-policy', '--classroom-action-policy-db', '--serve', '--local-authorization', '--serve-local-authorization',
   '--software-update', '--serve-software-update', '--class-admission', '--serve-class-admission',
   '--class-study', '--serve-class-study', '--server-status', '--school-audit', '--serve-school-audit', '--class-roster', '--serve-class-roster',
   '--class-creation', '--serve-class-creation', '--grade-creation', '--grade-rename', '--class-batch', '--class-maintenance', '--school-overview', '--school-opening', '--staff-configuration',
@@ -272,7 +272,7 @@ async function seed() {
   await account('viewer', 'VIEWER');
   if (studyMonitoring) await account('owner', 'OWNER');
   if (gradeRename || classBatch || classMaintenance || schoolStudy || organizationImport || teacherAllocation || managementAccounts || schoolOpening || structureRetirement ||
-    ['--screen-duty', '--exam-workbench', '--homework-settings', '--staff-configuration', '--device-connections-release'].includes(mode))
+    ['--device-operation-recovery', '--screen-duty', '--exam-workbench', '--homework-settings', '--staff-configuration', '--device-connections-release'].includes(mode))
     await account('admin2', 'ADMIN');
   const term = await prisma.academicTerm.create({ data: {
     schoolId: school.id, academicYear: 2026, semester: 1, status: 'ACTIVE', name: '秋季学期',
@@ -681,6 +681,14 @@ async function runFixture() {
     instance.once('error', rej);
   });
   const origin = 'http://127.0.0.1:' + server.address().port;
+  if (mode === '--device-operation-recovery') {
+    const {verifyDeviceOperationRecovery} = await import('./device-operation-recovery-fixture.mjs');
+    const project = fileURLToPath(new URL('./NPEduConsole.ClassCreationDesktop/NPEduConsole.ClassCreationDesktop.csproj', import.meta.url));
+    const desktop = join(directory, 'desktop-bin');
+    run('dotnet', ['build', project, '-c', 'Release', '--nologo', '-o', desktop], process.env, 'desktop-build.log');
+    return verifyDeviceOperationRecovery({prisma, origin, directory, fixture,
+      assembly: join(desktop, 'NPEduConsole.ClassCreationDesktop.dll')});
+  }
   if (mode === '--study-editor-receipt') {
     const project = fileURLToPath(new URL('./NPEduConsole.ClassCreationDesktop/NPEduConsole.ClassCreationDesktop.csproj', import.meta.url));
     const access = join(directory, 'desktop.json');

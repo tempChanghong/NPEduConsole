@@ -20,6 +20,14 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--device-operation-journal"])
+            return CheckDeviceOperationJournal();
+        if (args is ["--device-operation-journal-worker", var journalProfile, var journalPhase])
+            return RunDeviceOperationJournalWorker(journalProfile, journalPhase);
+        if (args is ["--screen-replacement-recovery"])
+            return CheckScreenReplacementRecovery();
+        if (args is ["--live-device-operation-worker", var deviceOperationFixture, var deviceOperationPhase])
+            return RunLiveDeviceOperationWorker(deviceOperationFixture, deviceOperationPhase);
         if (args is ["--software-maintenance-poll"])
             return CheckSoftwareMaintenancePolling();
         if (args is ["--software-maintenance-retry"])

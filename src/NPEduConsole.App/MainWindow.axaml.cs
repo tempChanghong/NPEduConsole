@@ -16,6 +16,7 @@ namespace NPEduConsole.App;
 public sealed partial class MainWindow : Window
 {
     private readonly Dictionary<Button, DeviceSelection> _deviceButtons = new();
+    private readonly DeviceOperationJournal _deviceOperationJournal;
     private ConsoleClient? _client;
     private CancellationTokenSource? _request;
     private School? _school;
@@ -32,9 +33,11 @@ public sealed partial class MainWindow : Window
 
     public MainWindow() : this(null) { }
 
-    internal MainWindow(string? lastServerFile)
+    internal MainWindow(string? lastServerFile, string? operationProfilePath = null)
     {
         _lastServerFile = lastServerFile;
+        _deviceOperationJournal = new DeviceOperationJournal(operationProfilePath ??
+            (lastServerFile is null ? null : System.IO.Path.GetDirectoryName(lastServerFile)));
         InitializeComponent();
         SchoolPicker.ItemTemplate = new FuncDataTemplate<School>((school, _) =>
             new TextBlock { Text = school?.ManagementRole switch

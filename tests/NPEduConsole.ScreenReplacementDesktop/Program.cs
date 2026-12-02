@@ -58,7 +58,10 @@ internal static class Program
             Click(login);
             await Until(() => school.ItemCount == 2, "login with two authorized schools");
             school.SelectedIndex = 0;
-            await Until(() => classroom.ItemCount == 1, "school classroom loaded");
+            var classes = Control<Button>(main, "OpenClassWorkspaceButton");
+            await Until(() => classes.IsEffectivelyEnabled && classes.IsEffectivelyVisible, "school workspace available");
+            Click(classes);
+            await Until(() => classroom.ItemCount == 1 && classroom.IsEffectivelyVisible, "school classroom loaded");
             classroom.SelectedIndex = 0;
             await Until(() => Buttons(main).Count(button => AutomationProperties.GetAutomationId(button)?.StartsWith("OpenScreenReplacement-", StringComparison.Ordinal) == true) == 2,
                 "two screen action buttons");
@@ -82,12 +85,19 @@ internal static class Program
             var requestId = CheckWrite(approving, first, "approve");
             approving.Fail(408);
             var checking = await fixture.NextAsync();
-            Check(checking.Pairing == first.PairingId && checking.Method == "GET", "ambiguous response is checked through the same pairing, without a repeat write");
-            checking.Reply(Detail(first, "AWAITING_REVIEW"));
+            Check(checking.Pairing == first.PairingId && checking.Receipt == requestId && checking.Method == "GET",
+                "ambiguous response reads the exact original review before current pairing progress, without a repeat write");
+            checking.Reply(ReviewReceipt(checking, first, null));
             (await fixture.NextAsync()).Reply(List([first, second]));
             await Until(() => retry.IsVisible && refresh.IsEnabled, "read-only resolution allows explicit retry");
-            Check(feedback.Text!.Contains("仍待审核") && fixture.WriteCount == 1, "results do not misstate a lost response as approval");
+            Check(feedback.Text!.Contains("仍待审核") && fixture.WriteCount == 1 &&
+                Control<TextBlock>(view, "ReplacementOriginalNumber").Text?.Contains(requestId.ToString("D")) == true,
+                "results retain the original number and do not misstate a lost response as approval");
             Click(retry);
+            var recheck = await fixture.NextAsync();
+            Check(recheck.Receipt == requestId && recheck.Method == "GET", "manual retry first rechecks the same original ID");
+            recheck.Reply(ReviewReceipt(recheck, first, null));
+            (await fixture.NextAsync()).Reply(List([first, second]));
             var repeated = await fixture.NextAsync();
             Check(CheckWrite(repeated, first, "approve") == requestId, "explicit retry reuses exactly the same request ID and expected target");
             var approved = first with { State = "APPROVED" };
@@ -115,11 +125,12 @@ internal static class Program
             Click(Button(view, $"ScreenReplacementReject-{later.PairingId:D}"));
             Click(confirm);
             var rejecting = await fixture.NextAsync();
-            CheckWrite(rejecting, later, "reject");
+            var rejectingId = CheckWrite(rejecting, later, "reject");
             rejecting.Fail(503);
             var checkRejected = await fixture.NextAsync();
-            Check(checkRejected.Pairing == later.PairingId && checkRejected.Method == "GET", "lost rejection response reads the original applicant");
-            checkRejected.Reply(Detail(later with { State = "CANCELLED" }, "CANCELLED"));
+            Check(checkRejected.Pairing == later.PairingId && checkRejected.Receipt == rejectingId && checkRejected.Method == "GET",
+                "lost rejection response reads the original applicant and review number");
+            checkRejected.Reply(ReviewReceipt(checkRejected, later, "CANCELLED"));
             (await fixture.NextAsync()).Reply(List([], Detail(activated, "REPORTED", newDeviceId, reported)));
             await Until(() => refresh.IsEnabled && feedback.Text?.Contains("已取消") == true && items.Children.Count == 0, "reconciled cancellation removes candidate and retains latest handover");
             Check(!retry.IsVisible && fixture.WriteCount == 3, "terminal status never resends the lost rejection");
@@ -179,6 +190,12 @@ internal static class Program
         progress, deviceId, firstReportedAt
     };
 
+    private static object ReviewReceipt(Call call, RequestView row, string? decision) => new
+    {
+        state = decision is null ? "MISSING" : "ACCEPTED", schoolId = call.School, bindingId = call.Screen,
+        row.PairingId, requestId = call.Receipt, row.ExpectedDeviceId, row.ExpectedBindingRevision, decision
+    };
+
     private static T Control<T>(Control root, string name) where T : Control => root.FindControl<T>(name) ?? throw new InvalidDataException(name);
     private static IEnumerable<Button> Buttons(Control root) => root.GetVisualDescendants().OfType<Button>();
     private static Button Button(Control root, string id) => Buttons(root).Single(button => AutomationProperties.GetAutomationId(button) == id);
@@ -210,7 +227,8 @@ internal static class Program
         if (!condition) throw new InvalidDataException(message);
     }
 
-    private sealed record Call(string School, string Screen, string Method, Guid? Pairing, string? Decision, string CorrelationId, JsonElement Body)
+    private sealed record Call(string School, string Screen, string Method, Guid? Pairing, string? Decision, string CorrelationId,
+        JsonElement Body, Guid? Receipt)
     {
         public TaskCompletionSource<IResult> Response { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public void Reply(object data) => Response.TrySetResult(Protocol("0.16", CorrelationId, data));
@@ -239,6 +257,7 @@ internal static class Program
             _app = builder.Build();
             var term = new { id = "term", status = "ACTIVE" };
             _app.MapPost(Prefix + "/accounts/local/login", () => Academic(new { access_token = "fixture-school-token" }));
+            _app.MapGet(Prefix + "/accounts/profile", () => Academic(new { id = "fixture-account" }));
             _app.MapPost(Prefix + "/accounts/logout", () => Academic(new { }));
             _app.MapGet(Prefix + "/api/v2/me/server-status", () => Results.StatusCode(404));
             _app.MapGet(Prefix + "/api/v2/me/schools", () => Academic(new[] { "school-a", "school-b" }.Select((id, index) =>
@@ -264,6 +283,8 @@ internal static class Program
             _app.MapGet(replacements, (string school, string screen, HttpContext context) => RespondAsync(school, screen, null, null, null, context));
             _app.MapGet(replacements + "/{pairing:guid}", (string school, string screen, Guid pairing, HttpContext context) =>
                 RespondAsync(school, screen, pairing, null, null, context));
+            _app.MapGet(replacements + "/{pairing:guid}/receipts/{receipt:guid}", (string school, string screen, Guid pairing, Guid receipt, HttpContext context) =>
+                RespondAsync(school, screen, pairing, null, null, context, receipt));
             _app.MapPost(replacements + "/{pairing:guid}/{decision}", (string school, string screen, Guid pairing, string decision, JsonElement body, HttpContext context) =>
                 RespondAsync(school, screen, pairing, decision, body, context));
             _app.StartAsync().GetAwaiter().GetResult();
@@ -276,12 +297,14 @@ internal static class Program
             return await _calls.Reader.ReadAsync(deadline.Token);
         }
 
-        private async Task<IResult> RespondAsync(string school, string screen, Guid? pairing, string? decision, JsonElement? body, HttpContext context)
+        private async Task<IResult> RespondAsync(string school, string screen, Guid? pairing, string? decision, JsonElement? body,
+            HttpContext context, Guid? receipt = null)
         {
             if (context.Request.Headers["X-NPEP-Version"] != "0.16" || context.Request.Headers.Authorization != "Bearer fixture-school-token")
                 return Results.StatusCode(401);
             if (body is not null) Interlocked.Increment(ref _writeCount);
-            var call = new Call(school, screen, context.Request.Method, pairing, decision, context.Request.Headers["X-Request-Id"].ToString(), body?.Clone() ?? default);
+            var call = new Call(school, screen, context.Request.Method, pairing, decision, context.Request.Headers["X-Request-Id"].ToString(),
+                body?.Clone() ?? default, receipt);
             await _calls.Writer.WriteAsync(call, context.RequestAborted);
             return await call.Response.Task.WaitAsync(context.RequestAborted);
         }

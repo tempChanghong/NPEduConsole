@@ -18,8 +18,13 @@ public sealed partial class ConsoleClient : IDisposable
     private sealed class Session(string token)
     {
         private string _token = token;
+        private string? _verifiedAccountId;
         public string Token => Volatile.Read(ref _token);
         public Guid Id { get; } = Guid.NewGuid();
+        public string? VerifiedAccountId => Volatile.Read(ref _verifiedAccountId);
+
+        public string VerifyAccount(string accountId) =>
+            Interlocked.CompareExchange(ref _verifiedAccountId, accountId, null) ?? accountId;
 
         public void Renew(string previous, string replacement) =>
             Interlocked.CompareExchange(ref _token, replacement, previous);

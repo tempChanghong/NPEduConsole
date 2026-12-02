@@ -14,6 +14,9 @@ public sealed record SoftwareRelease(string Version)
 }
 
 public sealed record SoftwareRollbackConfirmation(string Version, DateTimeOffset ConfirmedAt);
+public sealed record SoftwareUpdateOriginalReceipt(string State, string SchoolId, string BindingId, Guid DeviceId,
+    long BindingRevision, Guid RequestId, long ExpectedRevision, long? Revision = null, string? Action = null,
+    string? TargetVersion = null, Guid? EnrollmentId = null);
 
 public sealed record SoftwareUpdatePlan(string Id, string TargetVersion, string State, string? Reason, DateTimeOffset UpdatedAt)
 {
@@ -56,6 +59,8 @@ public sealed record SoftwareUpdate(string Product, bool Managed, string Enrollm
     internal SoftwareUpdateScope? Scope { get; init; }
     internal SoftwarePilotRead? PilotRead { get; init; }
     public SoftwarePilotEvidence? PilotEvidence { get; init; }
+    public string? BindingId { get; init; }
+    public long? BindingRevision { get; init; }
 
     public bool CanInvite => !Managed && Enrollment == "UNMANAGED" && EnrollmentId is null;
     public bool CanWithdraw => CanWithdrawInvitation == true && !Managed && Enrollment == "INVITED" &&

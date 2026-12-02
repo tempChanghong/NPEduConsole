@@ -30,7 +30,8 @@ public sealed partial class MainWindow
             CloseClassAdmission();
             CloseSoftwareMaintenance();
             _replacementOpener = opener;
-            var load = ScreenReplacementWorkspace.OpenAsync(client, school.Id, screen.Id, $"{school.Name} / {ClassroomName(room)} / {ScreenDisplayName(screen)}");
+            var load = ScreenReplacementWorkspace.OpenAsync(client, school.Id, screen.Id,
+                $"{school.Name} / {ClassroomName(room)} / {ScreenDisplayName(screen)}", _deviceOperationJournal);
             Dispatcher.UIThread.Post(() =>
             {
                 if (ReferenceEquals(_replacementOpener, opener)) ScreenReplacementWorkspace.BringIntoView();

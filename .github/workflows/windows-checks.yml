@@ -52,3 +52,10 @@ jobs:
         run: dotnet ./tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll --software-maintenance-poll
       - name: Software-maintenance retry
         run: dotnet ./tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll --software-maintenance-retry
+      - name: Original device operation recovery
+        run: |
+          $desktop = './tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll'
+          foreach ($check in @('--device-operation-journal', '--screen-replacement-recovery')) {
+            dotnet $desktop $check
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
