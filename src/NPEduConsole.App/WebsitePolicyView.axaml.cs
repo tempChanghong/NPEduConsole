@@ -54,7 +54,6 @@ public sealed partial class WebsitePolicyView : UserControl
         ScopeKind.SelectedIndex = 0;
         ScopeChoice.SelectionChanged += (_, _) => ScopeSelectionChanged();
         Hosts.TextChanged += (_, _) => EditChanged();
-        Inherit.IsCheckedChanged += (_, _) => EditChanged();
         SizeChanged += (_, args) =>
         {
             _compact = args.NewSize.Height < 510;
@@ -156,7 +155,18 @@ public sealed partial class WebsitePolicyView : UserControl
     private async void ReadScopeClicked(object? sender, RoutedEventArgs args)
     {
         if (_dirty || _pending.Value is not null || _catalog?.Term is not { } term || ScopeChoice.SelectedItem is not Choice choice) return;
-        await RunAsync(() => LoadScopeAsync(new(term.Id, ScopeKind.SelectedIndex == 0 ? "GRADE" : "CLASS", choice.Id)));
+        var target = new ClassroomActionTarget(term.Id, ScopeKind.SelectedIndex == 0 ? "GRADE" : "CLASS", choice.Id);
+        bool loaded = false;
+        await RunAsync(async () =>
+        {
+            await LoadScopeAsync(target);
+            loaded = !_closing;
+        });
+        if (!loaded) return;
+        _reviewStep = false;
+        WebsiteDetailsScroll.Offset = default;
+        UpdateActions();
+        (Hosts.IsEffectivelyEnabled && Hosts.IsEffectivelyVisible ? (Control)Hosts : AddDomainButton).Focus(NavigationMethod.Tab);
     }
 
     private async Task LoadScopeAsync(ClassroomActionTarget target)
@@ -179,15 +189,11 @@ public sealed partial class WebsitePolicyView : UserControl
         _downgradeBlocked = false;
         ResetTimingState(_scope);
         _dirty = false;
-        Inherit.Content = _scope.ScopeKind == "CLASS" ? "跟随本班所在年级" : "取消该年级默认规则";
-        EditorHeading.Text = "访问规则";
         if (_downgradeBlocked)
             Feedback.Text = "当前服务端不支持分时网站规则，已保留当前分时草稿且禁止降格或分时写入。";
         RenderRows();
         UpdateActions();
     }
-
-    private string[]? DraftHosts() => Inherit.IsChecked == true ? null : DraftHostLines();
 
     private string[] DraftHostLines() =>
         (Hosts.Text ?? "").Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -211,7 +217,7 @@ public sealed partial class WebsitePolicyView : UserControl
 
     private async void PreviewClicked(object? sender, RoutedEventArgs args)
     {
-        if (_target is not { } target || !_dirty || _pending.Value is not null || _downgradeBlocked) return;
+        if (_target is not { } target || !_dirty || _pending.Value is not null || _downgradeBlocked || NeedsDomain) return;
         bool useTimed = _scope?.TimingSupported == true;
         if (!TryBuildCurrentDraft(out var draft))
         {
@@ -253,7 +259,7 @@ public sealed partial class WebsitePolicyView : UserControl
         if (_posting || _reading) return;
         if (_pending.Value is not { } write)
         {
-            if (_downgradeBlocked || _preview is not { CanApply: true } preview || _target is not { } target) return;
+            if (_downgradeBlocked || NeedsDomain || _preview is not { CanApply: true } preview || _target is not { } target) return;
             if (!TryBuildCurrentDraft(out var localDraft))
             {
                 Feedback.Text = "分时域名请至少勾选「上课」「课间」「放学后」之一，或改回「全天」。";
@@ -494,16 +500,14 @@ public sealed partial class WebsitePolicyView : UserControl
         ReviewEmpty.IsVisible = _scope is null;
         ReviewEmpty.Text = unresolved ? "按原编号查学校保存结果。" : "读取范围后，可在这里核对班级规则和逐屏状态。";
         PublicationNote.IsVisible = _scope is not null;
-        Inherit.IsEnabled = editable;
-        Hosts.IsEnabled = editable && Inherit.IsChecked != true;
-        Hosts.IsVisible = HostTips.IsVisible = Inherit.IsChecked != true;
+        UpdateDomainEditor(editable);
         Hosts.MinHeight = _compact ? 54 : 72;
         Hosts.MaxHeight = _compact ? 108 : 168;
         UpdateTimingControls(editable);
         PreviewButton.IsVisible = _dirty && _preview is null && !unresolved;
-        PreviewButton.IsEnabled = editable && _dirty && !unresolved && !incomplete;
+        PreviewButton.IsEnabled = editable && _dirty && !unresolved && !incomplete && !NeedsDomain;
         PublishButton.IsVisible = unresolved ? _canRetry : _preview is not null && (!_narrow || _reviewStep);
-        PublishButton.IsEnabled = available && (unresolved ? _canRetry : !_downgradeBlocked && !incomplete && _preview is { CanApply: true });
+        PublishButton.IsEnabled = available && (unresolved ? _canRetry : !_downgradeBlocked && !incomplete && !NeedsDomain && _preview is { CanApply: true });
         PublishButton.Content = unresolved ? "按原申请重试" : "发布这份配置";
         PublishButton.Classes.Set("accent", !unresolved);
         ReceiptButton.IsVisible = unresolved;

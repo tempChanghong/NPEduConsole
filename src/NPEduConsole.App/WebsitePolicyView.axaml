@@ -6,6 +6,11 @@
       <Setter Property="MinHeight" Value="28" />
       <Setter Property="Padding" Value="4,0,0,0" />
     </Style>
+    <Style Selector="WrapPanel.rule-mode-group RadioButton">
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="6,0,0,0" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
     <Style Selector="Grid.compact-timing ComboBox">
       <Setter Property="MinHeight" Value="30" />
       <Setter Property="Padding" Value="9,3,0,3" />
@@ -65,13 +70,13 @@
           <TextBlock x:Name="ContextText" Grid.Column="1" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
         </Grid>
         <TextBlock x:Name="WorkingScope" IsVisible="False" FontWeight="SemiBold" TextWrapping="Wrap" />
-        <Grid x:Name="ScopePicker" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" MaxWidth="640" HorizontalAlignment="Left">
+        <Grid x:Name="ScopePicker" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" MaxWidth="780" HorizontalAlignment="Stretch">
           <ComboBox x:Name="ScopeKind" MinWidth="114" AutomationProperties.Name="规则范围" SelectionChanged="ChangeKind">
             <ComboBoxItem Content="年级默认" /><ComboBoxItem Content="班级规则" />
           </ComboBox>
           <ComboBox x:Name="ScopeChoice" Grid.Column="1" HorizontalAlignment="Stretch" PlaceholderText="选择年级或行政班"
                     AutomationProperties.Name="选择规则范围" />
-          <Button x:Name="ReadScopeButton" Grid.Column="2" Classes="action" Content="读取范围" Click="ReadScopeClicked" />
+          <Button x:Name="ReadScopeButton" Grid.Column="2" Classes="action" Content="读取并设置禁止域名" Click="ReadScopeClicked" />
         </Grid>
       </StackPanel>
     </Border>
@@ -90,14 +95,33 @@
     <Grid x:Name="WorkspaceGrid" Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="16" Margin="16,10">
       <ScrollViewer x:Name="WebsiteDetailsScroll" HorizontalScrollBarVisibility="Disabled">
         <StackPanel x:Name="DetailsBody" Spacing="10">
-          <TextBlock x:Name="EditorEmpty" Text="选择年级或班级，再读取该范围的规则。" Classes="muted" TextWrapping="Wrap" />
+          <TextBlock x:Name="EditorEmpty" Text="请先在上方选择年级或班级，并点击「读取并设置禁止域名」，即可开始设置禁止访问的域名。" Classes="muted" TextWrapping="Wrap" />
           <Border x:Name="Editor" Classes="card" Padding="12" IsVisible="False">
-            <StackPanel Spacing="6">
-              <TextBlock x:Name="EditorHeading" FontWeight="SemiBold" TextWrapping="Wrap" />
-              <CheckBox x:Name="Inherit" Content="沿用上级或未设置规则" />
-              <TextBox x:Name="Hosts" AcceptsReturn="True" MinHeight="68" MaxHeight="156" MaxLength="6200" TextWrapping="Wrap"
-                       PlaceholderText="每行一个域名，例如 douyin.com" AutomationProperties.Name="限制访问的域名" />
-              <TextBlock x:Name="HostTips" TextWrapping="Wrap" Classes="muted" Text="最多 24 个。按完整域名匹配，douyin.com 和 www.douyin.com 分开填。留空表示本范围不下发限制清单。" />
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock x:Name="EditorHeading" Text="禁止访问的域名" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button x:Name="AddDomainButton" Grid.Column="1" Classes="action accent" MinHeight="44" Padding="14,0"
+                        Content="+ 添加禁止域名" Click="AddDomainClicked" VerticalAlignment="Center"
+                        AutomationProperties.Name="添加禁止域名" AutomationProperties.AutomationId="AddDomainButton" />
+              </Grid>
+              <WrapPanel x:Name="RuleModePanel" Classes="rule-mode-group" Orientation="Horizontal" ItemSpacing="12" LineSpacing="4">
+                <RadioButton x:Name="InheritRuleMode" GroupName="WebsiteRuleMode" Content="跟随年级" Click="RuleModeClicked"
+                             AutomationProperties.AutomationId="InheritRuleMode" />
+                <RadioButton x:Name="CustomRuleMode" GroupName="WebsiteRuleMode" Content="设置本班清单" Click="RuleModeClicked"
+                             AutomationProperties.AutomationId="CustomRuleMode" />
+                <RadioButton x:Name="NoRestrictionRuleMode" GroupName="WebsiteRuleMode" Content="本班不限制" Click="RuleModeClicked"
+                             AutomationProperties.AutomationId="NoRestrictionRuleMode" />
+              </WrapPanel>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <TextBlock x:Name="RuleModeSummary" Classes="muted" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button x:Name="CopyGradeDomainsButton" Grid.Column="1" Classes="action" MinHeight="32" Padding="10,4"
+                        Content="从年级清单复制后编辑" Click="CopyGradeDomainsClicked" IsVisible="False" VerticalAlignment="Center"
+                        AutomationProperties.AutomationId="CopyGradeDomainsButton" />
+              </Grid>
+              <TextBox x:Name="Hosts" AcceptsReturn="True" MinHeight="84" MaxHeight="168" MaxLength="6200" TextWrapping="Wrap"
+                       PlaceholderText="每行一个完整域名，例如 douyin.com（支持批量粘贴）" AutomationProperties.Name="禁止访问的域名" />
+              <TextBlock x:Name="HostTips" TextWrapping="Wrap" Classes="muted" FontSize="12"
+                         Text="不填协议和路径，按完整域名匹配，每行一个，最多 24 个（如 douyin.com 与 www.douyin.com 分开填写）。" />
               <TextBlock x:Name="TimingNotice" TextWrapping="Wrap" Classes="muted" IsVisible="False" />
               <StackPanel x:Name="TimingSection" Spacing="6" IsVisible="False">
                 <TextBlock x:Name="TimingHeading" Classes="label" Text="单域名生效时段（默认全天，可多选上课、课间、放学后）" TextWrapping="Wrap" />

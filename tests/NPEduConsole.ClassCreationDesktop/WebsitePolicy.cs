@@ -16,7 +16,8 @@ internal static partial class Program
         bool Timed = false, string[]? DraftHosts = null, Dictionary<string, string>? HostPeriods = null,
         string? UnavailableBehavior = null, bool ExpectLegacyOnly = false,
         string? ExpectedBefore = null, string? ExpectedAfter = null,
-        int? WindowWidth = null, int? WindowHeight = null, bool VerifyWorkspace = false, bool DropPublishReply = false);
+        int? WindowWidth = null, int? WindowHeight = null, bool VerifyWorkspace = false, bool DropPublishReply = false,
+        Dictionary<string, string>? InheritedGradePeriods = null, string? InheritedGradeUnavailableBehavior = null);
 
     private static int StartWebsitePolicy(string path, string output)
     {
@@ -78,12 +79,16 @@ internal static partial class Program
             var verifyButton = Find<Button>(window, "VerifyTabButton");
             var editButton = Find<Button>(window, "EditTabButton");
             await Until(() => narrowTabs.IsVisible == (width < 1000), "responsive website layout");
+            var read = Find<Button>(window, "ReadScopeButton");
+            Check(read.Content?.ToString()?.Contains("禁止域名") == true && read.IsEffectivelyVisible && !read.IsEffectivelyEnabled &&
+                Unavailable(Find<Button>(window, "AddDomainButton")), "scope toolbar names the task and additions require a selected scope");
             var choices = Find<ComboBox>(window, "ScopeChoice");
             if (access.ReadReceipt || access.AllowClass) Find<ComboBox>(window, "ScopeKind").SelectedIndex = 1;
             string code = access.ReadReceipt || access.AllowClass ? access.ClassCode : access.GradeCode;
             await Until(() => choices.Items.Cast<object>().Any(row => row.ToString()!.EndsWith(" · " + code, StringComparison.Ordinal)), "original target ready");
             choices.SelectedItem = choices.Items.Cast<object>().Single(row => row.ToString()!.EndsWith(" · " + code, StringComparison.Ordinal));
-            Click(Find<Button>(window, "ReadScopeButton"));
+            await Until(() => read.IsEffectivelyEnabled, "reading available for the selected scope");
+            Click(read);
             var hosts = Find<TextBox>(window, "Hosts");
             if (access.ReadReceipt || access.ExpectedScreen is not null)
             {
@@ -121,11 +126,87 @@ internal static partial class Program
             }
             else
             {
-                await Until(() => Find<CheckBox>(window, "Inherit").IsEffectivelyVisible &&
-                    Find<CheckBox>(window, "Inherit").IsEffectivelyEnabled, "loaded actual scope");
-                Find<CheckBox>(window, "Inherit").IsChecked = false;
+                var domainHeading = Find<TextBlock>(window, "EditorHeading");
+                var add = Find<Button>(window, "AddDomainButton");
+                var inherit = Find<RadioButton>(window, "InheritRuleMode");
+                var custom = Find<RadioButton>(window, "CustomRuleMode");
+                var noRestriction = Find<RadioButton>(window, "NoRestrictionRuleMode");
+                var copyGrade = Find<Button>(window, "CopyGradeDomainsButton");
+                var discard = Find<Button>(window, "DiscardButton");
+                var preview = Find<Button>(window, "PreviewButton");
+                await Until(() => !Unavailable(add) && domainHeading.IsEffectivelyVisible && Fits(add, editorScroll) && Fits(domainHeading, editorScroll),
+                    "prohibited domains and the add action are visible immediately after reading the scope");
+                Check(domainHeading.Text == "禁止访问的域名" && AutomationProperties.GetName(add) == "添加禁止域名" && add.Bounds.Height >= 44,
+                    "domain editor has a named touch-sized entry");
+                Check(noRestriction.IsEffectivelyVisible == access.AllowClass, "only a class offers an explicit no-restriction override");
+
+                string[] HostLines() => (hosts.Text ?? "").Split(['\r', '\n'], StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+                async Task AssertInheritedCopyAsync()
+                {
+                    var gradePeriods = access.InheritedGradePeriods!;
+                    await Until(() => custom.IsChecked == true && !Unavailable(hosts) && HostLines().SequenceEqual(gradePeriods.Keys),
+                        "class edit starts with the complete inherited grade domain list");
+                    var rows = Find<ItemsControl>(window, "TimingRows");
+                    await Until(() => rows.GetVisualDescendants().OfType<CheckBox>().Count() == gradePeriods.Count * 4,
+                        "copied grade timing controls rendered");
+                    var boxes = rows.GetVisualDescendants().OfType<CheckBox>().ToArray();
+                    foreach (var (host, period) in gradePeriods)
+                    {
+                        var (allDay, lesson, breakTime, afterSchool) = WebsitePolicyTiming.DecodeSelection(period);
+                        foreach (var (label, selected) in new[] { ("全天", allDay), ("上课", lesson), ("课间", breakTime), ("放学后", afterSchool) })
+                            Check(boxes.Single(item => AutomationProperties.GetName(item) == $"{host} {label}").IsChecked == selected,
+                                "copy preserves every selected grade time period");
+                    }
+                    int expectedBehavior = access.InheritedGradeUnavailableBehavior == WebsitePolicyTiming.BehaviorAllow ? 1 : 0;
+                    Check(Find<ComboBox>(window, "UnavailableBehavior").SelectedIndex == expectedBehavior,
+                        "copy preserves grade fallback when the timetable is unavailable");
+                }
+
+                if (inherit.IsChecked == true)
+                {
+                    Check(Unavailable(hosts) || hosts.IsReadOnly, "non-custom mode does not expose an editable empty list");
+                    Click(custom);
+                    await Until(() => custom.IsChecked == true && !Unavailable(hosts), "custom mode opens the domain editor");
+                    Check(HostLines().Length == 0 && Unavailable(preview), "an empty custom list cannot be previewed");
+                    Click(discard);
+                    Check(inherit.IsChecked == true, "discard restores the original rule mode");
+                }
+                if (access.InheritedGradePeriods is not null)
+                {
+                    Check(inherit.IsChecked == true && !Unavailable(copyGrade), "an inherited list offers an explicit copy action");
+                    await CaptureWithFrame(main, output, "class-inherited-domain-entry");
+                    Click(add);
+                    await AssertInheritedCopyAsync();
+                    Check(main.FocusManager?.GetFocusedElement() == hosts && hosts.CaretIndex == hosts.Text?.Length,
+                        "add focuses the domain editor after all inherited entries");
+                    Click(discard);
+                    Check(inherit.IsChecked == true && !Unavailable(copyGrade), "discard returns to the inherited list");
+                    Click(copyGrade);
+                    await AssertInheritedCopyAsync();
+                    hosts.Text += Environment.NewLine + "example.com";
+                    Click(inherit);
+                    Check(Unavailable(copyGrade), "returning to inheritance does not offer to overwrite an unsaved custom list");
+                    Click(add);
+                    Check(custom.IsChecked == true && HostLines().Contains("example.com"),
+                        "returning to the custom list keeps the unsaved domains");
+                    Click(discard);
+                }
+
                 string[] targetHosts = access.DraftHosts ?? (access.AllowClass ? [] : ["douyin.com"]);
-                hosts.Text = string.Join(Environment.NewLine, targetHosts);
+                bool noClassRestriction = access.AllowClass && targetHosts.Length == 0;
+                if (noClassRestriction)
+                {
+                    Click(noRestriction);
+                    Check(noRestriction.IsChecked == true && (Unavailable(hosts) || hosts.IsReadOnly),
+                        "explicit class no-restriction overrides the grade without offering an editable empty list");
+                }
+                else
+                {
+                    if (access.AllowClass) Click(custom);
+                    else Click(add);
+                    await Until(() => custom.IsChecked == true && !Unavailable(hosts), "custom domains can be entered for the chosen scope");
+                    hosts.Text = string.Join(Environment.NewLine, targetHosts);
+                }
                 if (access.ExpectLegacyOnly)
                 {
                     Check(!Find<StackPanel>(window, "TimingSection").IsVisible, "legacy KV hides timing controls");
@@ -189,7 +270,6 @@ internal static partial class Program
                     Check(!Find<ComboBox>(window, "ScopeKind").IsEnabled && !Find<ComboBox>(window, "ScopeChoice").IsEnabled,
                         "scope switching locked while dirty");
                 }
-                var preview = Find<Button>(window, "PreviewButton");
                 if (access.VerifyWorkspace)
                 {
                     var draft = hosts.Text;
@@ -206,7 +286,7 @@ internal static partial class Program
                         reviewScroll.TranslatePoint(default, window) is { X: < 20 }, "narrow review replaces editor at full width");
                     Click(editButton);
                     await Until(() => editorScroll.IsEffectivelyVisible && !reviewScroll.IsEffectivelyVisible &&
-                        hosts.Text == draft && Find<CheckBox>(window, "Inherit").IsChecked == false, "return to same editor without losing draft");
+                        hosts.Text == draft && (noClassRestriction ? noRestriction : custom).IsChecked == true, "return to same editor without losing draft");
                     await CaptureWithFrame(main, output, access.AllowClass ? "03-class-editor-840" : "01a-grade-draft-840");
                     main.Width = width;
                     main.Height = height;
@@ -255,6 +335,8 @@ internal static partial class Program
                     await Until(() => original.IsEffectivelyVisible && original.IsEffectivelyEnabled, "lost reply offers original receipt");
                     var requestId = System.Text.RegularExpressions.Regex.Match(pendingFeedback.Text ?? "", @"[0-9a-f-]{36}").Value;
                     Check(Guid.TryParse(requestId, out _) && !publish.IsVisible, "valid original operation; no repeat write");
+                    Check(Unavailable(add) && Unavailable(copyGrade) && Unavailable(custom),
+                        "a pending publication prevents creating a different rule draft");
                     Click(Find<Button>(window, "ReturnButton"));
                     await Until(() => entry.IsEffectivelyVisible && main.FocusManager?.GetFocusedElement() == entry, "return restores directory entry focus");
                     window = await OpenAsync();
@@ -262,6 +344,8 @@ internal static partial class Program
                     await Until(() => original.IsEffectivelyVisible && original.IsEffectivelyEnabled, "same operation is available after reopening");
                     Check(Find<TextBlock>(window, "Feedback").Text?.Contains(requestId) == true &&
                         Find<TextBlock>(window, "WorkingScope").Text?.Contains("班级") == true, "original receipt and scope remain explicit");
+                    Check(Unavailable(Find<Button>(window, "AddDomainButton")) && Unavailable(Find<Button>(window, "CopyGradeDomainsButton")),
+                        "reopening a pending operation still prevents creating a different rule draft");
                     await CaptureWithFrame(main, output, "04-original-receipt-pending-840");
                     await ClickRuleControlAsync(main, original);
                     await Until(() => Find<TextBlock>(window, "Feedback").Text is { } result &&
@@ -284,6 +368,8 @@ internal static partial class Program
             if (main.IsVisible) await CaptureWithFrame(main, output, "failure");
             desktop.Shutdown(1);
         }
+
+        static bool Unavailable(Control control) => !control.IsEffectivelyVisible || !control.IsEffectivelyEnabled;
 
         static bool Fits(Visual child, Visual viewport) =>
             child.TranslatePoint(default, viewport) is { Y: >= 0 } &&
