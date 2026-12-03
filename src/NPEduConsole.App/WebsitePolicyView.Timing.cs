@@ -341,21 +341,30 @@ public sealed partial class WebsitePolicyView
             _unavailableBehavior = WebsitePolicyTiming.BehaviorBlock;
         }
         _updating = true;
-        Inherit.IsChecked = savedDraft is null;
+        SetRuleMode(savedDraft?.Rules.Length > 0 ? RuleMode.CustomList :
+            savedDraft is not null && scope.ScopeKind == "CLASS" ? RuleMode.NoRestriction : RuleMode.NoLocalRule);
         Hosts.Text = savedDraft is null ? "" : string.Join(Environment.NewLine, savedDraft.Rules.Select(rule => rule.Host));
         UnavailableBehavior.SelectedIndex = _unavailableBehavior == WebsitePolicyTiming.BehaviorAllow ? 1 : 0;
         _updating = false;
         RebuildTimingRows(savedDraft?.Rules.Select(rule => rule.Host).ToArray() ?? [], editable: !_downgradeBlocked);
     }
 
-    private bool TryBuildCurrentDraft(out WebsitePolicyDraft? draft) =>
-        WebsitePolicyTiming.TryBuildDraft(Inherit.IsChecked == true, DraftHostLines(), _hostPeriods, _unavailableBehavior, out draft);
+    private bool TryBuildCurrentDraft(out WebsitePolicyDraft? draft)
+    {
+        var hosts = DraftHosts();
+        if (KeepEmptyGradeDraft)
+        {
+            draft = WebsitePolicyTiming.SavedDraftOf(_scope!);
+            return true;
+        }
+        return WebsitePolicyTiming.TryBuildDraft(hosts is null, hosts ?? [], _hostPeriods, _unavailableBehavior, out draft);
+    }
 
     private bool HasIncompleteTimingSelection() =>
-        _scope is { TimingSupported: true } && Inherit.IsChecked != true && _timingRows.Any(row => row.IsIncomplete);
+        _scope is { TimingSupported: true } && _ruleMode == RuleMode.CustomList && _timingRows.Any(row => row.IsIncomplete);
 
     private bool HasAnyNonAllDayRow() =>
-        _scope is not null && Inherit.IsChecked != true && _timingRows.Any(row => !row.IsAllDay);
+        _scope is not null && _ruleMode == RuleMode.CustomList && _timingRows.Any(row => !row.IsAllDay);
 
     private void RecomputeDirtyState()
     {
@@ -378,7 +387,7 @@ public sealed partial class WebsitePolicyView
     private void SyncTimingRowsFromHosts()
     {
         if (_scope is null) return;
-        var hosts = Inherit.IsChecked == true ? [] : DraftHostLines();
+        var hosts = _ruleMode == RuleMode.CustomList ? DraftHostLines() : [];
         if (hosts.SequenceEqual(_timingRowHosts, StringComparer.Ordinal)) return;
         bool editable = !_reading && !_posting && _pending.Value is null && !_downgradeBlocked;
         RebuildTimingRows(hosts, editable);
@@ -422,9 +431,9 @@ public sealed partial class WebsitePolicyView
     {
         if (TimingSection is null || UnavailablePanel is null || UnavailableBehavior is null || TimingNotice is null) return;
         bool hasScope = _scope is not null;
-        bool inherit = Inherit.IsChecked == true;
+        bool customList = _ruleMode == RuleMode.CustomList;
         bool timingSupported = _scope?.TimingSupported == true;
-        bool showTimingSection = hasScope && !inherit && _timingRows.Length > 0 && (timingSupported || _downgradeBlocked);
+        bool showTimingSection = hasScope && customList && _timingRows.Length > 0 && (timingSupported || _downgradeBlocked);
         TimingSection.IsVisible = showTimingSection;
         TimingHeading.IsVisible = showTimingSection && !_compact;
         foreach (var row in _timingRows) row.CanEdit = editable && timingSupported;
@@ -453,7 +462,7 @@ public sealed partial class WebsitePolicyView
             TimingNotice.Text = "分时域名请至少勾选「上课」「课间」「放学后」之一，或改回「全天」。";
             TimingNotice.IsVisible = true;
         }
-        else if (hasScope && !timingSupported && !inherit)
+        else if (hasScope && !timingSupported && customList)
         {
             TimingNotice.Text = "当前服务端仅支持全天网站规则。";
             TimingNotice.IsVisible = !_compact;
