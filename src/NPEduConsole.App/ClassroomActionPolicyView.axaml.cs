@@ -18,7 +18,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         public override string ToString() => Label;
     }
     private sealed record PolicyControls(ComboBox Source, ComboBox Mode, ComboBox Factor, TextBlock ModeRead, TextBlock FactorRead,
-        bool CanUseLegacy = false, bool IsUninstall = false);
+        bool CanUseLegacy = false, bool IsUninstall = false, bool IsStudyBanjian = false);
 
     private sealed record HistoricalKeyRow(ClassroomHistoricalUsbKey Key)
     {
@@ -29,6 +29,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     private static readonly Choice LegacyMode = new("LEGACY", "沿用原行为");
     private static readonly Choice[] ClassroomModes = [LegacyMode, .. Modes];
     private static readonly Choice[] UninstallModes = [new("VERIFY", "需要验证"), new("DENY", "禁止卸载")];
+    private static readonly Choice[] StudyBanjianModes = [new("ALLOW", "免密打开"), new("VERIFY", "需班级口令"), new("DENY", "禁止打开")];
     private static readonly Choice FollowGrade = new("GRADE", "跟随年级");
     private static readonly Choice ThisClass = new("CLASS", "本班自定");
     private static readonly Choice[] PolicySources = [FollowGrade, ThisClass];
@@ -70,7 +71,9 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             new(ActionPolicyManualRecordingSource, ActionPolicyManualRecordingMode, ActionPolicyManualRecordingFactor,
                 ActionPolicyManualRecordingModeRead, ActionPolicyManualRecordingFactorRead, CanUseLegacy: true),
             new(ActionPolicyUninstallSource, ActionPolicyUninstallMode, ActionPolicyUninstallFactor,
-                ActionPolicyUninstallModeRead, ActionPolicyUninstallFactorRead, IsUninstall: true)
+                ActionPolicyUninstallModeRead, ActionPolicyUninstallFactorRead, IsUninstall: true),
+            new(ActionPolicyStudyBanjianSource, ActionPolicyStudyBanjianMode, ActionPolicyStudyBanjianFactor,
+                ActionPolicyStudyBanjianModeRead, ActionPolicyStudyBanjianFactorRead, IsStudyBanjian: true)
         ];
         foreach (var row in _policyRows)
         {
@@ -202,7 +205,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         _scope = scope;
         var inherited = target.ScopeKind == "CLASS" ? scope.Rooms.Single().Before : null;
         var rules = (target.ScopeKind == "CLASS" ? inherited?.Actions : scope.SavedActions) ??
-            (ClassInheritance ? null : InitialRules);
+            (ClassInheritance || EditIndependentGradeRules ? null : InitialRules);
         _loadingRules = true;
         LoadRow(_policyRows[0], rules?.StopScheduledMonitoring, inherited?.ActionOrigins?.StopScheduledMonitoring);
         LoadRow(_policyRows[1], rules?.ExitBackground, inherited?.ActionOrigins?.ExitBackground);
@@ -210,6 +213,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         LoadRow(_policyRows[3], rules?.StartManualStudy, inherited?.ActionOrigins?.StartManualStudy);
         LoadRow(_policyRows[4], rules?.StartManualRecording, inherited?.ActionOrigins?.StartManualRecording);
         LoadRow(_policyRows[5], rules?.UninstallTools, inherited?.ActionOrigins?.UninstallTools);
+        LoadRow(_policyRows[6], rules?.OpenStudyBanjian, inherited?.ActionOrigins?.OpenStudyBanjian);
         _baselineRules = ClassInheritance ? null : ReadRules();
         _baselineOverrides = ClassInheritance ? ReadOverrides() : null;
         _loadingRules = false;
@@ -237,12 +241,15 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         DisplayRule(row, rule);
     }
 
-    private static void DisplayRule(PolicyControls row, ClassroomActionRule? rule)
+    private bool EditIndependentGradeRules => _catalog?.SupportsStudyBanjianPolicy == true && _scope?.ScopeKind == "GRADE";
+
+    private void DisplayRule(PolicyControls row, ClassroomActionRule? rule)
     {
-        var choices = row.IsUninstall ? UninstallModes :
-            row.CanUseLegacy || Equals(row.Source.SelectedItem, FollowGrade) ? ClassroomModes : Modes;
+        var choices = row.IsStudyBanjian ? StudyBanjianModes : row.IsUninstall ? UninstallModes :
+            row.CanUseLegacy || EditIndependentGradeRules || Equals(row.Source.SelectedItem, FollowGrade) ? ClassroomModes : Modes;
         row.Mode.ItemsSource = choices;
-        row.Mode.SelectedItem = choices.Single(item => item.Id == (rule?.Mode ?? (row.IsUninstall ? "DENY" : LegacyMode.Id)));
+        string defaultMode = row.IsStudyBanjian ? "ALLOW" : row.IsUninstall ? "DENY" : LegacyMode.Id;
+        row.Mode.SelectedItem = choices.Single(item => item.Id == (rule?.Mode ?? defaultMode));
         row.Factor.SelectedItem = Factors.FirstOrDefault(item => item.Id == rule?.Factor) ?? Factors[0];
     }
 
@@ -258,9 +265,10 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             nameof(ActionPolicyManualStudySource) => grade?.StartManualStudy,
             nameof(ActionPolicyManualRecordingSource) => grade?.StartManualRecording,
             nameof(ActionPolicyUninstallSource) => grade?.UninstallTools,
+            nameof(ActionPolicyStudyBanjianSource) => grade?.OpenStudyBanjian,
             _ => grade?.SwitchClassroomMode
         };
-        if (choice == ThisClass && !row.CanUseLegacy && !row.IsUninstall && rule is null) rule = InitialRules.StopScheduledMonitoring;
+        if (choice == ThisClass && !row.CanUseLegacy && !row.IsUninstall && !row.IsStudyBanjian && rule is null) rule = InitialRules.StopScheduledMonitoring;
         DisplayRule(row, rule);
         UpdateActions();
     }
@@ -339,22 +347,39 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             IncludeClassroomModeSwitch: rules is not null && _catalog?.SupportsClassroomModeSwitch == true,
             ClassActionOverrides: overrides, IncludeManualStudyPolicy: _catalog?.SupportsManualStudyPolicy == true,
             IncludeManualRecordingPolicy: _catalog?.SupportsManualRecordingPolicy == true,
-            IncludeManagedUninstallPolicy: _catalog?.SupportsManagedUninstallPolicy == true);
+            IncludeManagedUninstallPolicy: _catalog?.SupportsManagedUninstallPolicy == true,
+            IncludeStudyBanjianPolicy: _catalog?.SupportsStudyBanjianPolicy == true);
     }
 
     private static ClassroomActionRule? ReadRule(PolicyControls row)
     {
         return row.Mode.SelectedItem is not Choice choice || choice == LegacyMode ? null :
-            new(choice.Id, choice.Id == "VERIFY" ? ((Choice?)row.Factor.SelectedItem)?.Id : null);
+            new(choice.Id, choice.Id == "VERIFY" ? row.IsStudyBanjian ? "CLASS_PASSWORD" : ((Choice?)row.Factor.SelectedItem)?.Id : null);
     }
 
     private static ClassroomActionOverride? ReadOverride(PolicyControls row) => Equals(row.Source.SelectedItem, ThisClass) ?
         new(ReadRule(row)) : null;
-    private ClassroomActionRules ReadRules() => new(ReadRule(_policyRows[0]), ReadRule(_policyRows[1]), ReadRule(_policyRows[2]),
-        ReadRule(_policyRows[3]), ReadRule(_policyRows[4]), _catalog?.SupportsManagedUninstallPolicy == true ? ReadRule(_policyRows[5]) : null);
-    private ClassroomActionOverrides ReadOverrides() => new(ReadOverride(_policyRows[0]), ReadOverride(_policyRows[1]),
-        ReadOverride(_policyRows[2]), ReadOverride(_policyRows[3]), ReadOverride(_policyRows[4]),
-        _catalog?.SupportsManagedUninstallPolicy == true ? ReadOverride(_policyRows[5]) : null);
+    private ClassroomActionRules? ReadRules()
+    {
+        var uninstall = _catalog?.SupportsManagedUninstallPolicy == true ? ReadRule(_policyRows[5]) : null;
+        var banjian = _catalog?.SupportsStudyBanjianPolicy == true ? ReadRule(_policyRows[6]) : null;
+        // Defaults shown in the editor need not create rules for untouched actions.
+        if (EditIndependentGradeRules && _scope?.SavedActions?.UninstallTools is null && uninstall?.Mode == "DENY") uninstall = null;
+        if (banjian?.Mode == "ALLOW") banjian = _scope?.SavedActions?.OpenStudyBanjian is { Mode: "ALLOW" } saved ? saved : null;
+        var rules = new ClassroomActionRules(ReadRule(_policyRows[0]), ReadRule(_policyRows[1]), ReadRule(_policyRows[2]),
+            ReadRule(_policyRows[3]), ReadRule(_policyRows[4]), uninstall, banjian);
+        return rules == new ClassroomActionRules(null, null) ? null : rules;
+    }
+
+    private ClassroomActionOverrides ReadOverrides()
+    {
+        var banjian = _catalog?.SupportsStudyBanjianPolicy == true ? ReadOverride(_policyRows[6]) : null;
+        if (banjian?.Rule?.Mode == "ALLOW" && _scope?.SavedClassActionOverrides?.OpenStudyBanjian?.Rule?.Mode != "ALLOW")
+            banjian = new ClassroomActionOverride(null);
+        return new(ReadOverride(_policyRows[0]), ReadOverride(_policyRows[1]), ReadOverride(_policyRows[2]),
+            ReadOverride(_policyRows[3]), ReadOverride(_policyRows[4]),
+            _catalog?.SupportsManagedUninstallPolicy == true ? ReadOverride(_policyRows[5]) : null, banjian);
+    }
 
     private async void PreviewRulesClicked(object? sender, RoutedEventArgs args) => await RunAsync(ct =>
     {
@@ -633,6 +658,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
                 nameof(ActionPolicyManualStudySource) => _catalog?.SupportsManualStudyPolicy == true,
                 nameof(ActionPolicyManualRecordingSource) => _catalog?.SupportsManualRecordingPolicy == true,
                 nameof(ActionPolicyUninstallSource) => _catalog?.SupportsManagedUninstallPolicy == true,
+                nameof(ActionPolicyStudyBanjianSource) => _catalog?.SupportsStudyBanjianPolicy == true,
                 _ => true
             };
             row.Source.IsVisible = available && ClassInheritance;
@@ -644,11 +670,12 @@ public sealed partial class ClassroomActionPolicyView : UserControl
                 (row.Source != ActionPolicyClassroomSource || _catalog?.SupportsClassroomModeSwitch == true);
             row.ModeRead.IsVisible = available && follows;
             row.ModeRead.Text = (row.Mode.SelectedItem as Choice)?.Label;
-            row.Factor.IsVisible = available && !follows && verifies;
-            row.Factor.IsEnabled = row.Mode.IsEnabled && verifies;
-            row.FactorRead.IsVisible = available && follows && verifies;
-            row.FactorRead.Text = verifies ? (row.Factor.SelectedItem as Choice)?.Label : "不适用";
+            row.Factor.IsVisible = available && !row.IsStudyBanjian && !follows && verifies;
+            row.Factor.IsEnabled = row.Factor.IsVisible && row.Mode.IsEnabled;
+            row.FactorRead.IsVisible = available && verifies && (row.IsStudyBanjian || follows);
+            row.FactorRead.Text = row.IsStudyBanjian ? "本班现行口令" : (row.Factor.SelectedItem as Choice)?.Label;
         }
+        ActionPolicyStudyBanjianLabel.IsVisible = ActionPolicyStudyBanjianNote.IsVisible = _catalog?.SupportsStudyBanjianPolicy == true;
         ActionPolicyManualStudyLabel.IsVisible = _catalog?.SupportsManualStudyPolicy == true;
         ActionPolicyManualRecordingLabel.IsVisible = _catalog?.SupportsManualRecordingPolicy == true;
         ActionPolicyUninstallLabel.IsVisible = ActionPolicyUninstallNote.IsVisible = _catalog?.SupportsManagedUninstallPolicy == true;
@@ -718,6 +745,8 @@ public sealed partial class ClassroomActionPolicyView : UserControl
                 after.Actions?.SwitchClassroomMode, after.ActionOrigins?.SwitchClassroomMode),
             ("发起手动自习", before.Actions?.StartManualStudy, before.ActionOrigins?.StartManualStudy,
                 after.Actions?.StartManualStudy, after.ActionOrigins?.StartManualStudy),
+            ("自习内打开班笺", before.Actions?.OpenStudyBanjian, before.ActionOrigins?.OpenStudyBanjian ?? "LEGACY",
+                after.Actions?.OpenStudyBanjian, after.ActionOrigins?.OpenStudyBanjian ?? "LEGACY"),
             ("开始手动录课", before.Actions?.StartManualRecording, before.ActionOrigins?.StartManualRecording,
                 after.Actions?.StartManualRecording, after.ActionOrigins?.StartManualRecording),
             ("卸载 NPEduTools", before.Actions?.UninstallTools, before.ActionOrigins?.UninstallTools,
@@ -726,7 +755,12 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         if (actions.Where(action => action.Before != action.After || action.BeforeSource != action.AfterSource).ToArray() is not [var changed])
             return null;
         return $"{changed.Name} · {Shown(changed.Before)}{OriginText(changed.BeforeSource)} → {Shown(changed.After)}{OriginText(changed.AfterSource)}";
-        string Shown(ClassroomActionRule? rule) => changed.Name == "卸载 NPEduTools" ? UninstallRuleText(rule) : RuleText(rule);
+        string Shown(ClassroomActionRule? rule) => changed.Name switch
+        {
+            "卸载 NPEduTools" => UninstallRuleText(rule),
+            "自习内打开班笺" => StudyBanjianRuleText(rule),
+            _ => RuleText(rule)
+        };
     }
 
     private static IEnumerable<string> Evidence(ClassroomActionScope scope)
@@ -752,6 +786,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 
     private static int MinimumReceiptSchema(ClassroomEffectiveAction policy) => policy.MinimumReceiptSchema ?? (policy.Actions switch
     {
+        { OpenStudyBanjian: not null } => 7,
         { StartManualRecording: not null } => 5,
         { StartManualStudy: not null } => 4,
         { SwitchClassroomMode: not null } => 2,
@@ -765,13 +800,14 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         {
             schema < 2 && actions.SwitchClassroomMode is not null ? "课堂模式" : null,
             schema < 4 && actions.StartManualStudy is not null ? "手动自习" : null,
-            schema < 5 && actions.StartManualRecording is not null ? "手动录课" : null
+            schema < 5 && actions.StartManualRecording is not null ? "手动录课" : null,
+            schema < 7 && MinimumReceiptSchema(policy) >= 7 ? "自习班笺" : null
         }.Where(action => action is not null));
     }
 
     private static string UpgradePreview(ClassroomEffectiveAction policy)
     {
-        var versions = Enumerable.Range(1, MinimumReceiptSchema(policy) - 1)
+        var versions = Enumerable.Range(1, MinimumReceiptSchema(policy) - 1).Where(schema => schema != 6)
             .Select(schema => (Schema: schema, Missing: MissingActions(policy, schema),
                 Held: schema < 3 && HasLegacyHold(policy) ? HeldActions(policy) : ""))
             .Where(version => version.Missing.Length > 0 || version.Held.Length > 0)
@@ -815,10 +851,12 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             $"\n手动自习 {RuleText(actions.StartManualStudy)}{OriginText(startOrigin)}" : "";
         string recording = origins?.StartManualRecording is { } recordingOrigin ?
             $"\n手动录课 {RuleText(actions.StartManualRecording)}{OriginText(recordingOrigin)}" : "";
+        string banjian = origins?.OpenStudyBanjian is { } banjianOrigin ?
+            $"\n自习班笺 {StudyBanjianRuleText(actions.OpenStudyBanjian)}{OriginText(banjianOrigin)}" : "";
         string uninstall = origins?.UninstallTools is { } uninstallOrigin ?
             $"\n卸载 {UninstallRuleText(actions.UninstallTools)}{OriginText(uninstallOrigin)}（办理时联网核对）" : "";
         return $"{(policy.Source == "CLASS" ? "班级策略" : "年级默认")} · 停止 {RuleText(actions.StopScheduledMonitoring)}{OriginText(origins?.StopScheduledMonitoring)} · " +
-            $"退出 {RuleText(actions.ExitBackground)}{OriginText(origins?.ExitBackground)}\n课堂模式 {RuleText(actions.SwitchClassroomMode)}{OriginText(origins?.SwitchClassroomMode)}{manual}{recording}{uninstall}\n本班适用 U 盘 {policy.UsbCount} 支";
+            $"退出 {RuleText(actions.ExitBackground)}{OriginText(origins?.ExitBackground)}\n课堂模式 {RuleText(actions.SwitchClassroomMode)}{OriginText(origins?.SwitchClassroomMode)}{manual}{banjian}{recording}{uninstall}\n本班适用 U 盘 {policy.UsbCount} 支";
     }
 
     private static string OriginText(string? origin) => origin switch
@@ -830,6 +868,8 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 
     private static string RuleText(ClassroomActionRule? rule) => rule is null ? LegacyMode.Label : rule.Mode == "VERIFY" ? Factors.Single(item => item.Id == rule.Factor).Label :
         Modes.Single(item => item.Id == rule.Mode).Label;
+    private static string StudyBanjianRuleText(ClassroomActionRule? rule) =>
+        StudyBanjianModes.Single(choice => choice.Id == (rule?.Mode ?? "ALLOW")).Label;
     private static string UninstallRuleText(ClassroomActionRule? rule) => rule?.Mode == "VERIFY" ? RuleText(rule) : "禁止卸载";
 
     private static string ActionName(string action) => action switch
@@ -839,6 +879,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         "startManualStudy" => "发起手动自习",
         "startManualRecording" => "开始手动录课",
         "uninstallTools" => "卸载 NPEduTools",
+        "openStudyBanjian" => "自习内打开班笺",
         _ => "停止本场"
     };
 
