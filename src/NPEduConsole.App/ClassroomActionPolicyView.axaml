@@ -77,7 +77,7 @@
                   </DockPanel>
                 </Border>
                 <Border Classes="card" Padding="9,6">
-                  <Grid x:Name="ActionPolicyRuleGrid" Classes="compact-policy" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="1.18*,Auto,1.18*,1.1*" RowSpacing="3" ColumnSpacing="7">
+                  <Grid x:Name="ActionPolicyRuleGrid" Classes="compact-policy" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="1.18*,Auto,1.18*,1.1*" RowSpacing="3" ColumnSpacing="7">
                     <TextBlock Text="停止本场学校监测" VerticalAlignment="Center" TextWrapping="Wrap" />
                     <ComboBox x:Name="ActionPolicyStopSource" Grid.Column="1" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="停止本场的规则来源" SelectionChanged="SourceChanged" />
                     <ComboBox x:Name="ActionPolicyStopMode" Grid.Column="2" HorizontalAlignment="Stretch" AutomationProperties.Name="停止本场的现场权限" SelectionChanged="RuleChanged" />
@@ -106,22 +106,31 @@
                     <ComboBox x:Name="ActionPolicyManualStudyFactor" Grid.Row="3" Grid.Column="3" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="发起手动自习的验证方式" SelectionChanged="RuleChanged" />
                     <TextBlock x:Name="ActionPolicyManualStudyFactorRead" Grid.Row="3" Grid.Column="3" VerticalAlignment="Center" Margin="6,0" TextWrapping="Wrap" IsVisible="False" />
 
-                    <TextBlock x:Name="ActionPolicyManualRecordingLabel" Grid.Row="4" Text="开始手动录课" VerticalAlignment="Center" TextWrapping="Wrap" IsVisible="False" />
-                    <ComboBox x:Name="ActionPolicyManualRecordingSource" Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="开始手动录课的规则来源" SelectionChanged="SourceChanged" />
-                    <ComboBox x:Name="ActionPolicyManualRecordingMode" Grid.Row="4" Grid.Column="2" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="开始手动录课的现场权限" SelectionChanged="RuleChanged" />
-                    <TextBlock x:Name="ActionPolicyManualRecordingModeRead" Grid.Row="4" Grid.Column="2" VerticalAlignment="Center" Margin="6,0" TextWrapping="Wrap" IsVisible="False" />
-                    <ComboBox x:Name="ActionPolicyManualRecordingFactor" Grid.Row="4" Grid.Column="3" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="开始手动录课的验证方式" SelectionChanged="RuleChanged" />
-                    <TextBlock x:Name="ActionPolicyManualRecordingFactorRead" Grid.Row="4" Grid.Column="3" VerticalAlignment="Center" Margin="6,0" TextWrapping="Wrap" IsVisible="False" />
-                    <TextBlock x:Name="ActionPolicyUninstallLabel" Grid.Row="5" Text="卸载 NPEduTools" VerticalAlignment="Center" TextWrapping="Wrap" IsVisible="False" />
-                    <ComboBox x:Name="ActionPolicyUninstallSource" Grid.Row="5" Grid.Column="1" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="卸载规则来源" SelectionChanged="SourceChanged" />
-                    <ComboBox x:Name="ActionPolicyUninstallMode" Grid.Row="5" Grid.Column="2" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="卸载权限" SelectionChanged="RuleChanged" />
-                    <TextBlock x:Name="ActionPolicyUninstallModeRead" Grid.Row="5" Grid.Column="2" VerticalAlignment="Center" Margin="6,0" TextWrapping="Wrap" IsVisible="False" />
-                    <ComboBox x:Name="ActionPolicyUninstallFactor" Grid.Row="5" Grid.Column="3" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="卸载验证方式" SelectionChanged="RuleChanged" />
-                    <TextBlock x:Name="ActionPolicyUninstallFactorRead" Grid.Row="5" Grid.Column="3" VerticalAlignment="Center" Margin="6,0" TextWrapping="Wrap" IsVisible="False" />
+                    <TextBlock x:Name="ActionPolicyStudyBanjianLabel" Grid.Row="4" Text="自习内打开班笺" VerticalAlignment="Center" TextWrapping="Wrap" IsVisible="False" />
+                    <ComboBox x:Name="ActionPolicyStudyBanjianSource" Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="自习内打开班笺的规则来源" SelectionChanged="SourceChanged" />
+                    <ComboBox x:Name="ActionPolicyStudyBanjianMode" Grid.Row="4" Grid.Column="2" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="自习内打开班笺的权限" SelectionChanged="RuleChanged" />
+                    <TextBlock x:Name="ActionPolicyStudyBanjianModeRead" Grid.Row="4" Grid.Column="2" VerticalAlignment="Center" Margin="6,0" TextWrapping="Wrap" IsVisible="False" />
+                    <ComboBox x:Name="ActionPolicyStudyBanjianFactor" Grid.Row="4" Grid.Column="3" IsVisible="False" />
+                    <TextBlock x:Name="ActionPolicyStudyBanjianFactorRead" Grid.Row="4" Grid.Column="3" VerticalAlignment="Center" Margin="6,0" Text="本班现行口令" TextWrapping="Wrap" IsVisible="False" />
+
+                    <TextBlock x:Name="ActionPolicyManualRecordingLabel" Grid.Row="5" Text="开始手动录课" VerticalAlignment="Center" TextWrapping="Wrap" IsVisible="False" />
+                    <ComboBox x:Name="ActionPolicyManualRecordingSource" Grid.Row="5" Grid.Column="1" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="开始手动录课的规则来源" SelectionChanged="SourceChanged" />
+                    <ComboBox x:Name="ActionPolicyManualRecordingMode" Grid.Row="5" Grid.Column="2" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="开始手动录课的现场权限" SelectionChanged="RuleChanged" />
+                    <TextBlock x:Name="ActionPolicyManualRecordingModeRead" Grid.Row="5" Grid.Column="2" VerticalAlignment="Center" Margin="6,0" TextWrapping="Wrap" IsVisible="False" />
+                    <ComboBox x:Name="ActionPolicyManualRecordingFactor" Grid.Row="5" Grid.Column="3" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="开始手动录课的验证方式" SelectionChanged="RuleChanged" />
+                    <TextBlock x:Name="ActionPolicyManualRecordingFactorRead" Grid.Row="5" Grid.Column="3" VerticalAlignment="Center" Margin="6,0" TextWrapping="Wrap" IsVisible="False" />
+                    <TextBlock x:Name="ActionPolicyUninstallLabel" Grid.Row="6" Text="卸载 NPEduTools" VerticalAlignment="Center" TextWrapping="Wrap" IsVisible="False" />
+                    <ComboBox x:Name="ActionPolicyUninstallSource" Grid.Row="6" Grid.Column="1" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="卸载规则来源" SelectionChanged="SourceChanged" />
+                    <ComboBox x:Name="ActionPolicyUninstallMode" Grid.Row="6" Grid.Column="2" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="卸载权限" SelectionChanged="RuleChanged" />
+                    <TextBlock x:Name="ActionPolicyUninstallModeRead" Grid.Row="6" Grid.Column="2" VerticalAlignment="Center" Margin="6,0" TextWrapping="Wrap" IsVisible="False" />
+                    <ComboBox x:Name="ActionPolicyUninstallFactor" Grid.Row="6" Grid.Column="3" HorizontalAlignment="Stretch" IsVisible="False" AutomationProperties.Name="卸载验证方式" SelectionChanged="RuleChanged" />
+                    <TextBlock x:Name="ActionPolicyUninstallFactorRead" Grid.Row="6" Grid.Column="3" VerticalAlignment="Center" Margin="6,0" TextWrapping="Wrap" IsVisible="False" />
                   </Grid>
                 </Border>
                 <TextBlock Text="使用班级口令时，各班继续用自己的现行口令。返回作业板仍可直接使用。离线大屏沿用最后已应用的策略。"
                            Classes="muted" TextWrapping="Wrap" />
+                <TextBlock x:Name="ActionPolicyStudyBanjianNote" Classes="muted" TextWrapping="Wrap" IsVisible="False"
+                           Text="定时与手动自习均适用。需口令或禁止的规则同步后，已开的班笺会收起，监测继续。" />
                 <TextBlock x:Name="ActionPolicyModeNote" Classes="muted" TextWrapping="Wrap" />
                 <TextBlock x:Name="ActionPolicyUninstallNote" Classes="muted" TextWrapping="Wrap" IsVisible="False"
                            Text="受管卸载在操作时联网核对最新规则。未配置或离线时禁止卸载。此项不使用逐屏后台回执。" />
