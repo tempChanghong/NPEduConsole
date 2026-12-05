@@ -59,11 +59,11 @@ internal static partial class Program
             await Until(() => directoryButton.IsEffectivelyVisible && directoryButton.IsEnabled, "device directory accessible");
             Click(directoryButton);
             var directory = Find<SchoolDeviceDirectoryView>(main, "DeviceDirectory");
-            var entry = directory.FindControl<Button>("DeviceWebsitePolicyButton")!;
+            var entry = DeviceDirectoryManagement(directory);
             await Until(() => entry.IsEffectivelyVisible && entry.IsEffectivelyEnabled, "website policy entry visible");
             async Task<WebsitePolicyView> OpenAsync()
             {
-                Click(entry);
+                await ClickDeviceDirectoryAction(directory, "DeviceWebsitePolicyButton");
                 WebsitePolicyView? opened = null;
                 await Until(() => (opened = main.GetVisualDescendants().OfType<WebsitePolicyView>().SingleOrDefault())
                     ?.IsEffectivelyVisible == true, "website rule page in original main window");

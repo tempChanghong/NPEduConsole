@@ -21,7 +21,7 @@ try {
 } finally { $script:hwnd = $mainHandle }
 
 Invoke-Control 'OpenDeviceDirectoryButton'
-Invoke-Control 'DeviceDutyDirectory'
+Invoke-DeviceDirectoryAction 'DeviceDutyDirectory'
 try {
     $script:hwnd = Wait-For 'the original school device directory' {
         if (Get-Control 'DutyBack' -Onscreen) { return $mainHandle }

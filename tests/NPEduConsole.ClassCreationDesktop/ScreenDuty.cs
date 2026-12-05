@@ -175,9 +175,9 @@ internal static partial class Program
                 "return re-reads the school and restores the filter when the original task has cleared");
             Click(Find<Button>(main, "OpenDeviceDirectoryButton"));
             var directory = Find<SchoolDeviceDirectoryView>(main, "DeviceDirectory");
-            var dutyDirectory = directory.FindControl<Button>("DeviceDutyDirectory")!;
+            var dutyDirectory = DeviceDirectoryManagement(directory);
             await Until(() => dutyDirectory.IsEffectivelyVisible, "normal device directory visible");
-            Click(dutyDirectory);
+            await ClickDeviceDirectoryAction(directory, "DeviceDutyDirectory");
             window = await Workbench();
             var stopped = Find<CheckBox>(window, "DutyDisabledOnly");
             await Until(() => stopped.IsEffectivelyVisible, "device management catalog includes inactive bindings");
@@ -234,7 +234,7 @@ internal static partial class Program
             finally { File.Delete(handoffFile); }
             await CloseDutyAndWaitForDirectory(window);
 
-            Click(dutyDirectory);
+            await ClickDeviceDirectoryAction(directory, "DeviceDutyDirectory");
             window = await Workbench();
             var historyFilter = Find<CheckBox>(window, "DutyHistory");
             var rows = Find<ListBox>(window, "DutyRows");
@@ -297,7 +297,7 @@ internal static partial class Program
             await Signal("other-scope-no-receipt");
             await CloseDutyAndWaitForDirectory(window);
             await Until(() => newBinding() is { IsFocused: true }, "return restores focus to the exact screen duty entry");
-            Click(dutyDirectory);
+            await ClickDeviceDirectoryAction(directory, "DeviceDutyDirectory");
             window = await Workbench();
             await Until(() => window.Detail?.Room.Id == access.EightId && Label(window, "DutyNotice").Contains("找回服务器确认的原回执"),
                 "the school-wide catalogue can still look up the original move");

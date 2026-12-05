@@ -119,6 +119,23 @@ function Invoke-Control([string] $id) {
     $element.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
 }
 
+function Invoke-DeviceDirectoryAction([string] $id) {
+    if (!(Get-Control 'DeviceDirectoryManagement' -Onscreen -Enabled)) {
+        Invoke-Control $id
+        return
+    }
+    Invoke-Control 'DeviceDirectoryManagement'
+    $matchId = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
+    $matchProcess = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, $script:appProcess.Id)
+    $match = [Windows.Automation.AndCondition]::new($matchId, $matchProcess)
+    $item = Wait-For "device management action $id" {
+        foreach ($element in [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Descendants, $match)) {
+            if (!$element.Current.IsOffscreen -and $element.Current.IsEnabled) { return $element }
+        }
+    }
+    $item.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+}
+
 function Set-Field([string] $id, [string] $value, [switch] $Secret) {
     $element = Wait-For "field $id" { Get-Control $id -Enabled }
     if (!$Secret) {

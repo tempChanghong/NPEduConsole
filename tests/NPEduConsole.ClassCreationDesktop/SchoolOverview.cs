@@ -149,7 +149,8 @@ internal static partial class Program
             Click(devicesNav);
             await Until(() => screenDirectory.IsEffectivelyVisible && screens.ItemCount > 1, "cross-class device directory opens");
             await Capture(main, output, "02-device-directory");
-            Check(OutlineOf(screens, 0).CornerRadius.TopLeft >= 8, "device directory entries use the same rounded outline");
+            CheckDirectoryHeader(screenDirectory);
+            CheckDirectoryWideRow(screens);
             SelectStatus(nativeFilter, "AWAITING_PAIRING");
             SelectStatus(browserFilter, "ONLINE");
             deviceSearch.Text = "后排";
@@ -157,6 +158,7 @@ internal static partial class Program
             main.Width = 840;
             main.Height = 480;
             await Capture(main, output, "02a-device-directory-compact");
+            CheckDirectoryHeader(screenDirectory);
             var compactOpen = screens.GetVisualDescendants().OfType<Button>().Single(button =>
                 button.Tag is OverviewScreenItem row && row.ScreenId == access.WaitingScreenId);
             Check(compactOpen.TranslatePoint(new Point(compactOpen.Bounds.Width, compactOpen.Bounds.Height), main) is { } corner &&
@@ -595,5 +597,44 @@ internal static partial class Program
             Console.WriteLine(message);
             desktop.Shutdown(exitCode);
         }
+    }
+
+    private static Button DeviceDirectoryManagement(SchoolDeviceDirectoryView directory) =>
+        Find<Button>(directory, "DeviceDirectoryManagement");
+
+    private static async Task ClickDeviceDirectoryAction(SchoolDeviceDirectoryView directory, string id)
+    {
+        Button opener = DeviceDirectoryManagement(directory);
+        await Until(() => opener.IsEffectivelyVisible && opener.IsEffectivelyEnabled, "the device management menu is available");
+        var menu = (Flyout)opener.Flyout!;
+        menu.ShowAt(opener);
+        var panel = (Control)menu.Content!;
+        Button? action = null;
+        await Until(() => (action = panel.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
+            AutomationProperties.GetAutomationId(button) == id || button.Name == id)) is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+            "device management action " + id);
+        Click(action!);
+    }
+
+    private static void CheckDirectoryHeader(SchoolDeviceDirectoryView directory)
+    {
+        var title = Find<TextBlock>(directory, "DeviceDirectoryHeading");
+        var menu = DeviceDirectoryManagement(directory);
+        var refresh = Find<Button>(directory, "DeviceDirectoryRefresh");
+        Check(title.Text == "教室设备" && title.IsEffectivelyVisible && title.TextLayout.TextLines.All(line => !line.HasCollapsed && !line.HasOverflowed) &&
+            title.TextLayout.Width <= title.Bounds.Width + 1 && menu.IsEffectivelyVisible && refresh.IsEffectivelyVisible &&
+            menu.Bounds.Height >= 40 && refresh.Bounds.Width >= 40 && refresh.Bounds.Height >= 40 &&
+            menu.TranslatePoint(new Point(menu.Bounds.Width, 0), directory) is { } right && right.X <= directory.Bounds.Width,
+            "the complete directory title, single management menu and refresh fit with touch-size actions");
+    }
+
+    private static void CheckDirectoryWideRow(ListBox screens)
+    {
+        var item = (ListBoxItem)screens.ContainerFromIndex(0)!;
+        var actions = item.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible).ToArray();
+        Check(actions is [var detail, var duty] && detail.Bounds.Height >= 40 && duty.Bounds.Height >= 40 &&
+            detail.TranslatePoint(default, item) is { } first && duty.TranslatePoint(default, item) is { } second &&
+            Math.Abs(first.Y - second.Y) <= 1 && first.X + detail.Bounds.Width <= second.X + 1 &&
+            item.Bounds.Height < 92, "the directory's two wide-row actions share a compact row without overlap");
     }
 }

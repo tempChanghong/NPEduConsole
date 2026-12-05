@@ -5,7 +5,8 @@ $targets = $fixture.deviceConnections
 
 function Open-ConnectionWorkbench([string] $opener = 'DeviceConnectionsButton') {
     $script:hwnd = $mainHandle
-    Invoke-Control $opener
+    if ($opener -eq 'DeviceConnectionsButton') { Invoke-DeviceDirectoryAction $opener }
+    else { Invoke-Control $opener }
     $script:hwnd = Wait-For 'the published device connection workbench' {
         if (Get-Control 'ConnectionExit' -Onscreen) { return $mainHandle }
         $owned = [ReleaseFilePicker]::VisibleOwnedWindow($appProcess.Id, $mainHandle)
