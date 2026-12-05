@@ -32,8 +32,8 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args.Length != 2 && args is not [_, _, "--native" or "--review-neighbor"])
-            throw new ArgumentException("Usage: <isolated console fixture.json> <shared evidence directory> [--native|--review-neighbor]");
+        if (args.Length != 2 && args is not [_, _, "--native" or "--review-neighbor" or "--verify-policy-projection"])
+            throw new ArgumentException("Usage: <isolated console fixture.json> <shared evidence directory> [--native|--review-neighbor|--verify-policy-projection]");
         var config = JsonSerializer.Deserialize<Fixture>(File.ReadAllText(args[0]), Json)
             ?? throw new InvalidDataException("Missing isolated fixture.");
         Require(config.Isolated && Uri.TryCreate(config.Origin, UriKind.Absolute, out var origin) && origin.IsLoopback &&
@@ -41,6 +41,11 @@ internal static partial class Program
             config.Classes.Target.BindingId != config.Classes.Neighbor.BindingId, "Use a disposable fixture on loopback.");
         string evidence = Path.GetFullPath(args[1]);
         Directory.CreateDirectory(evidence);
+        if (args is [_, _, "--verify-policy-projection"])
+        {
+            VerifyPolicyProjectionAsync(config, evidence).GetAwaiter().GetResult();
+            return 0;
+        }
         bool reviewNeighbor = args is [_, _, "--review-neighbor"];
         Require(reviewNeighbor || !File.Exists(Path.Combine(evidence, "setup-scheduled.json")),
             "Use a fresh evidence directory for each run.");
@@ -50,6 +55,50 @@ internal static partial class Program
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
         return app.AfterSetup(builder => Dispatcher.UIThread.Post(() => { _ = RunAsync(config, evidence, reviewNeighbor); }))
             .StartWithClassicDesktopLifetime([]);
+    }
+
+    private static async Task VerifyPolicyProjectionAsync(Fixture config, string evidence)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var ct = timeout.Token;
+        using var client = new ConsoleClient(config.Origin);
+        await client.LoginAsync(config.SchoolCode, config.Username, config.Password, ct);
+        var catalog = await client.GetClassroomActionCatalogAsync(config.SchoolId, ct);
+        Require(catalog.SupportsStudyBanjianPolicy && catalog.SupportsManagedUninstallPolicy,
+            "projection test requires the study Banjian and managed uninstall schema");
+        var target = new ClassroomActionTarget(config.TermId, "CLASS", config.Classes.Neighbor.ClassId);
+        var existing = await client.GetClassroomActionScopeAsync(config.SchoolId, target, ct);
+        Require(existing.SavedActions is null && existing.SavedClassActionOverrides is null && existing.InheritedGradeActions is null,
+            "projection test requires a fresh disposable fixture");
+        var keepLegacyAndUninstall = new ClassroomActionOverrides(null, null, new(null), UninstallTools: new(Deny));
+        var restrict = new ClassroomActionChange(target.TermId, target.ScopeKind, target.ScopeId, "SET_POLICY", null, null, null,
+            ClassActionOverrides: keepLegacyAndUninstall with { OpenStudyBanjian = new(Deny) }, IncludeStudyBanjianPolicy: true);
+        var restrictedPreview = await client.PreviewClassroomActionAsync(config.SchoolId, restrict, ct);
+        Require(restrictedPreview.CanApply && restrictedPreview.Rooms.Single().After.MinimumReceiptSchema == 7,
+            "a Banjian override requires schema 7");
+        var restricted = await client.ApplyClassroomActionAsync(config.SchoolId, restrict, restrictedPreview.Version, Guid.NewGuid(), ct);
+
+        var restore = restrict with { ClassActionOverrides = keepLegacyAndUninstall };
+        var restoredPreview = await client.PreviewClassroomActionAsync(config.SchoolId, restore, ct);
+        Require(restoredPreview.CanApply && restoredPreview.Rooms.Single().After.MinimumReceiptSchema == 3,
+            "restoring Banjian inheritance keeps the explicit legacy classroom-mode policy at schema 3");
+        var requestId = Guid.NewGuid();
+        var restored = await client.ApplyClassroomActionAsync(config.SchoolId, restore, restoredPreview.Version, requestId, ct);
+        Require(await client.ReadClassroomActionReceiptAsync(config.SchoolId, restore, requestId, ct) == restored,
+            "republishing is unnecessary after the original receipt is found");
+        var scope = await client.GetClassroomActionScopeAsync(config.SchoolId, target, ct);
+        var effective = scope.Rooms.Single().Before;
+        Require(effective.MinimumReceiptSchema == 3 && effective.RequiredRevision == restored.Revision &&
+            effective.Actions is { SwitchClassroomMode: null, UninstallTools: { Mode: "DENY" }, OpenStudyBanjian: null } &&
+            effective.ActionOrigins is { SwitchClassroomMode: "CLASS", OpenStudyBanjian: "LEGACY" },
+            "re-reading the scope retains the unrelated policy and the exact restored revision");
+        var uninstallOnly = restore with { ClassActionOverrides = keepLegacyAndUninstall with { SwitchClassroomMode = null } };
+        var uninstallPreview = await client.PreviewClassroomActionAsync(config.SchoolId, uninstallOnly, ct);
+        Require(uninstallPreview.Rooms.Single().After.MinimumReceiptSchema == 1,
+            "online uninstall alone still has no effect on the device receipt schema");
+        Write(evidence, "policy-projection", new { restricted = restricted.Revision, restored = restored.Revision,
+            effective.MinimumReceiptSchema, effective.RequiredRevision, uninstallOnlySchema = 1 });
+        Console.WriteLine("PASS: schema 7 Banjian restriction and schema 3 inherited recovery coexist with legacy classroom-mode overrides and online uninstall.");
     }
 
     private static async Task RunAsync(Fixture config, string evidence, bool reviewNeighbor)

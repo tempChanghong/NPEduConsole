@@ -159,11 +159,12 @@ public sealed partial class ConsoleClient
                 origins.StartManualRecording is null or "LEGACY" or "CLASS" && origins.UninstallTools is null or "LEGACY" or "CLASS";
         if (policy.Source is not ("GRADE" or "CLASS") || policy.Actions is not { } actions) return false;
         bool explicitBanjian = actions.OpenStudyBanjian is not null || origins.OpenStudyBanjian == "CLASS";
-        bool uninstallOnly = actions.UninstallTools is not null && actions is
-            { StopScheduledMonitoring: null, ExitBackground: null, SwitchClassroomMode: null, StartManualStudy: null, StartManualRecording: null } &&
-            origins.StopScheduledMonitoring == "LEGACY" && origins.ExitBackground == "LEGACY";
-        int schema = explicitBanjian ? 7 : uninstallOnly ? 1 : actions.StartManualRecording is not null ? 5 : actions.StartManualStudy is not null ? 4 :
-            actions.StopScheduledMonitoring is null || actions.ExitBackground is null ? 3 : actions.SwitchClassroomMode is not null ? 2 : 1;
+        // An explicit class override to legacy classroom mode still uses the v3 device projection.
+        bool hasBasePolicy = origins.StopScheduledMonitoring != "LEGACY" || origins.ExitBackground != "LEGACY" ||
+            origins.SwitchClassroomMode != "LEGACY";
+        int schema = explicitBanjian ? 7 : actions.StartManualRecording is not null ? 5 : actions.StartManualStudy is not null ? 4 :
+            hasBasePolicy && (actions.StopScheduledMonitoring is null || actions.ExitBackground is null) ? 3 :
+            actions.SwitchClassroomMode is not null ? 2 : 1;
         return policy.MinimumReceiptSchema == schema && ValidOrigin(origins.StopScheduledMonitoring, actions.StopScheduledMonitoring) &&
             ValidOrigin(origins.ExitBackground, actions.ExitBackground) && ValidOrigin(origins.SwitchClassroomMode, actions.SwitchClassroomMode, allowLegacy: true) &&
             ValidOrigin(origins.StartManualStudy ?? (actions.StartManualStudy is null ? "LEGACY" : ""), actions.StartManualStudy, allowLegacy: true) &&
