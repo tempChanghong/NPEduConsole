@@ -1,5 +1,18 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.SchoolDeviceDirectoryView">
+  <UserControl.Resources>
+    <DataTemplate x:Key="DirectoryEvidenceTemplate" x:DataType="local:DeviceEvidence">
+      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" VerticalAlignment="Center">
+        <Grid Classes="directory-evidence-state" ColumnDefinitions="Auto,*" ColumnSpacing="7">
+          <Ellipse Classes="evidence-dot" Classes.confirmed="{Binding Confirmed}"
+                   Classes.pending="{Binding Pending}" Classes.attention="{Binding Attention}" />
+          <TextBlock Grid.Column="1" Text="{Binding Label}" TextWrapping="Wrap" />
+        </Grid>
+        <TextBlock Classes="muted directory-evidence-time" Text="{Binding Record}" IsVisible="{Binding HasRecord}"
+                   FontSize="12" VerticalAlignment="Center" />
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="TextBox#DeviceSearch">
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
@@ -14,70 +27,344 @@
       <Setter Property="FontSize" Value="12" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+
+    <!-- Header action buttons -->
+    <Style Selector="Button.directory-icon-button">
+      <Setter Property="MinWidth" Value="44" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Padding" Value="10,8" />
+    </Style>
+    <Style Selector="Button.directory-manage-button">
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Padding" Value="14,8" />
+    </Style>
+
+    <!-- Management Flyout -->
+    <Style Selector="FlyoutPresenter.directory-flyout">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="6" />
+      <Setter Property="MinWidth" Value="220" />
+    </Style>
+    <Style Selector="TextBlock.flyout-group-header">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="10,6,10,4" />
+    </Style>
+    <Style Selector="Border.flyout-divider">
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Background" Value="{DynamicResource LineBrush}" />
+      <Setter Property="Margin" Value="6,4" />
+    </Style>
+    <Style Selector="Button.flyout-item">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Padding" Value="10,8" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.flyout-item:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+    <Style Selector="Button.flyout-item:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+    </Style>
+    <Style Selector="Button.flyout-item:focus-visible /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+    </Style>
+
+    <!-- Continuous row list (replaces individual rounded cards) -->
     <Style Selector="ListBox#DeviceDirectoryRows > ListBoxItem">
       <Setter Property="Padding" Value="0" />
-      <Setter Property="Margin" Value="5,2" />
+      <Setter Property="Margin" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     </Style>
+    <Style Selector="ListBox#DeviceDirectoryRows > ListBoxItem /template/ ContentPresenter">
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="ListBox#DeviceDirectoryRows > ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    </Style>
+    <Style Selector="ListBox#DeviceDirectoryRows > ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+    </Style>
+    <Style Selector="ListBox#DeviceDirectoryRows > ListBoxItem:focus-visible /template/ ContentPresenter">
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+    </Style>
+
+    <!-- Subtle row actions with 44 DIP touch target -->
+    <Style Selector="Button.row-action">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="MinHeight" Value="44" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="FontSize" Value="13" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Button.row-action:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.row-action:pressed /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource InkBrush}" />
+    </Style>
+    <Style Selector="Button.row-action:focus-visible /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+    </Style>
+
+    <!-- Native historical report dot uses slate blue-gray instead of online success green -->
+    <Style Selector="ContentControl.directory-native-evidence Ellipse.evidence-dot.confirmed">
+      <Setter Property="Stroke" Value="{DynamicResource ScrollGripBrush}" />
+      <Setter Property="Fill" Value="{DynamicResource ScrollGripBrush}" />
+    </Style>
+    <Style Selector="Grid.directory-evidence-state">
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+    </Style>
+    <Style Selector="TextBlock.directory-evidence-time">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Margin" Value="13,3,0,0" />
+    </Style>
+
+    <!-- Default (wide) layout rules -->
+    <Style Selector="Button#DeviceDirectoryFilterButton">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="StackPanel.native-filter-field">
+      <Setter Property="Grid.Column" Value="1" />
+    </Style>
+    <Style Selector="StackPanel.browser-filter-field">
+      <Setter Property="Grid.Column" Value="2" />
+    </Style>
+    <Style Selector="Grid.row-native-cell">
+      <Setter Property="Grid.Column" Value="1" />
+    </Style>
+    <Style Selector="Grid.row-browser-cell">
+      <Setter Property="Grid.Column" Value="2" />
+    </Style>
+    <Style Selector="Border.directory-row-container">
+      <Setter Property="Padding" Value="16,10" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="StackPanel.row-actions">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.compact-evidence-label">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Width" Value="58" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,1,8,0" />
+    </Style>
+
+    <!-- Compact layout (< compact threshold) -->
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory StackPanel.search-filter-field">
+      <Setter Property="Grid.ColumnSpan" Value="3" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory Button#DeviceDirectoryFilterButton">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory StackPanel.native-filter-field">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory StackPanel.browser-filter-field">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory Button#ClearFilters">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="3" />
+    </Style>
+
+    <!-- Compact layout with filters expanded -->
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory.filters-open Button#DeviceDirectoryFilterButton">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory.filters-open StackPanel.native-filter-field">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory.filters-open StackPanel.browser-filter-field">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory.filters-open Button#ClearFilters">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+
+    <!-- Compact row layout -->
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory Border.directory-table-header">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory Border.directory-row-container">
+      <Setter Property="Padding" Value="14,10" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory StackPanel.row-identity">
+      <Setter Property="Grid.Row" Value="0" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="3" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory StackPanel.row-actions">
+      <Setter Property="Grid.Row" Value="0" />
+      <Setter Property="Grid.Column" Value="3" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory Grid.row-native-cell">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="4" />
+      <Setter Property="Margin" Value="0,8,0,0" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory Grid.row-browser-cell">
+      <Setter Property="Grid.Row" Value="2" />
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="4" />
+      <Setter Property="Margin" Value="0,4,0,0" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory TextBlock.compact-evidence-label">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory Grid.directory-evidence-state">
+      <Setter Property="Grid.ColumnSpan" Value="1" />
+    </Style>
+    <Style Selector="local|SchoolDeviceDirectoryView.compact-directory TextBlock.directory-evidence-time">
+      <Setter Property="Grid.Row" Value="0" />
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Margin" Value="12,0,0,0" />
+    </Style>
   </UserControl.Styles>
-  <Grid Margin="25,20,25,20" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="12">
-    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12">
-      <TextBlock Text="教室设备" FontSize="29" FontWeight="SemiBold" VerticalAlignment="Center" />
-      <WrapPanel x:Name="DeviceDirectoryActions" Grid.Column="1" ItemSpacing="6" LineSpacing="4">
-        <Button x:Name="DeviceActionPolicyButton" Content="NPEduTools 安全策略" Classes="action" Click="OpenActionPolicyClicked" />
-        <Button x:Name="DeviceWebsitePolicyButton" Content="网站访问规则" Classes="action" Click="OpenWebsitePolicyClicked" />
-        <Button x:Name="DeviceConnectionsButton" Content="大屏互联" Classes="action" Click="OpenConnectionsClicked" />
-        <Button x:Name="SchoolPresetExportButton" Content="教室接入配置" Classes="action" Click="OpenSchoolPresetClicked"
-                AutomationProperties.AutomationId="SchoolPresetExportButton" />
-        <Button x:Name="DeviceDiagnosticExport" Content="导出原生诊断…" Classes="action" Click="OpenDiagnosticsClicked" />
-        <Button x:Name="DeviceDutyDirectory" Content="大屏账号与值守" Classes="action" Click="OpenDutyDirectoryClicked" />
-        <Button Content="刷新目录" Classes="action" Click="RefreshClicked" />
-      </WrapPanel>
+
+  <Grid x:Name="DirectoryLayout" Margin="24,18,24,18" RowDefinitions="Auto,Auto,Auto,*" RowSpacing="10">
+    <!-- Header -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <TextBlock x:Name="DeviceDirectoryHeading" Text="教室设备" FontSize="29" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button x:Name="DeviceDirectoryRefresh" Classes="action directory-icon-button" Click="RefreshClicked"
+                ToolTip.Tip="刷新目录" AutomationProperties.Name="刷新目录"
+                AutomationProperties.AutomationId="DeviceDirectoryRefresh">
+          <PathIcon Width="16" Height="16"
+                    Data="M17.65,6.35A7.958,7.958 0 0,0 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z" />
+        </Button>
+        <Button x:Name="DeviceDirectoryManagement" Classes="action directory-manage-button" Content="管理 ▾"
+                AutomationProperties.Name="管理" AutomationProperties.AutomationId="DeviceDirectoryManagement">
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="directory-flyout">
+              <StackPanel Spacing="2">
+                <TextBlock Text="策略" Classes="flyout-group-header" />
+                <Button x:Name="DeviceActionPolicyButton" Content="NPEduTools 安全策略" Classes="flyout-item"
+                        Click="OpenActionPolicyClicked" AutomationProperties.AutomationId="DeviceActionPolicyButton" />
+                <Button x:Name="DeviceWebsitePolicyButton" Content="网站访问规则" Classes="flyout-item"
+                        Click="OpenWebsitePolicyClicked" AutomationProperties.AutomationId="DeviceWebsitePolicyButton" />
+                <Border Classes="flyout-divider" />
+                <TextBlock Text="接入" Classes="flyout-group-header" />
+                <Button x:Name="DeviceConnectionsButton" Content="大屏互联" Classes="flyout-item"
+                        Click="OpenConnectionsClicked" AutomationProperties.AutomationId="DeviceConnectionsButton" />
+                <Button x:Name="SchoolPresetExportButton" Content="教室接入配置" Classes="flyout-item"
+                        Click="OpenSchoolPresetClicked" AutomationProperties.AutomationId="SchoolPresetExportButton" />
+                <Border Classes="flyout-divider" />
+                <TextBlock Text="运维" Classes="flyout-group-header" />
+                <Button x:Name="DeviceDutyDirectory" Content="大屏账号与值守" Classes="flyout-item"
+                        Click="OpenDutyDirectoryClicked" AutomationProperties.AutomationId="DeviceDutyDirectory" />
+                <Button x:Name="DeviceDiagnosticExport" Content="导出原生诊断…" Classes="flyout-item"
+                        Click="OpenDiagnosticsClicked" AutomationProperties.AutomationId="DeviceDiagnosticExport" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+      </StackPanel>
     </Grid>
-    <Grid Grid.Row="1" ColumnDefinitions="1.35*,*,*,Auto" ColumnSpacing="12">
-      <StackPanel Spacing="5">
+
+    <!-- Filters -->
+    <Grid x:Name="DirectoryFilters" Grid.Row="1" ColumnDefinitions="1.35*,*,*,Auto" RowDefinitions="Auto,Auto"
+          ColumnSpacing="10" RowSpacing="10">
+      <StackPanel Classes="search-filter-field" Grid.Row="0" Grid.Column="0" Spacing="5">
         <TextBlock Text="查找大屏" Classes="column-caption" />
         <TextBox x:Name="DeviceSearch" PlaceholderText="班级、屏名或绑定编号" AutomationProperties.Name="筛选教室设备" />
       </StackPanel>
-      <StackPanel Grid.Column="1" Spacing="5">
+      <Button x:Name="DeviceDirectoryFilterButton" Grid.Row="0" Grid.Column="3" Content="筛选" Classes="action"
+              VerticalAlignment="Bottom" Click="ToggleFiltersClicked"
+              AutomationProperties.AutomationId="DeviceDirectoryFilterButton" AutomationProperties.HelpText="展开状态筛选" />
+      <StackPanel Classes="native-filter-field" Spacing="5">
         <TextBlock Text="NPEduTools 接入" Classes="column-caption" />
         <ComboBox x:Name="NativeFilter" HorizontalAlignment="Stretch" AutomationProperties.Name="筛选 NPEduTools 接入状态" />
       </StackPanel>
-      <StackPanel Grid.Column="2" Spacing="5">
+      <StackPanel Classes="browser-filter-field" Spacing="5">
         <TextBlock Text="网页值守" Classes="column-caption" />
         <ComboBox x:Name="BrowserFilter" HorizontalAlignment="Stretch" AutomationProperties.Name="筛选网页值守状态" />
       </StackPanel>
-      <Button Grid.Column="3" x:Name="ClearFilters" Content="清除筛选" Classes="action" VerticalAlignment="Bottom" Click="ClearClicked" />
+      <Button x:Name="ClearFilters" Grid.Column="3" Content="清除筛选" Classes="action"
+              VerticalAlignment="Bottom" Click="ClearClicked" />
     </Grid>
+
+    <!-- Status -->
     <TextBlock Grid.Row="2" x:Name="DeviceDirectoryFeedback" Classes="muted" AutomationProperties.LiveSetting="Polite" />
+
+    <!-- Table -->
     <Border Grid.Row="3" x:Name="DeviceTable" Classes="card" ClipToBounds="True" VerticalAlignment="Top">
       <Grid RowDefinitions="Auto,*">
-        <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="13,13,0,0" Padding="17,10"
-                BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
-          <Grid ColumnDefinitions="1.2*,*,*,132" ColumnSpacing="12">
+        <Border Classes="directory-table-header" Background="{DynamicResource AccentSoftBrush}"
+                CornerRadius="13,13,0,0" Padding="16,10" BorderThickness="0,0,0,1"
+                BorderBrush="{DynamicResource LineBrush}">
+          <Grid ColumnDefinitions="1.2*,*,*,168" ColumnSpacing="12">
             <TextBlock Text="大屏 / 班级" Classes="column-caption" />
-            <TextBlock Grid.Column="1" Text="NPEduTools" Classes="column-caption" />
-            <TextBlock Grid.Column="2" Text="网页大屏" Classes="column-caption" />
+            <TextBlock Grid.Column="1" Text="NPEduTools 上报" Classes="column-caption" />
+            <TextBlock Grid.Column="2" Text="网页值守" Classes="column-caption" />
           </Grid>
         </Border>
-        <ListBox x:Name="DeviceDirectoryRows" Classes="object-list" Grid.Row="1" Background="Transparent" BorderThickness="0"
+        <ListBox x:Name="DeviceDirectoryRows" Grid.Row="1" Background="Transparent" BorderThickness="0"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="教室设备目录">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="local:OverviewScreenItem">
-              <Border Padding="10,10">
-                <Grid ColumnDefinitions="1.2*,*,*,132" ColumnSpacing="12">
-                  <StackPanel VerticalAlignment="Center" Spacing="3" ToolTip.Tip="{Binding ScreenId}">
-                    <TextBlock Text="{Binding DisplayName}" FontSize="16" Classes="label" />
+              <Border Classes="directory-row-container">
+                <Grid ColumnDefinitions="1.2*,*,*,168" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="12">
+                  <StackPanel Classes="row-identity" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center"
+                              Spacing="2" ToolTip.Tip="{Binding ScreenId}">
+                    <TextBlock Text="{Binding DisplayName}" FontSize="15" Classes="label" />
                     <TextBlock Text="{Binding Screen.ClassName}" Classes="muted" FontSize="12" />
                     <TextBlock Text="{Binding BindingCaption}" IsVisible="{Binding ShowBinding}" Classes="muted" FontSize="12" />
                   </StackPanel>
-                  <ContentControl Grid.Column="1" Content="{Binding Native}" ContentTemplate="{StaticResource ScreenEvidenceTemplate}" VerticalAlignment="Center" />
-                  <ContentControl Grid.Column="2" Content="{Binding Browser}" ContentTemplate="{StaticResource ScreenEvidenceTemplate}" VerticalAlignment="Center" />
-                  <WrapPanel Grid.Column="3" ItemSpacing="5" VerticalAlignment="Center">
-                    <Button Classes="action" Content="查看" Tag="{Binding}" Click="OpenClicked"
+                  <Grid Classes="row-native-cell" ColumnDefinitions="Auto,*">
+                    <TextBlock Classes="compact-evidence-label" Text="工具上报" />
+                    <ContentControl Grid.Column="1" Classes="directory-native-evidence" Content="{Binding Native}"
+                                    ContentTemplate="{StaticResource DirectoryEvidenceTemplate}" HorizontalContentAlignment="Stretch"
+                                    VerticalAlignment="Center" />
+                  </Grid>
+                  <Grid Classes="row-browser-cell" ColumnDefinitions="Auto,*">
+                    <TextBlock Classes="compact-evidence-label" Text="网页值守" />
+                    <ContentControl Grid.Column="1" Classes="directory-browser-evidence" Content="{Binding Browser}"
+                                    ContentTemplate="{StaticResource DirectoryEvidenceTemplate}" HorizontalContentAlignment="Stretch"
+                                    VerticalAlignment="Center" />
+                  </Grid>
+                  <StackPanel Classes="row-actions" Grid.Row="0" Grid.Column="3" Orientation="Horizontal" Spacing="4"
+                              HorizontalAlignment="Right">
+                    <Button Classes="row-action" Content="查看" Tag="{Binding}" Click="OpenClicked"
                             AutomationProperties.Name="{Binding Title}" AutomationProperties.AutomationId="{Binding AutomationId}" />
-                    <Button Classes="action screen-duty-entry" Content="账号与值守" Click="OpenDutyClicked" />
-                  </WrapPanel>
+                    <Button Classes="row-action screen-duty-entry" Content="账号与值守" Click="OpenDutyClicked" />
+                  </StackPanel>
                 </Grid>
               </Border>
             </DataTemplate>

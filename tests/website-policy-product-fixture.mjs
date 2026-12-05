@@ -102,7 +102,8 @@ export async function verifyWebsitePolicyProduct({prisma, origin, directory, fix
     assert.equal(saved.unavailableBehavior, 'ALLOW');
     if (process.env.NP_WEBSITE_PRODUCT_UI_ONLY === '1') {
       await publish({...rule, allowClass: true, draftHosts: ['douyin.com'], imageName: 'timed-class-840', windowWidth: 840, windowHeight: 480,
-        unavailableBehavior: 'BLOCK', expectedBefore: '现在：年级默认', expectedAfter: '发布后：本班自定'});
+        unavailableBehavior: 'BLOCK', expectedBefore: '现在：年级默认', expectedAfter: '发布后：本班自定',
+        inheritedGradePeriods: rule.hostPeriods, inheritedGradeUnavailableBehavior: rule.unavailableBehavior});
       // An independent class copy must not change the effective rule of another class.
       assert.equal((await call(scopePath + classes[1])).rows[0].before.unavailableBehavior, 'ALLOW');
       await signal('complete');

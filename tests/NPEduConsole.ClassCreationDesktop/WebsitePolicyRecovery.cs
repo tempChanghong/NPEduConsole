@@ -186,7 +186,7 @@ internal static partial class Program
                 "a scope-not-found reply to the original POST must retire it and refresh the valid scope choices");
             scopeChoice.SelectedIndex = 0;
             Click(Find<Button>(view, "ReadScopeButton"));
-            await WaitForAsync(() => Find<TextBox>(view, "Hosts").Text == savedOtherHost && Find<CheckBox>(view, "Inherit").IsEnabled);
+            await WaitForAsync(() => Find<TextBox>(view, "Hosts").Text == savedOtherHost && Find<Button>(view, "AddDomainButton").IsEnabled);
             Check(!Find<Button>(view, "PreviewButton").IsVisible && !Find<Button>(view, "PublishButton").IsVisible && writes.Count == 9,
                 "switching to a valid scope must not transfer the old draft or write another request");
             Console.WriteLine("PASS removed scope retires the original ID and choosing another scope does not copy or publish old rules");
@@ -207,7 +207,7 @@ internal static partial class Program
                 "a term change must retire the original, reload the active term and require explicitly choosing a scope");
             Find<ComboBox>(view, "ScopeChoice").SelectedIndex = 0;
             Click(Find<Button>(view, "ReadScopeButton"));
-            await WaitForAsync(() => Find<TextBox>(view, "Hosts").Text == savedOtherHost && Find<CheckBox>(view, "Inherit").IsEnabled);
+            await WaitForAsync(() => Find<TextBox>(view, "Hosts").Text == savedOtherHost && Find<Button>(view, "AddDomainButton").IsEnabled);
             Check(!Find<Button>(view, "PreviewButton").IsVisible && writes.Count == 11,
                 "a similarly named scope in the new term must not inherit the old draft");
             Console.WriteLine("PASS changed active term presents its own stored rules after explicit selection");
@@ -219,11 +219,12 @@ internal static partial class Program
             var picker = Find<ComboBox>(view, "ScopeChoice");
             picker.SelectedIndex = 0;
             Click(Find<Button>(view, "ReadScopeButton"));
-            await WaitForAsync(() => Find<Control>(view, "Editor").IsVisible && Find<CheckBox>(view, "Inherit").IsEnabled);
-            Find<CheckBox>(view, "Inherit").IsChecked = false;
+            var add = Find<Button>(view, "AddDomainButton");
+            await WaitForAsync(() => Find<Control>(view, "Editor").IsVisible && add.IsEnabled);
+            Click(add);
             Find<TextBox>(view, "Hosts").Text = host;
             var prepare = Find<Button>(view, "PreviewButton");
-            Check(prepare.IsVisible && prepare.IsEnabled, "the fixture must be able to preview the edited scope");
+            await WaitForAsync(() => prepare.IsVisible && prepare.IsEnabled);
             Click(prepare);
             var publish = Find<Button>(view, "PublishButton");
             await WaitForAsync(() => publish.IsVisible && publish.IsEnabled);

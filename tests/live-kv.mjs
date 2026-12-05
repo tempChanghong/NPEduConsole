@@ -66,9 +66,14 @@ import {verifyDeviceFieldActions} from './device-field-actions-fixture.mjs';
 import {verifyClassroomActionPolicyConsole} from './classroom-action-policy-fixture.mjs';
 
 const [checkout, binaries, mode, policySmokeAssembly, ...extra] = process.argv.slice(2);
-assert.ok(!extra.length && (!policySmokeAssembly || (mode === '--policy-compatibility' && policySmokeAssembly.endsWith('.dll'))),
-  'An optional prebuilt smoke DLL is supported only by --policy-compatibility.');
-assert.ok(checkout && binaries && (!mode || ['--device-operation-recovery', '--study-editor-receipt', '--policy-compatibility', '--website-policy', '--website-policy-product', '--classroom-action-native', '--classroom-credential-progress', '--classroom-action-policy', '--classroom-action-policy-db', '--serve', '--local-authorization', '--serve-local-authorization',
+const studyPolicyChecks = new Map([
+  ['--study-banjian-policy-projection', '--verify-policy-projection'],
+  ['--study-banjian-policy-capability', '--verify-capability-handshake'],
+]);
+assert.ok(!extra.length && (!policySmokeAssembly ||
+  ((mode === '--policy-compatibility' || studyPolicyChecks.has(mode)) && policySmokeAssembly.endsWith('.dll'))),
+  'An optional prebuilt smoke DLL is supported only by the policy compatibility checks.');
+assert.ok(checkout && binaries && (!mode || ['--device-operation-recovery', '--study-editor-receipt', '--policy-compatibility', ...studyPolicyChecks.keys(), '--website-policy', '--website-policy-product', '--classroom-action-native', '--classroom-credential-progress', '--classroom-action-policy', '--classroom-action-policy-db', '--serve', '--local-authorization', '--serve-local-authorization',
   '--software-update', '--serve-software-update', '--class-admission', '--serve-class-admission',
   '--class-study', '--serve-class-study', '--server-status', '--school-audit', '--serve-school-audit', '--class-roster', '--serve-class-roster',
   '--class-creation', '--serve-class-creation', '--grade-creation', '--grade-rename', '--class-batch', '--class-maintenance', '--school-overview', '--school-opening', '--staff-configuration',
@@ -711,6 +716,23 @@ async function runFixture() {
       fileURLToPath(new URL('./NPEduConsole.Smoke/NPEduConsole.Smoke.csproj', import.meta.url));
     return verifyPolicyCompatibility({prisma, origin, directory, fixture,
       runSmoke: access => runDesktop(smoke, [access, '--policy-compatibility'])});
+  }
+  if (studyPolicyChecks.has(mode)) {
+    const {school, term, classes, pin} = fixture;
+    async function readRoom(classId) {
+      const administrativeClass = await prisma.workspace.findUniqueOrThrow({where: {id: classId}});
+      const screen = await prisma.classroomScreenBinding.findFirstOrThrow({where: {schoolId: school.id, administrativeClassId: classId}});
+      return {classId, name: administrativeClass.name, code: administrativeClass.code, bindingId: screen.id,
+        screenName: screen.name, gradeId: administrativeClass.gradeId};
+    }
+    const target = await readRoom(classes[0]), neighbor = await readRoom(classes[1]);
+    const access = join(directory, 'study-banjian-policy.json');
+    await writeFile(access, JSON.stringify({isolated: true, origin, schoolId: school.id, schoolCode: school.code,
+      username: 'admin', password: pin, termId: term.id, gradeId: target.gradeId, classes: {target, neighbor}}), {mode: 0o600});
+    const project = policySmokeAssembly ? resolve(policySmokeAssembly) :
+      fileURLToPath(new URL('./NPEduConsole.StudyBanjianDesktop/NPEduConsole.StudyBanjianDesktop.csproj', import.meta.url));
+    const evidence = resolve(process.env.NP_CONSOLE_ACTION_POLICY_EVIDENCE || '.artifacts/study-banjian-policy');
+    return runDesktop(project, [access, evidence, studyPolicyChecks.get(mode)]);
   }
   if (mode === '--classroom-credential-progress') {
     const {verifyCredentialProgress} = await import('./classroom-credential-progress-fixture.mjs');

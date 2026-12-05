@@ -331,7 +331,7 @@ internal static partial class Program
                 await PressScoped(main, "OpenDeviceDirectoryButton");
                 await Until(() => search.IsEffectivelyVisible, "export from the ordinary directory");
                 search.Text = "诊断批次";
-                await PressScoped(directory, "DeviceDiagnosticExport");
+                await ClickDeviceDirectoryAction(directory, "DeviceDiagnosticExport");
                 var diagnostic = await Open<DeviceDiagnosticsWindow>();
                 diagnostic.Width = 840;
                 diagnostic.Height = 480;
@@ -361,7 +361,7 @@ internal static partial class Program
                 await Signal("export-restored");
                 diagnostic.Close();
 
-                await PressScoped(directory, "DeviceDiagnosticExport");
+                await ClickDeviceDirectoryAction(directory, "DeviceDiagnosticExport");
                 diagnostic = await Open<DeviceDiagnosticsWindow>();
                 await Until(() => Ready(diagnostic, "DiagnosticRead"), "initial export refresh complete");
                 Find<TextBox>(diagnostic, "DiagnosticSearch").Text = "延迟诊断";
@@ -371,7 +371,7 @@ internal static partial class Program
                 await Until(() => !diagnostic.IsVisible, "school switch closes the original diagnostic window");
                 await Signal("export-finish-switch");
                 await PressScoped(main, "OpenDeviceDirectoryButton");
-                await PressScoped(directory, "DeviceDiagnosticExport");
+                await ClickDeviceDirectoryAction(directory, "DeviceDiagnosticExport");
                 diagnostic = await Open<DeviceDiagnosticsWindow>();
                 await Until(() => Read(diagnostic, "DiagnosticSchool").Contains("另一所学校") &&
                     Read(diagnostic, "DiagnosticLoadState").Contains("匹配 0 台"), "late response never repopulates the new school export");

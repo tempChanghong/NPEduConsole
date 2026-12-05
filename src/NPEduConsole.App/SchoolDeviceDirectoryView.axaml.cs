@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -10,6 +11,7 @@ namespace NPEduConsole.App;
 
 public sealed partial class SchoolDeviceDirectoryView : UserControl
 {
+    private const double TableLayoutWidth = 760;
     private SchoolOverview? _snapshot;
     private IReadOnlyList<OverviewScreenItem> _rows = [];
     private string _status = "";
@@ -25,7 +27,7 @@ public sealed partial class SchoolDeviceDirectoryView : UserControl
 
     private void OpenSchoolPresetClicked(object? sender, RoutedEventArgs args)
     {
-        if (sender is Control anchor) SchoolPresetRequested?.Invoke(anchor);
+        SchoolPresetRequested?.Invoke(CloseManagement());
     }
 
     public event Action<Control>? ActionPolicyRequested;
@@ -33,17 +35,17 @@ public sealed partial class SchoolDeviceDirectoryView : UserControl
 
     private void OpenActionPolicyClicked(object? sender, RoutedEventArgs args)
     {
-        if (sender is Control anchor) ActionPolicyRequested?.Invoke(anchor);
+        ActionPolicyRequested?.Invoke(CloseManagement());
     }
 
     private void OpenWebsitePolicyClicked(object? sender, RoutedEventArgs args)
     {
-        if (sender is Control anchor) WebsitePolicyRequested?.Invoke(anchor);
+        WebsitePolicyRequested?.Invoke(CloseManagement());
     }
 
     private void OpenConnectionsClicked(object? sender, RoutedEventArgs args)
     {
-        if (sender is Control anchor) ConnectionsRequested?.Invoke(anchor);
+        ConnectionsRequested?.Invoke(CloseManagement());
     }
 
     public SchoolDeviceDirectoryView()
@@ -55,13 +57,35 @@ public sealed partial class SchoolDeviceDirectoryView : UserControl
         NativeFilter.SelectionChanged += (_, _) => Render();
         BrowserFilter.SelectionChanged += (_, _) => Render();
         AddHandler(KeyDownEvent, DirectoryKeyDown, RoutingStrategies.Tunnel);
-        SizeChanged += (_, args) =>
-        {
-            bool compact = args.NewSize.Width < 890;
-            Grid.SetRow(DeviceDirectoryActions, compact ? 1 : 0);
-            Grid.SetColumn(DeviceDirectoryActions, compact ? 0 : 1);
-            Grid.SetColumnSpan(DeviceDirectoryActions, compact ? 2 : 1);
-        };
+        DirectoryLayout.SizeChanged += (_, args) => UpdateDirectoryLayout(args.NewSize.Width);
+        Render();
+    }
+
+    private void UpdateDirectoryLayout(double contentWidth)
+    {
+        bool compact = contentWidth < TableLayoutWidth;
+        if (compact == Classes.Contains("compact-directory")) return;
+        var focus = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control;
+        if (compact && focus?.GetSelfAndVisualAncestors().Any(control => control == NativeFilter ||
+                control == BrowserFilter || control == ClearFilters) == true)
+            SetFiltersOpen(true);
+        Classes.Set("compact-directory", compact);
+        if (!compact && ReferenceEquals(focus, DeviceDirectoryFilterButton)) DeviceSearch.Focus();
+    }
+
+    private void ToggleFiltersClicked(object? sender, RoutedEventArgs args) =>
+        SetFiltersOpen(!Classes.Contains("filters-open"));
+
+    private void SetFiltersOpen(bool open)
+    {
+        Classes.Set("filters-open", open);
+        AutomationProperties.SetHelpText(DeviceDirectoryFilterButton, open ? "收起状态筛选" : "展开状态筛选");
+    }
+
+    private Control CloseManagement()
+    {
+        DeviceDirectoryManagement.Flyout?.Hide();
+        return DeviceDirectoryManagement;
     }
 
     private static void SetChoices(ComboBox filter, params string[] states)
@@ -157,6 +181,8 @@ public sealed partial class SchoolDeviceDirectoryView : UserControl
         var words = (DeviceSearch.Text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         string? native = (NativeFilter.SelectedItem as ComboBoxItem)?.Tag as string;
         string? browser = (BrowserFilter.SelectedItem as ComboBoxItem)?.Tag as string;
+        int activeStates = (native is null ? 0 : 1) + (browser is null ? 0 : 1);
+        DeviceDirectoryFilterButton.Content = activeStates == 0 ? "筛选" : $"筛选 · {activeStates}";
         bool filtered = words.Length != 0 || native is not null || browser is not null;
         var rows = !filtered ? _rows : _rows.Where(row =>
             (native is null || row.Native.State == native) && (browser is null || row.Browser.State == browser) &&
@@ -176,10 +202,10 @@ public sealed partial class SchoolDeviceDirectoryView : UserControl
 
     private void OpenDiagnosticsClicked(object? sender, RoutedEventArgs args)
     {
-        if (sender is Control anchor) DiagnosticsRequested?.Invoke(DeviceSearch.Text ?? "", anchor);
+        DiagnosticsRequested?.Invoke(DeviceSearch.Text ?? "", CloseManagement());
     }
 
-    private void OpenDutyDirectoryClicked(object? sender, RoutedEventArgs args) => DutyRequested?.Invoke(null, null, null, sender as Control);
+    private void OpenDutyDirectoryClicked(object? sender, RoutedEventArgs args) => DutyRequested?.Invoke(null, null, null, CloseManagement());
 
     private void OpenDutyClicked(object? sender, RoutedEventArgs args)
     {

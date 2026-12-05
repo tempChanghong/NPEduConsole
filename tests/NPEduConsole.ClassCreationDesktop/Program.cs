@@ -56,6 +56,8 @@ internal static partial class Program
             return StartClassroomActionPolicy(classroomActionFixture, classroomActionOutput);
         if (args is ["--live-school-overview", var overviewFixture, var overviewOutput])
             return StartSchoolOverview(overviewFixture, overviewOutput);
+        if (args is ["--device-directory-layout", var directoryOutput])
+            return CheckDeviceDirectoryLayout(directoryOutput);
         if (args is ["--live-school-opening", var openingFixture, var openingOutput])
             return StartSchoolOpening(openingFixture, openingOutput);
         if (args is ["--live-staff-configuration" or "--live-staff-configuration-reopen", var staffPlanFixture, var staffPlanOutput])

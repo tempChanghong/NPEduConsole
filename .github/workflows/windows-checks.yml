@@ -37,10 +37,14 @@ jobs:
           dotnet build tests/NPEduConsole.Smoke -c Release --nologo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet build tests/NPEduConsole.ClassCreationDesktop -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build tests/NPEduConsole.StudyBanjianDesktop -c Release --nologo
       - name: Server-status checks
         run: dotnet ./tests/NPEduConsole.Smoke/bin/Release/net10.0/NPEduConsole.Smoke.dll --server-status-checks
       - name: Website policy response checks
         run: dotnet ./tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll --website-policy-errors
+      - name: Classroom policy recovery
+        run: dotnet ./tests/NPEduConsole.StudyBanjianDesktop/bin/Release/net10.0/NPEduConsole.StudyBanjianDesktop.dll --verify-policy-recovery
       - name: Academic editing recovery
         run: |
           $desktop = './tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll'
