@@ -13,7 +13,7 @@ using NPEduConsole.Core;
 
 internal static partial class Program
 {
-    private enum PolicyRecoveryPhase { Missing, Unavailable, Found, NewTerm, RemovedScope }
+    private enum PolicyRecoveryPhase { Missing, Unavailable, Found, CapabilityUnavailable, NewTerm, RemovedScope }
 
     private static int CheckPolicyRecovery()
     {
@@ -88,8 +88,12 @@ internal static partial class Program
         service.MapPost(route, (HttpContext context) =>
         {
             writes.Enqueue(Guid.Parse(context.Request.Headers["X-Request-Id"].ToString()));
-            return (PolicyRecoveryPhase)Volatile.Read(ref phase) == PolicyRecoveryPhase.RemovedScope
-                ? Failure(context, 409, "ACTION_POLICY_SCOPE_NOT_FOUND") : Results.StatusCode(503);
+            return (PolicyRecoveryPhase)Volatile.Read(ref phase) switch
+            {
+                PolicyRecoveryPhase.RemovedScope => Failure(context, 409, "ACTION_POLICY_SCOPE_NOT_FOUND"),
+                PolicyRecoveryPhase.CapabilityUnavailable => Failure(context, 409, "ACTION_POLICY_CLIENT_UPGRADE_REQUIRED"),
+                _ => Results.StatusCode(503)
+            };
         });
         service.MapGet(route + "/receipts/{id:guid}", (HttpContext context, Guid id) =>
         {
@@ -161,10 +165,22 @@ internal static partial class Program
             Console.WriteLine("PASS: mixed-schema and stale reconnect receipts are labeled separately per screen.");
 
             PickBanjianMode(view, "需班级口令");
+            Volatile.Write(ref phase, (int)PolicyRecoveryPhase.CapabilityUnavailable);
+            Click(preview);
+            await Until(() => publish.IsEffectivelyVisible, "approved preview available before capability change", ct);
+            Control<CheckBox>(view, "Confirmed").IsChecked = true;
+            Click(publish);
+            await Until(() => Status().Contains("新版安全策略", StringComparison.Ordinal) && preview.IsEffectivelyEnabled,
+                "definitive capability rejection returned to the editor", ct);
+            Require(writes.Count == 2 && lookups.Count == 3 && !read.IsEffectivelyVisible && !retry.IsEffectivelyVisible &&
+                Control<ComboBox>(view, "StudyBanjianMode").SelectedItem?.ToString() == "需班级口令",
+                "the rejected request does not suggest replay and retains the reviewed local draft");
+            Console.WriteLine("PASS: explicit capability rejection keeps the draft without suggesting replay.");
+
             Volatile.Write(ref phase, (int)PolicyRecoveryPhase.NewTerm);
             Click(preview);
             await Until(() => Volatile.Read(ref catalogs) == 2 && refresh.IsEffectivelyEnabled, "changed term reloads the scope catalog", ct);
-            Require(targets.SelectedItem is null && TryScope(view) is null && !publish.IsEffectivelyVisible && writes.Count == 1,
+            Require(targets.SelectedItem is null && TryScope(view) is null && !publish.IsEffectivelyVisible && writes.Count == 2,
                 "the invalid term's draft cannot be published or carried into the new term");
             await SelectScope(nextTerm);
             Require(Control<ComboBox>(view, "StudyBanjianMode").SelectedItem?.ToString() == "免密打开", "new term uses its own saved rule");
@@ -178,7 +194,7 @@ internal static partial class Program
             Click(publish);
             await Until(() => Volatile.Read(ref catalogs) == 3 && refresh.IsEffectivelyEnabled, "removed scope reloads after definitive rejection", ct);
             Require(targets.Items.Count == 1 && targets.Items.Single()?.ToString() == "其他年级 · G2" && targets.SelectedItem is null &&
-                TryScope(view) is null && !read.IsEffectivelyVisible && writes.Count == 2 && lookups.Count == 3,
+                TryScope(view) is null && !read.IsEffectivelyVisible && writes.Count == 3 && lookups.Count == 3,
                 "a definite original rejection must not move the old rules or invent a pending receipt");
             Console.WriteLine("PASS: a removed scope during publish reloads valid choices without publishing elsewhere.");
         }

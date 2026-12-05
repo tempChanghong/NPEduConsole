@@ -544,6 +544,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         try { receipt = await _client.ApplyClassroomActionAsync(_school.Id, pending.Change, pending.Version, pending.RequestId, ct); }
         catch (ConsoleApiException error) when (!_closed && error.StatusCode is 401 or 403 || !_closed && error.Code is
             "ACTION_POLICY_STALE" or "ACTION_POLICY_TERM_CHANGED" or "ACTION_POLICY_SCOPE_NOT_FOUND" or "ACTION_POLICY_NO_CHANGE" or
+            "ACTION_POLICY_CLIENT_UPGRADE_REQUIRED" or
             "ACTION_POLICY_USB_REGISTERED" or "ACTION_POLICY_USB_CHANGED" or "ACTION_POLICY_USB_LIMIT" or "ACTION_POLICY_USB_REISSUE_UNAVAILABLE" or "INVALID_REQUEST")
         {
             _pending.Write = null;

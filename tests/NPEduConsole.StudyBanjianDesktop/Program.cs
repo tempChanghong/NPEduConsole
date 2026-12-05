@@ -33,8 +33,8 @@ internal static partial class Program
     private static int Main(string[] args)
     {
         if (args is ["--verify-policy-recovery"]) return CheckPolicyRecovery();
-        if (args.Length != 2 && args is not [_, _, "--native" or "--review-neighbor" or "--verify-policy-projection"])
-            throw new ArgumentException("Usage: <isolated console fixture.json> <shared evidence directory> [--native|--review-neighbor|--verify-policy-projection]");
+        if (args.Length != 2 && args is not [_, _, "--native" or "--review-neighbor" or "--verify-policy-projection" or "--verify-capability-handshake"])
+            throw new ArgumentException("Usage: <isolated console fixture.json> <shared evidence directory> [--native|--review-neighbor|--verify-policy-projection|--verify-capability-handshake]");
         var config = JsonSerializer.Deserialize<Fixture>(File.ReadAllText(args[0]), Json)
             ?? throw new InvalidDataException("Missing isolated fixture.");
         Require(config.Isolated && Uri.TryCreate(config.Origin, UriKind.Absolute, out var origin) && origin.IsLoopback &&
@@ -47,6 +47,11 @@ internal static partial class Program
             VerifyPolicyProjectionAsync(config, evidence).GetAwaiter().GetResult();
             return 0;
         }
+        if (args is [_, _, "--verify-capability-handshake"])
+        {
+            VerifyCapabilityHandshakeAsync(config, evidence).GetAwaiter().GetResult();
+            return 0;
+        }
         bool reviewNeighbor = args is [_, _, "--review-neighbor"];
         Require(reviewNeighbor || !File.Exists(Path.Combine(evidence, "setup-scheduled.json")),
             "Use a fresh evidence directory for each run.");
@@ -56,6 +61,57 @@ internal static partial class Program
             .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
         return app.AfterSetup(builder => Dispatcher.UIThread.Post(() => { _ = RunAsync(config, evidence, reviewNeighbor); }))
             .StartWithClassicDesktopLifetime([]);
+    }
+
+    private static async Task VerifyCapabilityHandshakeAsync(Fixture config, string evidence)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var ct = timeout.Token;
+        using var client = new ConsoleClient(config.Origin);
+        await client.LoginAsync(config.SchoolCode, config.Username, config.Password, ct);
+        var catalog = await client.GetClassroomActionCatalogAsync(config.SchoolId, ct);
+        Require(catalog.SupportsStudyBanjianPolicy && catalog.SupportsManagedUninstallPolicy,
+            "capability handshake test requires an updated isolated KV");
+        var target = new ClassroomActionTarget(config.TermId, "CLASS", config.Classes.Neighbor.ClassId);
+        var initial = await client.GetClassroomActionScopeAsync(config.SchoolId, target, ct);
+        Require(initial.SavedClassActionOverrides is null && initial.SavedActions is null,
+            "capability handshake test requires a fresh disposable class");
+        var restrict = new ClassroomActionChange(target.TermId, target.ScopeKind, target.ScopeId, "SET_POLICY", null, null, null,
+            ClassActionOverrides: new(null, null, null, OpenStudyBanjian: new(Deny)), IncludeStudyBanjianPolicy: true);
+        var visible = await client.PreviewClassroomActionAsync(config.SchoolId, restrict, ct);
+        var applied = await client.ApplyClassroomActionAsync(config.SchoolId, restrict, visible.Version, Guid.NewGuid(), ct);
+
+        // Draft shape captured when the catalog still came from a version without Banjian support.
+        var olderEdit = restrict with { IncludeStudyBanjianPolicy = false, IncludeManagedUninstallPolicy = true,
+            ClassActionOverrides = new(null, new(new("ALLOW", null)), null) };
+        await RejectUnknownPolicyAsync(() => client.PreviewClassroomActionAsync(config.SchoolId, olderEdit, ct), "preview");
+        await RejectUnknownPolicyAsync(() => client.ApplyClassroomActionAsync(config.SchoolId, olderEdit, visible.Version, Guid.NewGuid(), ct), "apply");
+        var unchanged = await client.GetClassroomActionScopeAsync(config.SchoolId, target, ct);
+        Require(unchanged.Rooms.Single().Before.RequiredRevision == applied.Revision &&
+            unchanged.SavedClassActionOverrides is { ExitBackground: null, OpenStudyBanjian.Rule.Mode: "DENY" },
+            "rejected capability skew retains the existing Banjian restriction");
+
+        var reviewed = olderEdit with { IncludeStudyBanjianPolicy = true,
+            ClassActionOverrides = olderEdit.ClassActionOverrides! with { OpenStudyBanjian = new(Deny) } };
+        var review = await client.PreviewClassroomActionAsync(config.SchoolId, reviewed, ct);
+        Require(review.Rooms.Single().After.Actions?.OpenStudyBanjian == Deny,
+            "with confirmed support preview keeps the Banjian restriction while changing the other action");
+        var later = await client.ApplyClassroomActionAsync(config.SchoolId, reviewed, review.Version, Guid.NewGuid(), ct);
+        Require(later.Revision == applied.Revision + 1, "blocked capability-skew writes must not advance the revision");
+
+        var compatible = olderEdit with { ScopeId = config.Classes.Target.ClassId };
+        var compatibilityPreview = await client.PreviewClassroomActionAsync(config.SchoolId, compatible, ct);
+        Require(compatibilityPreview.CanApply, "an older catalogue can still edit a class without an unavailable policy field");
+        Write(evidence, "capability-handshake", new { restrictedRevision = applied.Revision, reviewedRevision = later.Revision,
+            mismatchedPreview = "REJECTED", mismatchedWrite = "REJECTED", otherClassPreview = "AVAILABLE" });
+        Console.WriteLine("PASS: captured draft capability and wire schema agree, preserving unavailable Banjian settings during version skew.");
+
+        static async Task RejectUnknownPolicyAsync(Func<Task> action, string stage)
+        {
+            try { await action(); }
+            catch (ConsoleApiException error) when (error is { StatusCode: 409, Code: "ACTION_POLICY_CLIENT_UPGRADE_REQUIRED" }) { return; }
+            throw new InvalidDataException($"A draft that cannot represent an existing Banjian policy was accepted at {stage}.");
+        }
     }
 
     private static async Task VerifyPolicyProjectionAsync(Fixture config, string evidence)

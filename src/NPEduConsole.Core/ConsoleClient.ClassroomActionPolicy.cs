@@ -42,7 +42,7 @@ public sealed partial class ConsoleClient
     {
         var requestId = Guid.NewGuid();
         var preview = await ActionPolicyRequestAsync<ClassroomActionPreview>(HttpMethod.Post, ActionPolicyPath(schoolId) + "/preview", ct,
-            new {requestId, change = ActionChangeBody(change)}, requestId);
+            new {requestId, change = ActionChangeBody(change)}, requestId, studyBanjianPolicy: RequestStudyBanjianPolicy(change));
         if (preview.HistoricalTerm is { } term && (change.Operation != "REVOKE_USB" || term.Id != change.TermId || !ValidHistoricalScope(term, preview.HistoricalScopeState)) ||
             preview.HistoricalTerm is null && preview.HistoricalScopeState is not null)
             throw InvalidResponse();
@@ -58,7 +58,7 @@ public sealed partial class ConsoleClient
         Guid requestId, CancellationToken ct)
     {
         var receipt = await ActionPolicyRequestAsync<ClassroomActionReceipt>(HttpMethod.Post, ActionPolicyPath(schoolId), ct,
-            new {requestId, change = ActionChangeBody(change), expectedVersion}, requestId);
+            new {requestId, change = ActionChangeBody(change), expectedVersion}, requestId, studyBanjianPolicy: RequestStudyBanjianPolicy(change));
         return ValidateActionReceipt(receipt, schoolId, change, requestId);
     }
 
@@ -67,6 +67,10 @@ public sealed partial class ConsoleClient
         var receipt = await ActionPolicyRequestAsync<ClassroomActionReceipt>(HttpMethod.Get, ActionPolicyPath(schoolId) + $"/receipts/{requestId:D}", ct);
         return ValidateActionReceipt(receipt, schoolId, change, requestId);
     }
+
+    // A settings write must negotiate only the policy fields its frozen draft can represent.
+    private static bool RequestStudyBanjianPolicy(ClassroomActionChange change) =>
+        change.Operation != "SET_POLICY" || change.IncludeStudyBanjianPolicy;
 
     private static object ActionChangeBody(ClassroomActionChange change)
     {
@@ -101,11 +105,12 @@ public sealed partial class ConsoleClient
         return body;
     }
 
-    private async Task<T> ActionPolicyRequestAsync<T>(HttpMethod method, string path, CancellationToken ct, object? body = null, Guid? id = null)
+    private async Task<T> ActionPolicyRequestAsync<T>(HttpMethod method, string path, CancellationToken ct, object? body = null, Guid? id = null,
+        bool studyBanjianPolicy = true)
     {
         var session = CurrentSession;
         var result = ReadData<T>(await SendAsync(method, path, session.Token, ct, version: "0.16", body: body, operationId: id,
-            classroomActionPolicy: true));
+            classroomActionPolicy: true, studyBanjianPolicy: studyBanjianPolicy));
         ct.ThrowIfCancellationRequested();
         if (!ReferenceEquals(session, _session)) throw new ConsoleApiException(401, "登录会话已改变，请重新登录。");
         return result;

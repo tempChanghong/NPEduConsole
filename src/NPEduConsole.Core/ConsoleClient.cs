@@ -286,7 +286,7 @@ public sealed partial class ConsoleClient : IDisposable
 
     private async Task<Envelope> SendAsync(HttpMethod method, string path, string? token, CancellationToken ct,
         string? version = null, object? body = null, Guid? operationId = null, HttpClient? transport = null,
-        bool classroomActionPolicy = false, bool websitePolicyAutomation = false, bool websitePolicyTiming = false)
+        bool classroomActionPolicy = false, bool websitePolicyAutomation = false, bool websitePolicyTiming = false, bool studyBanjianPolicy = false)
     {
         ct.ThrowIfCancellationRequested();
         using var request = new HttpRequestMessage(method, path);
@@ -305,7 +305,7 @@ public sealed partial class ConsoleClient : IDisposable
             request.Headers.Add("X-NPEP-Manual-Study-Policy", "1");
             request.Headers.Add("X-NPEP-Manual-Recording-Policy", "1");
             request.Headers.Add("X-NPEP-Managed-Uninstall-Policy", "1");
-            request.Headers.Add("X-NPEP-Study-Banjian-Policy", "1");
+            if (studyBanjianPolicy) request.Headers.Add("X-NPEP-Study-Banjian-Policy", "1");
         }
         if (websitePolicyAutomation) request.Headers.Add("X-NPEP-Website-Policy-Automation", "1");
         if (websitePolicyTiming) request.Headers.Add("X-NPEP-Website-Policy-Timing", "1");
