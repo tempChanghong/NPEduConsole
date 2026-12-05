@@ -224,7 +224,7 @@ internal static partial class Program
             Click(add);
             Find<TextBox>(view, "Hosts").Text = host;
             var prepare = Find<Button>(view, "PreviewButton");
-            Check(prepare.IsVisible && prepare.IsEnabled, "the fixture must be able to preview the edited scope");
+            await WaitForAsync(() => prepare.IsVisible && prepare.IsEnabled);
             Click(prepare);
             var publish = Find<Button>(view, "PublishButton");
             await WaitForAsync(() => publish.IsVisible && publish.IsEnabled);
