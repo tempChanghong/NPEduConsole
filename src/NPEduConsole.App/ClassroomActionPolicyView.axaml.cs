@@ -547,6 +547,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             "ACTION_POLICY_USB_REGISTERED" or "ACTION_POLICY_USB_CHANGED" or "ACTION_POLICY_USB_LIMIT" or "ACTION_POLICY_USB_REISSUE_UNAVAILABLE" or "INVALID_REQUEST")
         {
             _pending.Write = null;
+            _missingReceipt = false;
             throw;
         }
         catch (ConsoleApiException) when (!_closed) { receipt = null; }
@@ -569,7 +570,9 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 
     private async Task ReadBackAsync(PendingWrite pending, CancellationToken ct)
     {
+        _missingReceipt = false;
         ShowPending(pending);
+        UpdateActions();
         try { await ShowReceiptAsync(await _client.ReadClassroomActionReceiptAsync(_school.Id, pending.Change, pending.RequestId, ct), ct); }
         catch (ConsoleApiException error) when (!_closed && error.Code == "ACTION_POLICY_RECEIPT_NOT_FOUND")
         {
@@ -608,9 +611,46 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         else if (SelectedTarget == target)
         {
             try { await ReadScopeAsync(target, ct); }
+            catch (ConsoleApiException error) when (ScopeChanged(error))
+            {
+                await ReloadChangedScopeAsync($"{message} {error.Message}", ct);
+                return;
+            }
             catch (ConsoleApiException error) when (error.StatusCode is not (401 or 403)) { message += " 当前范围暂不可读。"; }
         }
         if (!_closed) ActionPolicyStatus.Text = message;
+    }
+
+    private static bool ScopeChanged(ConsoleApiException error) => error.StatusCode is 404 or 409 &&
+        error.Code is "ACTION_POLICY_TERM_CHANGED" or "ACTION_POLICY_SCOPE_NOT_FOUND";
+
+    private async Task ReloadChangedScopeAsync(string message, CancellationToken ct)
+    {
+        if (_closed) return;
+        _catalog = null;
+        _verifyStep = false;
+        UpdateTargets(null);
+        ActionPolicyContext.Text = _school.Name;
+        ActionPolicyStatus.Text = message;
+        try
+        {
+            await LoadCatalogAsync(ct);
+            if (!_closed) ActionPolicyStatus.Text = _catalog?.Term is null ? message + " 暂无启用学期。" : message;
+        }
+        catch (OperationCanceledException) when (_closed) { }
+        catch (ConsoleApiException error)
+        {
+            if (_closed) return;
+            if (error.StatusCode is 401 or 403) LoseAccess(error);
+            else ActionPolicyStatus.Text = message + " 范围目录暂不可用，请稍后刷新。";
+        }
+    }
+
+    private void LoseAccess(ConsoleApiException error)
+    {
+        _pending.Write = null;
+        End();
+        AccessLost?.Invoke(error);
     }
 
     private void ShowPending(PendingWrite pending)
@@ -629,12 +669,9 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         catch (ConsoleApiException error)
         {
             if (_closed) return;
-            if (error.StatusCode is 401 or 403)
-            {
-                _pending.Write = null;
-                End();
-                AccessLost?.Invoke(error);
-            }
+            if (error.StatusCode is 401 or 403) LoseAccess(error);
+            else if (_pending.Write is null && !_showingHistory && ScopeChanged(error))
+                await ReloadChangedScopeAsync(error.Message, _lifetime.Token);
             else ActionPolicyStatus.Text = _pending.Write is { } pending ? $"{error.Message} 原请求 {pending.RequestId:D} 待核对。" : error.Message;
         }
         catch (Exception error) when (!_closed && error is IOException or UnauthorizedAccessException)

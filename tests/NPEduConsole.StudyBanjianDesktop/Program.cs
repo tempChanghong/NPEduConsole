@@ -32,6 +32,7 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--verify-policy-recovery"]) return CheckPolicyRecovery();
         if (args.Length != 2 && args is not [_, _, "--native" or "--review-neighbor" or "--verify-policy-projection"])
             throw new ArgumentException("Usage: <isolated console fixture.json> <shared evidence directory> [--native|--review-neighbor|--verify-policy-projection]");
         var config = JsonSerializer.Deserialize<Fixture>(File.ReadAllText(args[0]), Json)

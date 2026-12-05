@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Avalonia.Headless" Version="12.1.6" />
     <ProjectReference Include="../../src/NPEduConsole.App/NPEduConsole.App.csproj" />
   </ItemGroup>
