@@ -203,6 +203,7 @@
           <WrapPanel ItemSpacing="8" LineSpacing="4">
             <Button x:Name="ActionPolicyClose" Classes="action" Content="返回教室设备" Click="CloseClicked" />
             <Button x:Name="ActionPolicyCredentialJump" Classes="action" Content="凭据变更核对" Click="CredentialJumpClicked" IsVisible="False" />
+            <Button x:Name="ActionPolicyRefreshReceipt" Classes="action" Content="刷新回执" Click="RefreshReceiptClicked" IsVisible="False" />
             <Button x:Name="ActionPolicyRefresh" Classes="action" Content="刷新范围与回执" Click="RefreshClicked" />
           </WrapPanel>
           <WrapPanel DockPanel.Dock="Right" ItemSpacing="8" LineSpacing="4">
@@ -213,6 +214,7 @@
             <Button x:Name="ActionPolicySavePreview" Classes="action accent" Content="预览策略影响" IsVisible="False" Click="PreviewRulesClicked" />
             <Button x:Name="ActionPolicyApply" Classes="action accent" Content="确认发布" IsVisible="False" Click="ApplyClicked" />
             <Button x:Name="ActionPolicyReadReceipt" Classes="action accent" Content="查本人原回执" IsVisible="False" Click="ReadReceiptClicked" />
+            <Button x:Name="ActionPolicyForgetPending" Classes="action" Content="清除原请求记录" IsVisible="False" Click="ForgetPendingClicked" />
             <Button x:Name="ActionPolicyRetry" Classes="action" Content="按原编号重试" IsVisible="False" Click="RetryClicked" />
           </WrapPanel>
         </DockPanel>

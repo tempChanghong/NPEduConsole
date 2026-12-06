@@ -14,7 +14,7 @@ public sealed partial class MainWindow
     {
         if (_client is not { } client || _school is not { } school ||
             _page != ShellPage.Devices || _academicPages.Count != 0) return;
-        var view = new ClassroomActionPolicyView(client, school, _classroomActionPending);
+        var view = new ClassroomActionPolicyView(client, school, _classroomActionPending, _policyPendingReceipts);
         view.CloseRequested = () => ReturnFromAcademicPage(view);
         view.AccessLost += error =>
         {
@@ -40,7 +40,7 @@ public sealed partial class MainWindow
     {
         if (_client is not { } client || _school is not { } school || _websitePolicyView is not null ||
             _page != ShellPage.Devices || _academicPages.Count != 0) return;
-        var view = _websitePolicyView = new WebsitePolicyView(client, school, _websitePolicyPending);
+        var view = _websitePolicyView = new WebsitePolicyView(client, school, _websitePolicyPending, _policyPendingReceipts);
         view.CloseRequested = () => ReturnFromAcademicPage(view);
         view.AccessLost += error =>
         {

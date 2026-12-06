@@ -25,7 +25,8 @@ public sealed partial class WebsitePolicyView : UserControl
         bool UseTimedApi = false,
         WebsitePolicyDraft? Draft = null,
         string? ScopeLabel = null,
-        string? TermLabel = null);
+        string? TermLabel = null,
+        bool Restored = false);
     private sealed record Choice(string Id, string Label)
     {
         public override string ToString() => Label;
@@ -35,6 +36,8 @@ public sealed partial class WebsitePolicyView : UserControl
     private readonly School _school = null!;
     private readonly Pending _pending = new();
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly PolicyPendingReceiptStore _policyStore = new(null);
+    private DeviceOperationOwner? _owner;
     private ClassroomActionCatalog? _catalog;
     private ClassroomActionTarget? _target;
     private WebsitePolicySnapshot? _scope;
@@ -45,11 +48,15 @@ public sealed partial class WebsitePolicyView : UserControl
 
     public WebsitePolicyView() => InitializeComponent();
 
-    internal WebsitePolicyView(ConsoleClient client, School school, Pending pending) : this()
+    internal WebsitePolicyView(ConsoleClient client, School school, Pending pending)
+        : this(client, school, pending, null) { }
+
+    internal WebsitePolicyView(ConsoleClient client, School school, Pending pending, PolicyPendingReceiptStore? policyStore) : this()
     {
         _client = client;
         _school = school;
         _pending = pending;
+        _policyStore = policyStore ?? new PolicyPendingReceiptStore(null);
         ContextText.Text = school.Name;
         ScopeKind.SelectedIndex = 0;
         ScopeChoice.SelectionChanged += (_, _) => ScopeSelectionChanged();
@@ -73,7 +80,56 @@ public sealed partial class WebsitePolicyView : UserControl
     internal Task StartAsync()
     {
         (_pending.Value is null ? ReadScopeButton : ReceiptButton).BringIntoView();
-        return RunAsync(LoadCatalogAsync);
+        return RunAsync(async () =>
+        {
+            await AttachPendingAsync();
+            await LoadCatalogAsync();
+        });
+    }
+
+    private async Task AttachPendingAsync()
+    {
+        DeviceOperationOwner owner;
+        try { owner = await _client.IdentifyDeviceOperationOwnerAsync(_lifetime.Token); }
+        catch (ConsoleApiException error) when (error.StatusCode is not (401 or 403)) { return; }
+        if (_closing) return;
+        _owner = owner;
+        var scope = PendingScope(owner);
+        if (_pending.Value is { } write)
+        {
+            if (!write.Restored) TryPersistPending(write);
+            return;
+        }
+        PolicyPendingReceipt? stored;
+        try { stored = _policyStore.Read(scope); }
+        catch (Exception error) when (PolicyPendingReceiptStore.IsAccessError(error)) { return; }
+        if (stored is null || stored.PolicyKind != "website-policy" || stored.SchoolId != _school.Id) return;
+        _pending.Value = new Write(stored.RequestId, new ClassroomActionTarget(stored.TermId, stored.ScopeKind, stored.ScopeId),
+            null, "", Restored: true, ScopeLabel: stored.ScopeLabel, TermLabel: stored.TermLabel);
+        Feedback.Text = $"已恢复待核对的原申请 · {stored.RequestId:D}。仅可只读查回执。";
+        Feedback.IsVisible = true;
+    }
+
+    private PolicyPendingScope PendingScope(DeviceOperationOwner owner) =>
+        new(owner.Server, owner.AccountId, _school.Id, "website-policy");
+
+    private bool TryPersistPending(Write write)
+    {
+        if (_owner is not { } owner) return false;
+        var entry = new PolicyPendingReceipt(owner.Server, owner.AccountId, _school.Id, "website-policy", write.RequestId,
+            write.Target.TermId, write.Target.ScopeKind, write.Target.ScopeId, StoredLabel(write.ScopeLabel), StoredLabel(write.TermLabel),
+            "PUBLISH", null, DateTimeOffset.UtcNow);
+        try { return _policyStore.Reserve(entry); }
+        catch (Exception error) when (PolicyPendingReceiptStore.IsAccessError(error)) { return false; }
+    }
+
+    private static string? StoredLabel(string? value) => value is { Length: > 256 } ? value[..256] : value;
+
+    private void ForgetPersisted(Guid requestId)
+    {
+        if (_owner is not { } owner) return;
+        try { _policyStore.Remove(PendingScope(owner), requestId); }
+        catch (Exception error) when (PolicyPendingReceiptStore.IsAccessError(error)) { }
     }
 
     internal bool CanClose()
@@ -147,7 +203,9 @@ public sealed partial class WebsitePolicyView : UserControl
         ContextText.Text = $"{_school.Name} · {(_catalog.Term is { } term ? term.Name + "（启用）" : "暂无启用学期")}";
         UpdateChoices();
         if (_pending.Value is { } pending)
-            Feedback.Text = $"原申请待核对 · {pending.RequestId:D}";
+            Feedback.Text = pending.Restored
+                ? $"已恢复原申请待核对 · {pending.RequestId:D}。仅可只读查回执。"
+                : $"原申请待核对 · {pending.RequestId:D}";
         else if (_catalog.Term is null)
             Feedback.Text = "启用学期后可设置年级默认与班级规则。";
     }
@@ -284,9 +342,27 @@ public sealed partial class WebsitePolicyView : UserControl
             }
             write = new(Guid.NewGuid(), target, preview.AfterHosts, preview.Version, useTimed, publishDraft,
                 _scope?.ScopeName, _catalog?.Term?.Name);
+            if (_owner is null)
+            {
+                try { _owner = await _client.IdentifyDeviceOperationOwnerAsync(_lifetime.Token); }
+                catch (ConsoleApiException e)
+                {
+                    if (_closing) return;
+                    if (e.StatusCode is 401 or 403) { LoseAccess(e); return; }
+                    _owner = null;
+                }
+                catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
+                catch (Exception) { _owner = null; }
+            }
+            if (_owner is not null && !TryPersistPending(write))
+            {
+                Feedback.Text = "无法在本机保存原申请编号，已取消本次发布。请检查当前 Windows 用户的配置目录。";
+                UpdateActions();
+                return;
+            }
             _pending.Value = write;
         }
-        else if (!_canRetry) return;
+        else if (!_canRetry || write.Restored) return;
         _posting = true;
         _canRetry = false;
         Feedback.Text = $"正在提交申请 · {write.RequestId:D}";
@@ -317,6 +393,7 @@ public sealed partial class WebsitePolicyView : UserControl
     {
         if (_closing || _pending.Value != write) return;
         _pending.Value = null;
+        ForgetPersisted(write.RequestId);
         _preview = null;
         string result = $"原申请未保存 · {write.RequestId:D}。";
         if (code == "WEBSITE_POLICY_STALE" && _target == write.Target && _scope is not null && _dirty)
@@ -381,6 +458,7 @@ public sealed partial class WebsitePolicyView : UserControl
     private async Task FinishAsync(Write write, WebsitePolicyReceipt receipt)
     {
         if (_closing || _pending.Value != write) return;
+        ForgetPersisted(write.RequestId);
         _pending.Value = null;
         _canRetry = _dirty = false;
         _preview = null;
@@ -473,6 +551,7 @@ public sealed partial class WebsitePolicyView : UserControl
         if (_closing) return;
         bool available = !_reading && !_posting;
         bool unresolved = _pending.Value is not null;
+        bool restored = _pending.Value is { Restored: true };
         bool editable = available && !unresolved && !_downgradeBlocked;
         bool incomplete = HasIncompleteTimingSelection();
         bool showScopeLabel = unresolved || _scope is not null && (_dirty || _narrow && _reviewStep);
@@ -506,12 +585,14 @@ public sealed partial class WebsitePolicyView : UserControl
         UpdateTimingControls(editable);
         PreviewButton.IsVisible = _dirty && _preview is null && !unresolved;
         PreviewButton.IsEnabled = editable && _dirty && !unresolved && !incomplete && !NeedsDomain;
-        PublishButton.IsVisible = unresolved ? _canRetry : _preview is not null && (!_narrow || _reviewStep);
-        PublishButton.IsEnabled = available && (unresolved ? _canRetry : !_downgradeBlocked && !incomplete && !NeedsDomain && _preview is { CanApply: true });
+        PublishButton.IsVisible = unresolved ? !restored && _canRetry : _preview is not null && (!_narrow || _reviewStep);
+        PublishButton.IsEnabled = available && (unresolved ? !restored && _canRetry : !_downgradeBlocked && !incomplete && !NeedsDomain && _preview is { CanApply: true });
         PublishButton.Content = unresolved ? "按原申请重试" : "发布这份配置";
         PublishButton.Classes.Set("accent", !unresolved);
         ReceiptButton.IsVisible = unresolved;
         ReceiptButton.IsEnabled = available && unresolved;
+        ForgetPendingButton.IsVisible = unresolved;
+        ForgetPendingButton.IsEnabled = available && unresolved;
         DiscardButton.IsVisible = _dirty && !unresolved;
         DiscardButton.IsEnabled = available;
         ReturnButton.IsEnabled = !_posting;
@@ -522,6 +603,17 @@ public sealed partial class WebsitePolicyView : UserControl
     {
         Feedback.Text = null;
         ResetEditor();
+    }
+
+    private void ForgetPendingClicked(object? sender, RoutedEventArgs args)
+    {
+        if (_posting || _pending.Value is not { } write) return;
+        ForgetPersisted(write.RequestId);
+        _pending.Value = null;
+        _canRetry = false;
+        Feedback.Text = "已清除本机保存的原申请核对记录。";
+        RenderRows();
+        UpdateActions();
     }
     private void ReturnClicked(object? sender, RoutedEventArgs args) => CloseRequested?.Invoke();
 }

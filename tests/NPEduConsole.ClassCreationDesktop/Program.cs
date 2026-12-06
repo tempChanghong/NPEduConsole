@@ -30,6 +30,8 @@ internal static partial class Program
             return CheckDeviceOperationJournal();
         if (args is ["--device-operation-journal-worker", var journalProfile, var journalPhase])
             return RunDeviceOperationJournalWorker(journalProfile, journalPhase);
+        if (args is ["--policy-pending-receipt"])
+            return CheckPolicyPendingReceipt();
         if (args is ["--screen-replacement-recovery"])
             return CheckScreenReplacementRecovery();
         if (args is ["--live-device-operation-worker", var deviceOperationFixture, var deviceOperationPhase])
