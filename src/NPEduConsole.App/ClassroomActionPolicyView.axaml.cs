@@ -69,7 +69,10 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         InitializeComponent();
     }
 
-    internal ClassroomActionPolicyView(ConsoleClient client, School school, Pending pending, PolicyPendingReceiptStore? policyStore = null,
+    internal ClassroomActionPolicyView(ConsoleClient client, School school, Pending pending)
+        : this(client, school, pending, null, null) { }
+
+    internal ClassroomActionPolicyView(ConsoleClient client, School school, Pending pending, PolicyPendingReceiptStore? policyStore,
         TimeProvider? clock = null) : this()
     {
         _client = client;

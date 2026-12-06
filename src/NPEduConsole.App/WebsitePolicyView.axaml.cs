@@ -48,7 +48,10 @@ public sealed partial class WebsitePolicyView : UserControl
 
     public WebsitePolicyView() => InitializeComponent();
 
-    internal WebsitePolicyView(ConsoleClient client, School school, Pending pending, PolicyPendingReceiptStore? policyStore = null) : this()
+    internal WebsitePolicyView(ConsoleClient client, School school, Pending pending)
+        : this(client, school, pending, null) { }
+
+    internal WebsitePolicyView(ConsoleClient client, School school, Pending pending, PolicyPendingReceiptStore? policyStore) : this()
     {
         _client = client;
         _school = school;
