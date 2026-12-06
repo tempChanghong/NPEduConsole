@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly Dictionary<Button, DeviceSelection> _deviceButtons = new();
     private readonly DeviceOperationJournal _deviceOperationJournal;
+    private readonly PolicyPendingReceiptStore _policyPendingReceipts;
     private ConsoleClient? _client;
     private CancellationTokenSource? _request;
     private School? _school;
@@ -36,8 +37,10 @@ public sealed partial class MainWindow : Window
     internal MainWindow(string? lastServerFile, string? operationProfilePath = null)
     {
         _lastServerFile = lastServerFile;
-        _deviceOperationJournal = new DeviceOperationJournal(operationProfilePath ??
-            (lastServerFile is null ? null : System.IO.Path.GetDirectoryName(lastServerFile)));
+        string? profilePath = operationProfilePath ??
+            (lastServerFile is null ? null : System.IO.Path.GetDirectoryName(lastServerFile));
+        _deviceOperationJournal = new DeviceOperationJournal(profilePath);
+        _policyPendingReceipts = new PolicyPendingReceiptStore(profilePath);
         InitializeComponent();
         SchoolPicker.ItemTemplate = new FuncDataTemplate<School>((school, _) =>
             new TextBlock { Text = school?.ManagementRole switch

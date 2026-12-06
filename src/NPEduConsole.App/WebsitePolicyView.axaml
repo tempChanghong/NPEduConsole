@@ -222,6 +222,7 @@
             <Button x:Name="PreviewButton" Classes="action accent" Content="预览变更" Click="PreviewClicked" />
             <Button x:Name="PublishButton" Classes="action accent" Content="发布这份配置" Click="PublishClicked" />
             <Button x:Name="ReceiptButton" Classes="action accent" Content="查原回执" Click="ReceiptClicked" />
+            <Button x:Name="ForgetPendingButton" Classes="action" Content="清除原请求记录" Click="ForgetPendingClicked" IsVisible="False" />
           </WrapPanel>
         </DockPanel>
       </StackPanel>

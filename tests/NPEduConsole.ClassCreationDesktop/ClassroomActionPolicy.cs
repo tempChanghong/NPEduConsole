@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
@@ -336,5 +337,57 @@ internal static partial class Program
             Console.Error.WriteLine(error);
             desktop.Shutdown(1);
         }
+    }
+
+    // Deterministic freshness checks used by --policy-pending-receipt. A fake monotonic clock lets the
+    // test cross KV's 90-second observation window without waiting or changing the draft rows.
+    private static async Task VerifyFreshnessAndDraftSafeRefreshAsync(ConsoleClient client, School school, PolicyPendingReceiptStore store,
+        ManualTimeProvider clock)
+    {
+        var pending = new ClassroomActionPolicyView.Pending();
+        var view = new ClassroomActionPolicyView(client, school, pending, store, clock);
+        await view.StartAsync();
+        try
+        {
+            var target = Find<ComboBox>(view, "ActionPolicyTarget");
+            await Until(() => target.Items.Count > 0, "freshness catalog");
+            target.SelectedIndex = 0;
+            var load = Find<Button>(view, "ActionPolicyLoad");
+            await Until(() => load.IsEnabled, "freshness scope load enabled");
+            Click(load);
+            var evidence = Find<ListBox>(view, "ActionPolicyScreenEvidence");
+            await Until(() => evidence.Items.OfType<string>().Any(row => row.Contains("设备已应用策略")), "fresh per-screen receipt");
+            string observed = PolicyReceiptFixture.ObservedAt.ToLocalTime()
+                .ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            var initial = evidence.Items.OfType<string>().Single();
+            Check(initial.Contains("设备已应用策略") && initial.Contains("观测 " + observed),
+                "the fresh receipt shows its formatted local observation time");
+            var summary = Find<TextBlock>(view, "ManagedBgSummary");
+            Check(summary.Text?.Contains("已回报就绪") == true, "the managed-background readiness count starts fresh");
+
+            var stopMode = Find<ComboBox>(view, "ActionPolicyStopMode");
+            stopMode.SelectedItem = stopMode.Items.Cast<object>().Single(item => item.ToString() == "禁止现场操作");
+            Check(Find<TextBlock>(view, "ActionPolicyDraft").IsVisible, "the unsaved draft is visible before freshness expires");
+            clock.Advance(TimeSpan.FromSeconds(91));
+            view.RefreshReceiptFreshness();
+            Check(evidence.Items.OfType<string>().All(row => row.Contains("历史回执 · 已超过 90 秒，待同步确认")),
+                "an elapsed 90s window degrades every per-screen receipt to historical wording");
+            Check(summary.Text?.Contains("已超过 90 秒") == true && !summary.Text.Contains("已回报就绪"),
+                "the managed-background readiness summary also degrades after 90s");
+            Check(stopMode.SelectedItem?.ToString() == "禁止现场操作" && Find<TextBlock>(view, "ActionPolicyDraft").IsVisible,
+                "refreshing stale receipts does not overwrite the unsaved draft rows");
+
+            var refresh = Find<Button>(view, "ActionPolicyRefreshReceipt");
+            Check(refresh.IsVisible && refresh.IsEnabled, "the draft-safe receipt refresh is available while editing");
+            Click(refresh);
+            string refreshedObserved = PolicyReceiptFixture.ObservedAt.AddSeconds(1).ToLocalTime()
+                .ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            await Until(() => evidence.Items.OfType<string>().Any(row => row.Contains("设备已应用策略") &&
+                row.Contains("观测 " + refreshedObserved)), "fresh receipt after read-only refresh");
+            Check(summary.Text?.Contains("已回报就绪") == true, "the read-only refresh restores fresh readiness");
+            Check(stopMode.SelectedItem?.ToString() == "禁止现场操作" && Find<TextBlock>(view, "ActionPolicyDraft").IsVisible,
+                "the read-only receipt refresh preserves the open draft");
+        }
+        finally { view.End(); }
     }
 }

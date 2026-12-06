@@ -1,6 +1,8 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using NPEduConsole.Core;
 
 namespace NPEduConsole.App;
@@ -13,7 +15,8 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         public PendingWrite? Write { get; set; }
     }
 
-    internal sealed record PendingWrite(Guid RequestId, ClassroomActionChange Change, string Version, string? ScopeLabel, string? TermLabel);
+    internal sealed record PendingWrite(Guid RequestId, ClassroomActionChange Change, string Version, string? ScopeLabel, string? TermLabel,
+        bool Restored = false);
     private sealed record Choice(string Id, string Label)
     {
         public override string ToString() => Label;
@@ -36,11 +39,17 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     private static readonly Choice[] PolicySources = [FollowGrade, ThisClass];
     private static readonly Choice[] Factors = [new("CLASS_PASSWORD", "本班口令"), new("USB", "登记 U 盘"), new("ANY", "口令或 U 盘（任一）"), new("ALL", "口令与 U 盘（全部）")];
     private static readonly ClassroomActionRules InitialRules = new(new("VERIFY", "CLASS_PASSWORD"), new("VERIFY", "CLASS_PASSWORD"));
+    private static readonly TimeSpan ReceiptFreshnessWindow = TimeSpan.FromSeconds(90);
+    private const string StaleReceiptText = "历史回执 · 已超过 90 秒，待同步确认";
     private readonly ConsoleClient _client = null!;
     private readonly School _school = null!;
     private readonly Pending _pending = new();
     private readonly PolicyControls[] _policyRows = [];
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly PolicyPendingReceiptStore _policyStore = new(null);
+    private readonly TimeProvider _clock;
+    private DispatcherTimer? _receiptFreshnessTimer;
+    private DeviceOperationOwner? _owner;
     private ClassroomActionCatalog? _catalog;
     private ClassroomActionScope? _scope;
     private ClassroomActionRules? _baselineRules;
@@ -48,18 +57,26 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     private ClassroomActionPreview? _preview;
     private ClassroomActionChange? _change;
     private ClassroomUsbEnrollment? _enrollment;
+    private long _scopeCapturedAt;
     private bool _busy, _posting, _closed, _updatingChoices, _missingReceipt, _showingHistory, _loadingRules;
     private bool _narrow, _verifyStep;
     internal event Action<ConsoleApiException>? AccessLost;
     internal Action? CloseRequested { get; set; }
 
-    public ClassroomActionPolicyView() => InitializeComponent();
+    public ClassroomActionPolicyView()
+    {
+        _clock = TimeProvider.System;
+        InitializeComponent();
+    }
 
-    internal ClassroomActionPolicyView(ConsoleClient client, School school, Pending pending) : this()
+    internal ClassroomActionPolicyView(ConsoleClient client, School school, Pending pending, PolicyPendingReceiptStore? policyStore = null,
+        TimeProvider? clock = null) : this()
     {
         _client = client;
         _school = school;
         _pending = pending;
+        _policyStore = policyStore ?? new PolicyPendingReceiptStore(null);
+        _clock = clock ?? TimeProvider.System;
         ActionCredentialProgress.LookupRequested += request => LookupCredentialProgress(request);
         if (_pending.CredentialRequest is { } credentialRequest) ActionCredentialProgress.Open(credentialRequest);
         ActionPolicyContext.Text = school.Name;
@@ -96,10 +113,20 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             ActionPolicyRuleGrid.Classes.Set("compact-policy", args.NewSize.Height < 510);
             UpdateActions();
         };
+        _receiptFreshnessTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        _receiptFreshnessTimer.Tick += (_, _) => RefreshReceiptFreshness();
         UpdateActions();
     }
 
-    internal Task StartAsync() => RunAsync(LoadCatalogAsync);
+    internal Task StartAsync()
+    {
+        _receiptFreshnessTimer?.Start();
+        return RunAsync(async ct =>
+        {
+            await AttachPendingAsync(ct);
+            await LoadCatalogAsync(ct);
+        });
+    }
 
     internal bool CanClose()
     {
@@ -113,6 +140,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     {
         if (_closed) return;
         _closed = true;
+        _receiptFreshnessTimer?.Stop();
         _lifetime.Cancel();
         ClearPreview();
         _scope = null;
@@ -121,6 +149,60 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 
     private bool HasRuleDraft => _scope is not null && !_loadingRules &&
         (ClassInheritance ? _baselineOverrides != ReadOverrides() : _baselineRules != ReadRules());
+
+    private bool ReceiptFresh => _scope is not null && _clock.GetElapsedTime(_scopeCapturedAt) < ReceiptFreshnessWindow;
+
+    private async Task AttachPendingAsync(CancellationToken ct)
+    {
+        DeviceOperationOwner owner;
+        try { owner = await _client.IdentifyDeviceOperationOwnerAsync(ct); }
+        catch (ConsoleApiException error) when (error.StatusCode is not (401 or 403)) { return; }
+        if (_closed) return;
+        _owner = owner;
+        var scope = PendingScope(owner);
+        if (_pending.Write is { } pending)
+        {
+            if (!pending.Restored) TryPersistPending(pending);
+            return;
+        }
+        PolicyPendingReceipt? stored;
+        try { stored = _policyStore.Read(scope); }
+        catch (Exception error) when (PolicyPendingReceiptStore.IsAccessError(error)) { return; }
+        if (stored is null || stored.PolicyKind != "classroom-action" || stored.SchoolId != _school.Id) return;
+        _pending.Write = new PendingWrite(stored.RequestId,
+            new ClassroomActionChange(stored.TermId, stored.ScopeKind, stored.ScopeId, stored.ActionKind, null, null, stored.KeyId),
+            "", stored.ScopeLabel, stored.TermLabel, Restored: true);
+    }
+
+    private PolicyPendingScope PendingScope(DeviceOperationOwner owner) =>
+        new(owner.Server, owner.AccountId, _school.Id, "classroom-action");
+
+    private bool TryPersistPending(PendingWrite pending)
+    {
+        if (_owner is not { } owner) return false;
+        var entry = new PolicyPendingReceipt(owner.Server, owner.AccountId, _school.Id, "classroom-action", pending.RequestId,
+            pending.Change.TermId, pending.Change.ScopeKind, pending.Change.ScopeId, StoredLabel(pending.ScopeLabel), StoredLabel(pending.TermLabel),
+            pending.Change.Operation, pending.Change.UsbKey?.KeyId ?? pending.Change.KeyId, _clock.GetUtcNow());
+        try { return _policyStore.Reserve(entry); }
+        catch (Exception error) when (PolicyPendingReceiptStore.IsAccessError(error)) { return false; }
+    }
+
+    private static string? StoredLabel(string? value) => value is { Length: > 256 } ? value[..256] : value;
+
+    private void ForgetPersisted(Guid requestId)
+    {
+        if (_owner is not { } owner) return;
+        try { _policyStore.Remove(PendingScope(owner), requestId); }
+        catch (Exception error) when (PolicyPendingReceiptStore.IsAccessError(error)) { }
+    }
+
+    internal void RefreshReceiptFreshness()
+    {
+        if (_closed || _showingHistory || _scope is not { } scope) return;
+        var evidence = Evidence(scope, _catalog?.SupportsManagedBackgroundPolicy == true).ToArray();
+        ActionPolicyScreenEvidence.ItemsSource = evidence.Length == 0 ? new[] { "所选范围当前没有启用的大屏。" } : evidence;
+        UpdateManagedBgMigration(scope);
+    }
 
     private void EditStepClicked(object? sender, RoutedEventArgs args)
     {
@@ -192,6 +274,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     {
         ClearPreview();
         _scope = null;
+        _scopeCapturedAt = 0;
         ManagedBgBanner.IsVisible = false;
         ActionPolicyUsbLabel.Clear();
         ActionPolicyUsbVolumes.ItemsSource = null;
@@ -207,6 +290,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         var scope = await _client.GetClassroomActionScopeAsync(_school.Id, target, ct);
         if (_closed || target != SelectedTarget) return;
         _scope = scope;
+        _scopeCapturedAt = _clock.GetTimestamp();
         var inherited = target.ScopeKind == "CLASS" ? scope.Rooms.Single().Before : null;
         var rules = (target.ScopeKind == "CLASS" ? inherited?.Actions : scope.SavedActions) ??
             (ClassInheritance || EditIndependentGradeRules ? null : InitialRules);
@@ -289,6 +373,27 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     }
 
     private async void RefreshClicked(object? sender, RoutedEventArgs args) => await RunAsync(_showingHistory ? ReadHistoryAsync : LoadCatalogAsync);
+
+    private async void RefreshReceiptClicked(object? sender, RoutedEventArgs args)
+    {
+        if (_scope is not { } scope) return;
+        var target = new ClassroomActionTarget(scope.TermId, scope.ScopeKind, scope.ScopeId);
+        await RunAsync(async ct =>
+        {
+            var refreshed = await _client.GetClassroomActionScopeAsync(_school.Id, target, ct);
+            if (_closed || _scope is not { } existing || existing.TermId != target.TermId ||
+                existing.ScopeKind != target.ScopeKind || existing.ScopeId != target.ScopeId) return;
+            // Refresh only observations. The saved rules, baseline and every open draft row stay untouched.
+            _scope = existing with { Rooms = refreshed.Rooms, Screens = refreshed.Screens };
+            _scopeCapturedAt = _clock.GetTimestamp();
+            var evidence = Evidence(_scope, _catalog?.SupportsManagedBackgroundPolicy == true).ToArray();
+            ActionPolicyScreenEvidence.ItemsSource = evidence.Length == 0 ? new[] { "所选范围当前没有启用的大屏。" } : evidence;
+            UpdateManagedBgMigration(_scope);
+            ActionPolicyStatus.Text = HasRuleDraft
+                ? "已刷新逐屏回执；未发布的草稿保持不变。"
+                : $"已刷新 {refreshed.Screens.Length} 台大屏回执。";
+        });
+    }
 
     private async void OpenHistoryClicked(object? sender, RoutedEventArgs args) => await RunAsync(async ct =>
     {
@@ -522,6 +627,17 @@ public sealed partial class ClassroomActionPolicyView : UserControl
                 finally { _posting = false; }
             }
             ct.ThrowIfCancellationRequested();
+            if (_owner is null)
+            {
+                try { _owner = await _client.IdentifyDeviceOperationOwnerAsync(ct); }
+                catch (ConsoleApiException error) when (error.StatusCode is not (401 or 403)) { _owner = null; }
+                ct.ThrowIfCancellationRequested();
+            }
+            if (_owner is not null && !TryPersistPending(pending))
+            {
+                ActionPolicyStatus.Text = "无法在本机保存原请求编号，已取消本次提交。请检查当前 Windows 用户的配置目录。";
+                return;
+            }
             _pending.Write = pending;
             if (change.Operation == "REVOKE_USB")
             {
@@ -549,6 +665,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         {
             _pending.Write = null;
             _missingReceipt = false;
+            if (error.StatusCode is not (401 or 403)) ForgetPersisted(pending.RequestId);
             throw;
         }
         catch (ConsoleApiException) when (!_closed) { receipt = null; }
@@ -565,8 +682,20 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 
     private async void RetryClicked(object? sender, RoutedEventArgs args)
     {
-        if (_missingReceipt && _pending.Write is { } pending && MatchesSelection(pending.Change))
+        if (_missingReceipt && _pending.Write is { Restored: false } pending && MatchesSelection(pending.Change))
             await RunAsync(ct => SubmitAsync(pending, ct));
+    }
+
+    private void ForgetPendingClicked(object? sender, RoutedEventArgs args)
+    {
+        if (_posting || _pending.Write is not { } pending) return;
+        ForgetPersisted(pending.RequestId);
+        _pending.Write = null;
+        _pending.CredentialRequest = null;
+        _missingReceipt = false;
+        _verifyStep = false;
+        ActionPolicyStatus.Text = "已清除本机保存的原请求核对记录。";
+        UpdateActions();
     }
 
     private async Task ReadBackAsync(PendingWrite pending, CancellationToken ct)
@@ -585,6 +714,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     private async Task ShowReceiptAsync(ClassroomActionReceipt receipt, CancellationToken ct)
     {
         if (_closed) return;
+        ForgetPersisted(receipt.RequestId);
         _pending.Write = null;
         _missingReceipt = false;
         var target = new ClassroomActionTarget(receipt.TermId, receipt.ScopeKind, receipt.ScopeId);
@@ -657,7 +787,9 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     private void ShowPending(PendingWrite pending)
     {
         _verifyStep = true;
-        ActionPolicyStatus.Text = $"原请求待核对 · {pending.RequestId:D}。可只读查本人回执。";
+        ActionPolicyStatus.Text = pending.Restored
+            ? $"已恢复原请求待核对 · {pending.RequestId:D}。仅可只读查本人回执。"
+            : $"原请求待核对 · {pending.RequestId:D}。可只读查本人回执。";
     }
 
     private async Task RunAsync(Func<CancellationToken, Task> work)
@@ -750,9 +882,13 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         ActionPolicyRevoke.IsEnabled = canEdit && !draft && ActionPolicyUsbRegistry.SelectedItem is Choice;
         ActionPolicyReadReceipt.IsVisible = _pending.Write is not null;
         ActionPolicyReadReceipt.IsEnabled = !_busy;
-        ActionPolicyRetry.IsVisible = _missingReceipt && _pending.Write is { } waiting && MatchesSelection(waiting.Change);
-        ActionPolicyRetry.IsEnabled = !_busy;
-        ActionPolicyClose.IsEnabled = !_posting;
+        ActionPolicyRefreshReceipt.IsVisible = _scope is not null && !_showingHistory;
+        ActionPolicyRefreshReceipt.IsEnabled = !_busy && !_posting && _scope is not null && !_showingHistory;
+        ActionPolicyForgetPending.IsVisible = _pending.Write is not null;
+        ActionPolicyForgetPending.IsEnabled = !_busy && !_posting;
+        var waiting = _pending.Write;
+        ActionPolicyRetry.IsVisible = _missingReceipt && waiting is { Restored: false } && MatchesSelection(waiting.Change);
+        ActionPolicyRetry.IsEnabled = !_busy;        ActionPolicyClose.IsEnabled = !_posting;
         UpdateWorkspaceLayout(draft);
     }
 
@@ -828,13 +964,16 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     {
         var paired = scope.Screens.Where(screen => screen.DeviceId is not null).ToArray();
         var rooms = scope.Rooms.ToDictionary(room => room.Id);
-        int ready = paired.Count(screen => screen.ObservationCurrent &&
+        bool fresh = ReceiptFresh;
+        int ready = fresh ? paired.Count(screen => screen.ObservationCurrent &&
             screen.Observed is { Error: null, ManagedBackground: { Startup: "REGISTERED", PolicyPending: false } } receipt &&
-            rooms.TryGetValue(screen.ClassId, out var room) && ReceiptMatches(room.Before, receipt));
+            rooms.TryGetValue(screen.ClassId, out var room) && ReceiptMatches(room.Before, receipt)) : 0;
         int review = scope.Rooms.Count(room => room.Before.Actions?.ExitBackground?.Mode == "ALLOW");
         int missing = scope.Rooms.Count(ExitFactorsMissing);
         ManagedBgBanner.IsVisible = scope.Rooms.Length > 0 && _catalog?.SupportsManagedBackgroundPolicy == true;
-        ManagedBgSummary.Text = $"登录自启与退出 · {ready} 台设备已回报就绪，{paired.Length - ready} 台待核对";
+        ManagedBgSummary.Text = fresh
+            ? $"登录自启与退出 · {ready} 台设备已回报就绪，{paired.Length - ready} 台待核对"
+            : $"登录自启与退出 · 历史回执已超过 90 秒，{paired.Length} 台设备待同步确认";
         var notices = new List<string>();
         if (review > 0) notices.Add($"{review} 个班仍设为允许直接退出，请调整为验证或禁止");
         if (missing > 0) notices.Add($"{missing} 个班缺少所需验证方式");
@@ -865,21 +1004,27 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         receipt.SchemaVersion >= MinimumReceiptSchema(policy) &&
         receipt.PolicyId == policy.PolicyId && receipt.Revision >= policy.RequiredRevision;
 
-    private static IEnumerable<string> Evidence(ClassroomActionScope scope, bool managedBackgroundSupported)
+    private IEnumerable<string> Evidence(ClassroomActionScope scope, bool managedBackgroundSupported)
     {
+        bool fresh = ReceiptFresh;
         foreach (var screen in scope.Screens)
         {
             var room = scope.Rooms.Single(row => row.Id == screen.ClassId);
             int minimumSchema = MinimumReceiptSchema(room.Before);
-            var current = screen.ObservationCurrent ? screen.Observed : null;
+            bool stale = screen.ObservationCurrent && !fresh;
+            var current = screen.ObservationCurrent && fresh ? screen.Observed : null;
             string state = screen.DeviceId is null ? "未配对" :
+                stale ? StaleReceiptText :
                 current?.Error is { } error ? PolicyReceiptError(error) :
                 current is not null && current.SchemaVersion < minimumSchema ? UpgradeReceipt(room.Before, current.SchemaVersion) :
                 current is not null && ReceiptMatches(room.Before, current) ?
                     "设备已应用策略" : "等待同步或支持此策略的回执";
+            string observed = screen.ObservedAt is { } receiptAt
+                ? $" · 观测 {receiptAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)}" : "";
             string historical = screen.LastApplied is { } last && screen.LastAppliedAt is { } at ?
                 $" · 上次回报版本 {last.Revision}（{at.ToLocalTime():MM-dd HH:mm:ss}）" : "";
-            string managed = !managedBackgroundSupported || screen.DeviceId is null ? "" : current?.ManagedBackground switch
+            string managed = !managedBackgroundSupported || screen.DeviceId is null ? "" :
+                stale ? " · 历史受管回执，待同步确认" : (current?.ManagedBackground) switch
             {
                 not null when current.Error is not null || !ReceiptMatches(room.Before, current) => " · 受管状态待核对",
                 { PolicyPending: true } => " · 退出策略待确认",
@@ -888,7 +1033,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
                 null when current is not null => " · 当前版本未报告受管启动，请核对升级",
                 _ => " · 暂无当前受管回执"
             };
-            yield return $"{room.Name} · {screen.BindingName} · {state}{managed}\n{(screen.DeviceName ?? "暂无原生设备")}{historical} · 大屏编号 {screen.BindingId}";
+            yield return $"{room.Name} · {screen.BindingName} · {state}{managed}\n{(screen.DeviceName ?? "暂无原生设备")}{historical}{observed} · 大屏编号 {screen.BindingId}";
         }
     }
 
