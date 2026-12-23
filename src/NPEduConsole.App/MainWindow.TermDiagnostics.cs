@@ -61,16 +61,16 @@ public sealed partial class MainWindow
                     return true;
                 case "OPEN_STAFF_REVIEW":
                     await ShowStaffReviewAsync(client, school, selected.Id,
-                        StaffReviewIssue.IssueKey(task.Code, task.GradeId, task.ClassId, task.AccountId), task.GradeId, task.ClassId, this);
+                        StaffReviewIssue.IssueKey(task.Code, task.GradeId, task.ClassId, task.AccountId), task.GradeId, task.ClassId, refreshOverview: false);
                     return true;
                 case "OPEN_TEACHER_ACCOUNT" when task.AccountId is { } account:
                     await ShowTeacherAccountsAsync(client, school, account);
                     return true;
                 case "OPEN_CLASS_RESPONSIBILITY" when task.ClassId is { } classTarget:
-                    await ShowStaffResponsibilitiesAsync(client, school, selected.Id, "classes", classTarget, task.AccountId, this);
+                    await ShowStaffResponsibilitiesAsync(client, school, selected.Id, "classes", classTarget, task.AccountId);
                     return true;
                 case "OPEN_GRADE_RESPONSIBILITY" when task.GradeId is { } gradeTarget:
-                    await ShowStaffResponsibilitiesAsync(client, school, selected.Id, "grades", gradeTarget, task.AccountId, this);
+                    await ShowStaffResponsibilitiesAsync(client, school, selected.Id, "grades", gradeTarget, task.AccountId);
                     return true;
                 default: return false;
             }

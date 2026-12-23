@@ -114,7 +114,7 @@ internal static partial class Program
                     await PressScoped(ended, "RunReportRecords");
                     await Until(() => Read(ended, "RunReportFeedback").Contains("不兼容") && Ready(ended, "RunReportRecords"),
                         "incomplete archived fragment stays recoverable in the original report window");
-                    Check(!Find<ContentControl>(ended, "ReportRecordsHost").IsVisible && !desktop.Windows.OfType<StudyRecordsWindow>().Any(w => w.IsVisible),
+                    Check(!Find<ContentControl>(ended, "ReportRecordsHost").IsVisible && !main.GetVisualDescendants().OfType<StudyRecordsPage>().Any(w => w.IsEffectivelyVisible),
                         "an unreadable historical report opens no records");
                     await PressScoped(ended, "RunReportRefresh");
                     await Until(() => Read(ended, "RunReportFeedback").Contains("已定位") && Ready(ended, "RunReportRecords"),
@@ -240,14 +240,13 @@ internal static partial class Program
             await PressScoped(main, "OpenClassWorkspaceButton");
             await PressScoped(main, "OpenSchoolAffairsButton");
             await PressScoped(main, "OpenSchoolStudyButton");
-            var calendar = await Open<SchoolStudyWindow>();
+            var calendar = await AcademicPageAsync<SchoolStudyView>(main);
             var rooms = Find<ListBox>(calendar, "StudyRooms");
             await Until(() => rooms.Items.OfType<SchoolStudyRoomRow>().Any(item => item.Room.ClassId == access.RoomId), "report calendar contains the original class ID");
             rooms.SelectedItem = rooms.Items.OfType<SchoolStudyRoomRow>().Single(item => item.Room.ClassId == access.RoomId);
             if (Find<Button>(calendar, "StudyRoomOpenButton").IsEffectivelyVisible) await PressScoped(calendar, "StudyRoomOpenButton");
             await PressScoped(calendar, "StudyReportsButton");
-            await Until(() => desktop.Windows.Any(item => item.IsVisible && item.Title == "本日场次与回执"), "regular report entry");
-            var reports = desktop.Windows.Single(item => item.IsVisible && item.Title == "本日场次与回执");
+            var reports = await AcademicPageAsync<StudySessionView>(main);
             var evidence = reports.GetVisualDescendants().OfType<StudyEvidenceView>().Single();
             var reportDevices = Find<ComboBox>(evidence, "DevicePicker");
             await Until(() => reportDevices.Items.Any(item => item?.ToString()?.Contains("七班前屏") == true), "front screen listed under its own binding");
@@ -260,7 +259,7 @@ internal static partial class Program
             await Until(() => Find<Button>(evidence, "StudyEvidenceField").IsFocused, "report position and focus returned");
             reports.Close();
             await PressScoped(calendar, "StudySeatingButton");
-            var seating = await Open<SchoolStudySeatingWindow>();
+            var seating = await AcademicPageAsync<SchoolStudySeatingView>(main);
             Find<TabControl>(seating, "SeatTabs").SelectedIndex = 1;
             var screens = Find<ListBox>(seating, "SeatDevices");
             Button? frontAction = null;
@@ -276,7 +275,7 @@ internal static partial class Program
             if (access.WithReports)
             {
                 seating.Close();
-                calendar.Close();
+                Click(Find<Button>(calendar, "SchoolStudyClose"));
                 await PressScoped(main, "OpenDeviceDirectoryButton");
                 await Until(() => search.IsEffectivelyVisible, "return to device directory");
                 search.Text = "七班前屏";
@@ -331,10 +330,10 @@ internal static partial class Program
                 await PressScoped(main, "OpenDeviceDirectoryButton");
                 await Until(() => search.IsEffectivelyVisible, "export from the ordinary directory");
                 search.Text = "诊断批次";
-                await PressScoped(directory, "DeviceDiagnosticExport");
-                var diagnostic = await Open<DeviceDiagnosticsWindow>();
-                diagnostic.Width = 840;
-                diagnostic.Height = 480;
+                await ClickDeviceDirectoryAction(directory, "DeviceDiagnosticExport");
+                var diagnostic = await AcademicPageAsync<DeviceDiagnosticsView>(main);
+                main.Width = 840;
+                main.Height = 480;
                 await Until(() => Read(diagnostic, "DiagnosticLoadState").Contains("匹配 205 台，已加载 100 台"), "filtered first page loaded");
                 await PressScoped(diagnostic, "DiagnosticReview");
                 Check(Read(diagnostic, "DiagnosticCounts").Contains("实际导出 100 台") && Read(diagnostic, "DiagnosticObservation").Contains("仍有下一页"),
@@ -361,8 +360,8 @@ internal static partial class Program
                 await Signal("export-restored");
                 diagnostic.Close();
 
-                await PressScoped(directory, "DeviceDiagnosticExport");
-                diagnostic = await Open<DeviceDiagnosticsWindow>();
+                await ClickDeviceDirectoryAction(directory, "DeviceDiagnosticExport");
+                diagnostic = await AcademicPageAsync<DeviceDiagnosticsView>(main);
                 await Until(() => Ready(diagnostic, "DiagnosticRead"), "initial export refresh complete");
                 Find<TextBox>(diagnostic, "DiagnosticSearch").Text = "延迟诊断";
                 await PressScoped(diagnostic, "DiagnosticRead");
@@ -371,8 +370,8 @@ internal static partial class Program
                 await Until(() => !diagnostic.IsVisible, "school switch closes the original diagnostic window");
                 await Signal("export-finish-switch");
                 await PressScoped(main, "OpenDeviceDirectoryButton");
-                await PressScoped(directory, "DeviceDiagnosticExport");
-                diagnostic = await Open<DeviceDiagnosticsWindow>();
+                await ClickDeviceDirectoryAction(directory, "DeviceDiagnosticExport");
+                diagnostic = await AcademicPageAsync<DeviceDiagnosticsView>(main);
                 await Until(() => Read(diagnostic, "DiagnosticSchool").Contains("另一所学校") &&
                     Read(diagnostic, "DiagnosticLoadState").Contains("匹配 0 台"), "late response never repopulates the new school export");
                 Console.WriteLine("PASS: exact report before/after upload, replacement history, reference loss, narrow focus, actual JSON saves, revocation and late school result.");
@@ -394,11 +393,6 @@ internal static partial class Program
             if (!response.IsSuccessStatusCode) throw new InvalidOperationException(stage + " → " + await response.Content.ReadAsStringAsync());
         }
 
-        async Task<T> Open<T>() where T : Window
-        {
-            await Until(() => desktop.Windows.OfType<T>().Any(window => window.IsVisible), "open " + typeof(T).Name);
-            return desktop.Windows.OfType<T>().Single(window => window.IsVisible);
-        }
         async Task<DeviceFieldActionView> FieldWindow()
         {
             DeviceFieldActionView? view = null;
@@ -432,11 +426,11 @@ internal static partial class Program
             item.IsEffectivelyVisible && item.Bounds.Height > 0 && item.TranslatePoint(default, viewport) is { } at &&
             at.Y >= -1 && at.Y + item.Bounds.Height <= viewport.Bounds.Height + 1;
 
-        async Task SaveDiagnostic(DeviceDiagnosticsWindow diagnostic, string name, int count)
+        async Task SaveDiagnostic(DeviceDiagnosticsView diagnostic, string name, int count)
         {
             string file = Path.GetFullPath(Path.Combine(output, name));
             await File.WriteAllBytesAsync(file, []);
-            diagnostic.PickLocation = _ => diagnostic.StorageProvider.TryGetFileFromPathAsync(new Uri(file));
+            diagnostic.PickLocation = _ => main.StorageProvider.TryGetFileFromPathAsync(new Uri(file));
             await PressScoped(diagnostic, "DiagnosticSave");
             await Until(() => Read(diagnostic, "DiagnosticNotice").Contains($"已保存 {count} 台"), "JSON saved through the directory export action");
             using var saved = JsonDocument.Parse(await File.ReadAllBytesAsync(file));

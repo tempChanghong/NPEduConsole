@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -34,6 +35,7 @@ public sealed partial class SchoolAuditView : UserControl
     private SchoolAuditQuery? _query;
     private string? _nextCursor;
     private bool _settingFilters, _filtersDirty, _moreFailed;
+    private bool _compact, _filtersExpanded;
 
     public event Action? BackRequested;
     public event Action<ConsoleApiException>? SessionExpired;
@@ -47,6 +49,23 @@ public sealed partial class SchoolAuditView : UserControl
             .OrderBy(option => option.Label, StringComparer.Create(CultureInfo.GetCultureInfo("zh-CN"), ignoreCase: false))).ToArray();
         AuditResultFilter.ItemsSource = Results;
         AuditList.ItemsSource = _rows;
+        LoadedSearch.TextChanging += (_, _) => ApplyLoadedSearch();
+        ClearLoadedSearch.Click += (_, _) =>
+        {
+            LoadedSearch.Clear();
+            LoadedSearch.Focus();
+        };
+        SizeChanged += (_, args) =>
+        {
+            bool compact = args.NewSize.Height < 560 || args.NewSize.Width < 790;
+            AuditServiceState.IsVisible = args.NewSize.Width >= 880;
+            if (_compact == compact) return;
+            _compact = compact;
+            _filtersExpanded = AuditFilters.IsKeyboardFocusWithin || _filtersDirty;
+            AuditLayout.Margin = compact ? new Thickness(14, 9) : new Thickness(16);
+            AuditLayout.RowSpacing = compact ? 6 : 10;
+            UpdateActions();
+        };
         AuditActorFilter.SelectionChanged += FiltersChanged;
         AuditActionFilter.SelectionChanged += FiltersChanged;
         AuditResultFilter.SelectionChanged += FiltersChanged;
@@ -58,6 +77,14 @@ public sealed partial class SchoolAuditView : UserControl
         var clearDate = new Button { Content = "清空日期", Classes = { "action" } };
         clearDate.Click += (_, _) => SetCalendarDate(null);
         _calendarFlyout = new Flyout { Content = new StackPanel { Spacing = 8, Children = { _calendar, clearDate } } };
+        KeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape || _calendarFlyout.IsOpen) return;
+            if (AuditDetails.IsVisible) CloseDetailsClicked(this, e);
+            else if (_compact && _filtersExpanded) ToggleFiltersClicked(this, e);
+            else return;
+            e.Handled = true;
+        };
         _calendarFlyout.Closed += (_, _) => _calendarTarget = null;
         FlyoutBase.SetAttachedFlyout(OpenAuditFromCalendar, _calendarFlyout);
         FlyoutBase.SetAttachedFlyout(OpenAuditToCalendar, _calendarFlyout);
@@ -79,14 +106,38 @@ public sealed partial class SchoolAuditView : UserControl
         AuditSchoolName.Text = school?.Name;
         SetStatus(null);
 
+        _filtersExpanded = false;
+        LoadedSearch.Clear();
+        ClearFilters();
+        _filtersDirty = false;
+        UpdateActions();
+        if (client is not null && school is not null) _ = LoadAsync(more: false);
+    }
+
+    private void ClearFilters()
+    {
         _settingFilters = true;
         AuditActorFilter.SelectedIndex = AuditActionFilter.SelectedIndex = AuditResultFilter.SelectedIndex = 0;
         AuditFromDate.Clear();
         AuditToDate.Clear();
         _settingFilters = false;
-        _filtersDirty = false;
+    }
+
+    private async void ResetFiltersClicked(object? sender, RoutedEventArgs args)
+    {
+        _calendarFlyout.Hide();
+        CancelRead();
+        ClearFilters();
+        await LoadAsync(more: false);
+        if (IsEffectivelyVisible) QueryAuditButton.Focus(NavigationMethod.Tab);
+    }
+
+    private void ToggleFiltersClicked(object? sender, RoutedEventArgs args)
+    {
+        _filtersExpanded = !_filtersExpanded;
         UpdateActions();
-        if (client is not null && school is not null) _ = LoadAsync(more: false);
+        if (_filtersExpanded) AuditActorFilter.Focus(NavigationMethod.Tab);
+        else ToggleAuditFilters.Focus(NavigationMethod.Tab);
     }
 
     private void BackClicked(object? sender, RoutedEventArgs args) => BackRequested?.Invoke();
@@ -148,17 +199,20 @@ public sealed partial class SchoolAuditView : UserControl
             ClearResults();
             if (!TryBuildQuery(out query))
             {
+                _filtersExpanded = true;
                 SetStatus("请输入有效的开始和结束日期（YYYY-MM-DD），结束日期应在开始日期当天或之后。", isError: true);
                 UpdateActions();
                 return;
             }
             _query = query;
             _filtersDirty = false;
+            if (_compact && AuditFilters.IsKeyboardFocusWithin) ToggleAuditFilters.Focus(NavigationMethod.Tab);
+            _filtersExpanded = false;
         }
 
         using var request = new CancellationTokenSource();
         _request = request;
-        SetStatus(more ? "正在加载更多审计记录…" : "正在读取审计记录…");
+        SetStatus(more ? "正在加载更多操作记录…" : "正在读取操作记录…");
         UpdateActions();
         try
         {
@@ -168,7 +222,8 @@ public sealed partial class SchoolAuditView : UserControl
                 if (_ids.Add(entry.Id)) _rows.Add(new(entry));
             _nextCursor = page.NextCursor;
             _moreFailed = false;
-            SetStatus(_rows.Count == 0 ? "暂无符合条件的审计记录。" : null);
+            ApplyLoadedSearch();
+            SetStatus(_rows.Count == 0 ? "没有符合条件的操作记录。" : null);
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
         catch (ConsoleApiException error)
@@ -177,13 +232,13 @@ public sealed partial class SchoolAuditView : UserControl
             if (error.StatusCode is 401 or 403)
             {
                 ClearResults();
-                SetStatus(error.StatusCode == 403 ? "当前账号已无权查看该学校的审计记录。可刷新核对权限。" : error.Message, isError: true);
+                SetStatus(error.StatusCode == 403 ? "当前账号无权查看这所学校的操作记录。请联系学校所有者。" : error.Message, isError: true);
                 if (error.StatusCode == 401) SessionExpired?.Invoke(error);
             }
             else
             {
                 _moreFailed = more;
-                SetStatus((more ? "加载更多失败。" : "读取审计记录失败。") + error.Message, isError: true);
+                SetStatus((more ? "加载更多失败。" : "读取操作记录失败。") + error.Message, isError: true);
             }
         }
         finally
@@ -239,8 +294,43 @@ public sealed partial class SchoolAuditView : UserControl
         AuditStatus.Classes.Set("audit-failed", isError);
     }
 
+    internal void SetServiceState(string label, bool warning)
+    {
+        AuditServiceState.Text = label;
+        AuditServiceState.Classes.Set("service-warning", warning);
+    }
+
+    private void ApplyLoadedSearch()
+    {
+        var terms = (LoadedSearch.Text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var selection = AuditList.SelectedItem;
+        AuditList.ItemsSource = terms.Length == 0 ? _rows : _rows.Where(row => row.Matches(terms)).ToList();
+        if (selection is SchoolAuditRow selected && AuditList.Items.Contains(selected))
+            AuditList.SelectedItem = selected;
+        ClearLoadedSearch.IsVisible = terms.Length > 0;
+        UpdateActions();
+    }
+
     private void UpdateActions()
     {
+        int count = (AuditActorFilter.SelectedIndex > 0 ? 1 : 0) + (AuditResultFilter.SelectedIndex > 0 ? 1 : 0)
+            + (AuditActionFilter.SelectedIndex > 0 ? 1 : 0) + (string.IsNullOrWhiteSpace(AuditFromDate.Text) ? 0 : 1)
+            + (string.IsNullOrWhiteSpace(AuditToDate.Text) ? 0 : 1);
+        AuditFilters.IsVisible = !_compact || _filtersExpanded;
+        ToggleAuditFilters.IsVisible = _compact;
+        ToggleAuditFilters.Content = _filtersExpanded ? "收起筛选" : count == 0 ? "筛选" : $"筛选 · {count}";
+        ResetAuditFilters.IsVisible = count > 0;
+        LoadedSearchBar.IsVisible = !_compact || !_filtersExpanded || ClearLoadedSearch.IsVisible || LoadedSearch.IsKeyboardFocusWithin;
+        bool compactFilters = _compact && _filtersExpanded;
+        AuditList.IsVisible = !compactFilters;
+        ViewFilteredRecords.IsVisible = compactFilters && AuditList.ItemCount > 0;
+        ViewFilteredRecords.Content = $"查看 {AuditList.ItemCount} 条记录";
+        NoLoadedMatch.IsVisible = _rows.Count > 0 && AuditList.ItemCount == 0 && LoadedSearchBar.IsVisible;
+        NoLoadedMatch.Text = _nextCursor is null ? "没有匹配的记录。请更换关键词或清空查找。" : "已加载的记录中没有匹配项。可加载更多或更换关键词。";
+        AuditCount.Text = _rows.Count == 0 ? "" : ClearLoadedSearch.IsVisible
+            ? $"匹配 {AuditList.ItemCount} / 已加载 {_rows.Count} 条"
+            : $"已加载 {_rows.Count} 条 · 失败 {_rows.Count(row => row.Failed)} 条";
+        if (AuditDetails.IsVisible) UpdatePosition();
         QueryAuditButton.Content = _filtersDirty ? "应用筛选" : "刷新";
         QueryAuditButton.IsEnabled = _school is not null && _request is null;
         MoreAuditButton.Content = _moreFailed ? "重试加载更多" : "加载更多";
@@ -260,6 +350,7 @@ public sealed partial class SchoolAuditView : UserControl
         _query = null;
         _nextCursor = null;
         _moreFailed = false;
+        AuditList.ItemsSource = _rows;
         _rows.Clear();
         _ids.Clear();
         ClearDetails();
@@ -281,9 +372,26 @@ public sealed partial class SchoolAuditView : UserControl
         }
     }
 
-    private void ShowDetails(SchoolAuditRow row)
+    private void UpdatePosition()
+    {
+        int index = AuditList.SelectedIndex;
+        AuditPosition.Text = $"操作详情   {index + 1} / {AuditList.ItemCount}";
+        PreviousAudit.IsEnabled = index > 0;
+        NextAudit.IsEnabled = index + 1 < AuditList.ItemCount;
+    }
+
+    private void StepDetailsClicked(object? sender, RoutedEventArgs args)
+    {
+        int index = AuditList.SelectedIndex + (sender == PreviousAudit ? -1 : 1);
+        if (index < 0 || index >= AuditList.ItemCount) return;
+        AuditList.SelectedIndex = index;
+        ShowDetails((SchoolAuditRow)AuditList.SelectedItem!, sender as Button);
+    }
+
+    private void ShowDetails(SchoolAuditRow row, Button? step = null)
     {
         var entry = row.Entry;
+        DeviceReceiptHint.IsVisible = entry.Action == "SCREEN_COMMAND_ISSUED";
         AuditDetailTitle.Text = row.Title;
         AuditDetailTitle.Classes.Set("audit-failed", row.Failed);
         AuditDetailActor.Text = $"{row.Actor} · {row.Source}";
@@ -291,7 +399,7 @@ public sealed partial class SchoolAuditView : UserControl
         AuditDetailAction.Text = row.Action;
         AuditDetailEntity.Text = row.Entity(full: true) ?? "未记录具体对象";
         AuditDetailRequest.Text = $"{entry.RequestMethod ?? "—"} {entry.RequestPath ?? "—"}";
-        AuditDetailResult.Text = $"HTTP {entry.StatusCode?.ToString(CultureInfo.InvariantCulture) ?? "—"} · {row.Result}";
+        AuditDetailResult.Text = $"HTTP {entry.StatusCode?.ToString(CultureInfo.InvariantCulture) ?? "—"} · {row.RequestResult}";
         AuditDetailIp.Text = string.IsNullOrWhiteSpace(entry.ClientIp) ? "未记录" : entry.ClientIp;
         AuditDetailId.Text = entry.Id;
         AuditDetailMetadata.Text = entry.Metadata is { } metadata ? JsonSerializer.Serialize(metadata, MetadataJson) : null;
@@ -299,12 +407,14 @@ public sealed partial class SchoolAuditView : UserControl
         AuditSearch.IsVisible = false;
         AuditDetails.IsVisible = true;
         AuditDetailScroll.Offset = default;
-        CloseAuditDetailsButton.Focus();
+        UpdatePosition();
+        (step is { IsEnabled: true } ? step : CloseAuditDetailsButton).Focus();
     }
 
     private void CloseDetailsClicked(object? sender, RoutedEventArgs args)
     {
         ClearDetails();
+        AuditList.ScrollIntoView(AuditList.SelectedIndex);
         (AuditList.SelectedItem is { } item && AuditList.ContainerFromItem(item) is { } container ? container : AuditList).Focus();
     }
 
@@ -366,6 +476,13 @@ internal sealed class SchoolAuditRow(SchoolAuditEntry entry)
     public bool HasSecondaryLine => ActionAndEntity is not null;
     public string Result => Entry.Success ? "成功" : "失败";
     public bool Failed => !Entry.Success;
+    public string RequestResult => Entry.Action == "SCREEN_COMMAND_ISSUED" && Entry.Success ? "请求成功" : Result;
+
+    public bool Matches(string[] terms)
+    {
+        string text = $"{Actor} {Source} {LocalTime} {Title} {Action} {Entry.Action} {Entity(full: true)} {Entry.Id}";
+        return terms.All(term => text.Contains(term, StringComparison.OrdinalIgnoreCase));
+    }
 
     public string? Entity(bool full)
     {
@@ -376,7 +493,7 @@ internal sealed class SchoolAuditRow(SchoolAuditEntry entry)
         };
         if (string.IsNullOrWhiteSpace(Entry.EntityId)) return type;
         var id = Entry.EntityId;
-        if (!full && id.Length > 8) id = id[..8];
+        if (!full && id.Length > 8) id = id[..8] + "…";
         return string.IsNullOrWhiteSpace(type) ? id : $"{type} {id}";
     }
 }

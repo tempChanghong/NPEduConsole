@@ -40,6 +40,12 @@ export async function verifyEntryRetirementPilot({prisma, origin, fixture, direc
     provider: 'hly', providerId: 'retirement-pilot-teacher', providerData: {email: 'pilot-existing@example.test', email_verified: true}}});
   await prisma.schoolMember.create({data: {schoolId: school.id, accountId: actor.id, role: 'VIEWER'}});
   const direct = await prisma.workspaceMember.create({data: {workspaceId: historic.id, accountId: actor.id, role: 'TEACHER'}});
+  // Keep the missing physics assignment for diagnostics. History must resolve another subject on the same class.
+  const historySubject = await prisma.subject.create({data: {schoolId: school.id, code: 'PILOT-HIST', name: '历史', category: 'CORE'}});
+  await prisma.administrativeClassSubject.create({data: {administrativeClassId: historic.id, subjectId: historySubject.id,
+    deliveryMode: 'ADMIN_CLASS', isCompulsory: true}});
+  const historyAssignment = await prisma.teachingAssignment.create({data: {workspaceId: historic.id,
+    subjectId: historySubject.id, accountId: actor.id, position: 'PRIMARY'}});
   const invite = (room, email, role = 'ASSISTANT') => prisma.workspaceMemberInvite.create({data: {workspaceId: room.id, email,
     normalizedEmail: email, role, invitedByAccountId: managerId}});
   const [target, sameEmail, race, statusInvite] = await Promise.all([
@@ -111,6 +117,7 @@ export async function verifyEntryRetirementPilot({prisma, origin, fixture, direc
           assert.equal((await read(inactiveRear.id)).isActive, true);
           for (const screen of [inactiveFront, neighbor, past]) assert.equal((await read(screen.id)).isActive, false);
         } else if (mark === 'only-target-revoked') {
+          assert.deepEqual(await prisma.teachingAssignment.findUniqueOrThrow({where: {id: historyAssignment.id}}), historyAssignment);
           assert.equal(await readInvite(target.id), null);
           assert.deepEqual(await readInvite(sameEmail.id), sameEmail);
           assert.deepEqual(await prisma.workspaceMember.findUnique({where: {workspaceId_accountId: {workspaceId: historic.id, accountId: actor.id}}}), direct);

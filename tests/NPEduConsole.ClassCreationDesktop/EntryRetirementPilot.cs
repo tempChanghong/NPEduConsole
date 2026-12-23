@@ -169,14 +169,43 @@ internal static partial class Program
             var spaces = Find<ListBox>(archiveAllocation, "AllocationDirectorySpaces");
             spaces.SelectedItem = spaces.Items.OfType<AllocationWorkspace>().Single(room => room.Id == access.ArchivedClassId);
             await PressScoped(archiveAllocation, "AllocationOpenSpaceDetails");
+            Button? historyButton = null;
+            await Until(() => (historyButton = Find<StackPanel>(archiveAllocation, "AllocationSpaceDetails")
+                .GetVisualDescendants().OfType<Button>().SingleOrDefault(button => button.IsEffectivelyVisible &&
+                    Equals(button.Content, "查看历史任课"))) is not null, "selected teaching space shows its historical assignment");
+            Click(historyButton!);
+            var archivePlan = await AcademicPageAsync<GradeTeachingPlanView>(main);
+            await Until(() => Find<Button>(archivePlan, "PlanEditArchive").IsEffectivelyEnabled &&
+                Find<ComboBox>(archivePlan, "PlanTeachingExisting").SelectedItem is GradePlanAssignment
+                    { TeacherName: "同邮箱已有教师", Position: "PRIMARY" }, "history selects the original teacher and assignment");
+            Check(Find<TextBlock>(archivePlan, "PlanScope").Text!.Contains("历史秋季") &&
+                Find<ComboBox>(archivePlan, "PlanSubject").SelectedItem is GradePlanLabel { Name: "历史" } &&
+                !Find<Button>(archivePlan, "PlanStageRemoval").IsEnabled &&
+                !Find<Button>(archivePlan, "PlanStageTeacher").IsEnabled &&
+                desktop.Windows.Count(w => w.IsVisible) == 1, "the historical assignment opens read-only in the same shell");
+            Check(Find<ScrollViewer>(archivePlan, "PlanHistory").IsEffectivelyVisible &&
+                Find<TextBlock>(archivePlan, "PlanHistoryRole").Text == "历史 · 主讲" &&
+                !Find<TextBlock>(archivePlan, "PlanWorkspaceStep").IsEffectivelyVisible &&
+                !Find<Button>(archivePlan, "PlanPreview").IsEffectivelyVisible, "history starts in read-only summary");
+            await CaptureWithFrame(main, output, "02b-narrow-archive-directory");
+            await PressScoped(archivePlan, "PlanEditArchive");
+            await Until(() => Find<TabControl>(archivePlan, "PlanTabs").IsEffectivelyVisible &&
+                !Find<ScrollViewer>(archivePlan, "PlanHistory").IsVisible, "explicit correction opens archive editor");
+            await PressScoped(archivePlan, "PlanBack");
+            await Until(() => historyButton!.IsFocused && spaces.SelectedItem is AllocationWorkspace selected &&
+                selected.Id == access.ArchivedClassId, "history returns to the original teacher and room");
             Click(await InvitationButton(access.InviteId));
-            var target = await ConfirmWindow();
-            await Capture(target, output, "03-narrow-invitation-confirmation");
+            var target = await ConfirmPanel(archiveAllocation);
+            await PressScoped(archiveAllocation, "AllocationInlineCancel");
+            Check(!target.IsVisible, "cancel returns to the invitation without writing");
+            Click(await InvitationButton(access.InviteId));
+            target = await ConfirmPanel(archiveAllocation);
+            await Capture(main, output, "03-narrow-invitation-confirmation");
             Click(target.GetVisualDescendants().OfType<Button>().Single(btn => Equals(btn.Content, "确认撤回这条邀请")));
             await Until(() => Find<TextBlock>(archiveAllocation, "AllocationStatus").Text!.Contains("服务器已确认撤回"), "only selected invitation confirmed");
             await Signal("only-target-revoked");
             Click(await InvitationButton(access.RaceInviteId));
-            target = await ConfirmWindow();
+            target = await ConfirmPanel(archiveAllocation);
             await Signal("claim-before-confirm");
             Click(target.GetVisualDescendants().OfType<Button>().Single(btn => Equals(btn.Content, "确认撤回这条邀请")));
             await Until(() => Find<TextBlock>(archiveAllocation, "AllocationStatus").Text!.Contains("已被认领"), "claim wins without false revoke");
@@ -197,21 +226,21 @@ internal static partial class Program
             await Until(() => (Find<ComboBox>(teaching, "TeachingSubjectPicker").SelectedItem as TeachingSubject)?.Id == access.SubjectId,
                 "active physics assignment scoped");
             Click(Find<Button>(teaching, "TeachingNewTeacher"));
-            var form = await WindowOf<TeacherAccountForm>();
+            var form = await AcademicPageAsync<TeacherAccountEditor>(main);
             var emailEntry = Find<Button>(form, "TeacherFormAllocation");
             await Until(() => emailEntry.IsEffectivelyVisible && emailEntry.IsEnabled, "OAuth school form has desktop allocation");
             Click(emailEntry);
-            var allocation = await WindowOf<TeacherAllocationWindow>();
-            await Until(() => Find<TextBlock>(allocation.View, "AllocationScope").Text!.Contains("现用春季"), "OAuth workbench retains original term");
-            allocation.View.LoadAllocationText("""{"assignments":[{"email":"pilot-new@example.test","role":"VIEWER","workspaceCodes":["G2-C08"]}]}""", legacy: true);
-            Click(Find<Button>(allocation.View, "AllocationPreviewButton"));
-            var approve = Find<CheckBox>(allocation.View, "AllocationApprove");
+            var allocation = await AcademicPageAsync<TeacherAllocationView>(main);
+            await Until(() => Find<TextBlock>(allocation, "AllocationScope").Text!.Contains("现用春季"), "OAuth workbench retains original term");
+            allocation.LoadAllocationText("""{"assignments":[{"email":"pilot-new@example.test","role":"VIEWER","workspaceCodes":["G2-C08"]}]}""", legacy: true);
+            Click(Find<Button>(allocation, "AllocationPreviewButton"));
+            var approve = Find<CheckBox>(allocation, "AllocationApprove");
             await Until(() => approve.IsEffectivelyEnabled, "actual email invitation preview");
             approve.IsChecked = true;
-            Click(Find<Button>(allocation.View, "AllocationSave"));
-            await Until(() => Find<TextBlock>(allocation.View, "AllocationStatus").Text!.Contains("服务器已确认"), "ordinary invitation saved separately");
+            Click(Find<Button>(allocation, "AllocationSave"));
+            await Until(() => Find<TextBlock>(allocation, "AllocationStatus").Text!.Contains("服务器已确认"), "ordinary invitation saved separately");
             await Capture(allocation, output, "05-oauth-assignment-workbench");
-            allocation.Close();
+            await PressScoped(allocation, "AllocationClose");
             await Until(() => !form.IsVisible && Find<Button>(teaching, "TeachingReadButton").IsEffectivelyEnabled, "return to exact assignment form");
             Check((Find<ComboBox>(teaching, "TeachingSubjectPicker").SelectedItem as TeachingSubject)?.Id == access.SubjectId, "original subject and draft retained");
             await Signal("oauth-invitation-only");
@@ -307,8 +336,8 @@ internal static partial class Program
             var emailDirectory = Find<Button>(directory, "TeacherAccountBulk");
             await Until(() => Equals(emailDirectory.Content, "按邮箱分配") && emailDirectory.IsEnabled, "teacher directory points to same desktop workbench");
             Click(emailDirectory);
-            allocation = await WindowOf<TeacherAllocationWindow>();
-            allocation.Close();
+            var bulk = await AcademicPageAsync<TeacherAllocationView>(main);
+            await PressScoped(bulk, "AllocationClose");
             await Until(() => directory.IsEnabled, "returns to teacher directory");
             Click(Find<Button>(directory, "CloseTeacherAccountsButton"));
 
@@ -393,6 +422,7 @@ internal static partial class Program
         catch (Exception error)
         {
             Console.Error.WriteLine(error);
+            File.WriteAllText(Path.Combine(output, "desktop-error.txt"), error.ToString());
             if (desktop.Windows.LastOrDefault(row => row.IsVisible) is { } failure)
                 try { await Capture(failure, output, "desktop-failure"); } catch { }
             desktop.Shutdown(1);
@@ -411,15 +441,12 @@ internal static partial class Program
             list.SelectedItem = list.Items.OfType<ManagedAcademicTerm>().Single(row => row.Id == id);
             await Until(() => Find<Button>(window, "TermViewDiagnostics").IsEffectivelyEnabled, "term selection is ready");
         }
-        async Task<Window> ConfirmWindow()
+        async Task<Grid> ConfirmPanel(TeacherAllocationView view)
         {
-            await Until(() => desktop.Windows.Any(row => row.IsVisible && row.Title == "撤回归档邀请"), "scoped invitation confirmation");
-            return desktop.Windows.Single(row => row.IsVisible && row.Title == "撤回归档邀请");
-        }
-        async Task<T> WindowOf<T>() where T : Window
-        {
-            await Until(() => desktop.Windows.OfType<T>().Any(row => row.IsVisible), typeof(T).Name + " visible");
-            return desktop.Windows.OfType<T>().Single(row => row.IsVisible);
+            var panel = Find<Grid>(view, "AllocationInline");
+            await Until(() => panel.IsEffectivelyVisible && Find<Button>(view, "AllocationInlineCancel").IsFocused, "scoped invitation confirmation");
+            Check(desktop.Windows.Count(w => w.IsVisible) == 1, "confirmation stays in the original window");
+            return panel;
         }
         async Task Signal(string mark)
         {

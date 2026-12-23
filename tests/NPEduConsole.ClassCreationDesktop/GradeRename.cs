@@ -68,7 +68,7 @@ internal static partial class Program
             Check(DraftName(dialog) == "改名保留班草稿" && DraftCode(dialog) == "KEEP-DRAFT-01",
                 "Renaming preserves the class name and code draft.");
             await Capture(dialog, output, "02-renamed");
-            dialog.Close();
+            LeaveCreation(dialog);
             await Until(() => Notice(primary).Contains(firstRename) && classes.SelectedItem is Classroom { Id: var id } &&
                 id == access.ClassId, "main page refreshes the grade name and preserves the selected class");
             Check(classes.SelectedItem is Classroom { GradeName: var gradeName } && gradeName == firstRename,
@@ -77,7 +77,7 @@ internal static partial class Program
 
             dialog = await OpenCreationAsync(primary, access.GradeId);
             Check(SelectedGrade(dialog)?.Name == firstRename, "Reopening the creation window shows the server grade name.");
-            dialog.Close();
+            LeaveCreation(dialog);
             await Until(() => !dialog.IsVisible, "reopened creation window closes");
 
             Click(Find<Button>(primary, "OpenClassRosterButton"));
@@ -101,7 +101,7 @@ internal static partial class Program
             Check(Find<Button>(staleDialog, "SubmitGradeRenameButton") is { IsEnabled: true, Content: "再次确认修改" },
                 "A conflict requires an explicit second confirmation with the fresh version.");
             await Capture(staleDialog, output, "04-second-admin-conflict");
-            staleDialog.Close();
+            LeaveCreation(staleDialog);
             await Until(() => Notice(second).Contains("待核对") || Notice(second).Contains("冲突"), "second main reports the conflict");
             await SignOutAndCloseAsync(second);
 
@@ -120,7 +120,7 @@ internal static partial class Program
             Check(!Find<Button>(lostDialog, "CheckGradeRenameButton").IsVisible,
                 "A successful readback closes the blocking check state.");
             await Capture(lostDialog, output, "05-lost-reply-readback");
-            lostDialog.Close();
+            LeaveCreation(lostDialog);
             await Until(() => Notice(lost).Contains("待核对"), "the lost window keeps the uncertain result visible");
             await SignOutAndCloseAsync(lost);
 
@@ -152,7 +152,7 @@ internal static partial class Program
             Check(Find<StackPanel>(shiftedDialog, "GradeRenameFields").IsVisible == false,
                 "The old rename draft is not silently submitted after refresh.");
             await Capture(shiftedDialog, output, "07-new-term-reselected");
-            shiftedDialog.Close();
+            LeaveCreation(shiftedDialog);
             await SignOutAndCloseAsync(shifted);
 
             await SignOutAsync(primary);
@@ -170,6 +170,7 @@ internal static partial class Program
             var schools = Find<ComboBox>(main, "SchoolPicker");
             await Until(() => schools.Items.Cast<School>().Any(school => school.Id == access.SchoolId), "manager login");
             schools.SelectedItem = schools.Items.Cast<School>().Single(school => school.Id == access.SchoolId);
+            Click(Find<Button>(main, "OpenClassWorkspaceButton"));
             var picker = Find<ListBox>(main, "ClassPicker");
             await Until(() => picker.Items.Cast<Classroom>().Any(room => room.Id == access.ClassId), "class list");
             picker.SelectedItem = picker.Items.Cast<Classroom>().Single(room => room.Id == access.ClassId);
@@ -186,13 +187,10 @@ internal static partial class Program
             return main;
         }
 
-        async Task<ClassCreationWindow> OpenCreationAsync(MainWindow main, string gradeId)
+        async Task<ClassCreationView> OpenCreationAsync(MainWindow main, string gradeId)
         {
-            var before = desktop.Windows.OfType<ClassCreationWindow>().ToHashSet();
             Click(Find<Button>(main, "OpenClassCreationButton"));
-            await Until(() => desktop.Windows.OfType<ClassCreationWindow>().Any(window => window.IsVisible &&
-                !before.Contains(window)), "class-creation dialog");
-            var open = desktop.Windows.OfType<ClassCreationWindow>().Single(window => window.IsVisible && !before.Contains(window));
+            var open = await AcademicPageAsync<ClassCreationView>(main);
             await Until(() => Find<ComboBox>(open, "CreationGrade").ItemCount > 0, "grade directory");
             var picker = Find<ComboBox>(open, "CreationGrade");
             var grade = picker.Items.Cast<ClassCreationGrade>().SingleOrDefault(item => item.Id == gradeId);
@@ -202,7 +200,7 @@ internal static partial class Program
             return open;
         }
 
-        async Task RenameAsync(ClassCreationWindow window, string name)
+        async Task RenameAsync(ClassCreationView window, string name)
         {
             Click(Find<Button>(window, "OpenGradeRenameButton"));
             await Until(() => Find<StackPanel>(window, "GradeRenameFields").IsVisible, "rename editor");
@@ -235,12 +233,12 @@ internal static partial class Program
         }
     }
 
-    private static ClassCreationGrade? SelectedGrade(ClassCreationWindow window) =>
+    private static ClassCreationGrade? SelectedGrade(ClassCreationView window) =>
         Find<ComboBox>(window, "CreationGrade").SelectedItem as ClassCreationGrade;
     private static string Notice(MainWindow window) => Find<TextBlock>(window, "ClassCreationNoticeText").Text ?? "";
-    private static string DraftName(ClassCreationWindow window) => Find<TextBox>(window, "CreationName").Text ?? "";
-    private static string DraftCode(ClassCreationWindow window) => Find<TextBox>(window, "CreationCode").Text ?? "";
-    private static void FillDraft(ClassCreationWindow window, string name, string code)
+    private static string DraftName(ClassCreationView window) => Find<TextBox>(window, "CreationName").Text ?? "";
+    private static string DraftCode(ClassCreationView window) => Find<TextBox>(window, "CreationCode").Text ?? "";
+    private static void FillDraft(ClassCreationView window, string name, string code)
     {
         Find<TextBox>(window, "CreationName").Text = name;
         Find<TextBox>(window, "CreationCode").Text = code;

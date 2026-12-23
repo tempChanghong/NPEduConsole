@@ -26,7 +26,7 @@ public sealed partial class ConsoleClient
     public async Task<SchoolAuditPage> GetSchoolAuditLogsAsync(string schoolId, SchoolAuditQuery query, CancellationToken ct)
     {
         if (query.Limit is < 1 or > 100 || query.From > query.To || query.From >= query.Before)
-            throw new ArgumentException("审计记录的日期范围或每页条数无效。", nameof(query));
+            throw new ArgumentException("操作记录的日期范围或每页条数无效。", nameof(query));
 
         var session = CurrentSession;
         var parameters = new[]

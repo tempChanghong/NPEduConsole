@@ -14,6 +14,10 @@ export async function verifyGradeTeachingPlan({prisma, origin, fixture, director
   const historyGrade = await prisma.grade.create({data: {termId: term.id, name: '高三回归年级', code: 'G3-TEST', sortOrder: 50}});
   const historyRoom = await prisma.workspace.create({data: {termId: term.id, gradeId: historyGrade.id, type: 'ADMIN_CLASS',
     name: '高三回归班', code: 'G3-TEST-7'}});
+  const batchGrade = await prisma.grade.create({data: {termId: term.id, name: '高一实验部', code: 'G1-B', sortOrder: 70}});
+  const batchRoom = await prisma.workspace.create({data: {termId: term.id, gradeId: batchGrade.id,
+    type: 'ADMIN_CLASS', name: '高一（2）班', code: 'G1-B2'}});
+  const batchTeacher = await createTeacher('batch-teacher', '林雨辰');
   const [physics, math] = await Promise.all([['PHY', '物理'], ['MATH', '数学']].map(([code, name]) =>
     prisma.subject.create({data: {schoolId: school.id, code, name}})));
   const [teacher, fixed, member] = await Promise.all([
@@ -23,6 +27,7 @@ export async function verifyGradeTeachingPlan({prisma, origin, fixture, director
   await prisma.administrativeClassSubject.createMany({data: [
     ...[seven, eight, nine].map(room => ({administrativeClassId: room.id, subjectId: physics.id,
       deliveryMode: room.id === nine.id ? 'ADMIN_CLASS' : 'COURSE_GROUP', isCompulsory: true})),
+    {administrativeClassId: batchRoom.id, subjectId: physics.id, deliveryMode: 'ADMIN_CLASS', isCompulsory: true},
     {administrativeClassId: seven.id, subjectId: math.id, deliveryMode: 'ADMIN_CLASS', isCompulsory: true},
     {administrativeClassId: historyRoom.id, subjectId: physics.id, deliveryMode: 'COURSE_GROUP', isCompulsory: false}
   ]});
@@ -64,6 +69,45 @@ export async function verifyGradeTeachingPlan({prisma, origin, fixture, director
     const eighthRule = await prisma.administrativeClassSubject.findUniqueOrThrow({
       where: {administrativeClassId_subjectId: {administrativeClassId: eight.id, subjectId: physics.id}}
     });
+    if (step === 'batch-stale') {
+      assert.equal(await batchCount(), 0);
+      return;
+    }
+    if (step === 'batch-saved') {
+      assert.equal(batchPosts, 3);
+      assert.equal(batchReads, 1);
+      assert.ok(batchReceipt);
+      assert.equal(await batchCount(), 2);
+      for (const [room, subject] of [[seven, math], [batchRoom, physics]]) {
+        assert.equal(await prisma.teachingAssignment.count({where: {workspaceId: room.id, subjectId: subject.id,
+          accountId: batchTeacher.id, isActive: true, position: 'PRIMARY'}}), 1);
+      }
+      const receipts = await prisma.$queryRaw`SELECT result FROM "TeachingBatchReceipt" WHERE "schoolId" = ${school.id}`;
+      assert.equal(receipts.length, 1);
+      assert.equal(receipts[0].result.requestId, batchReceipt);
+      const saved = receipts[0].result.changes;
+      assert.equal(saved.find(row => row.classId === batchRoom.id).memberRole, 'ASSISTANT');
+      assert.equal(saved.find(row => row.classId === seven.id).memberRole, null);
+      assert.ok(saved.every(row => row.nextRole === 'TEACHER' && row.assignmentId));
+      assert.equal(await prisma.workspaceMember.count({where: {workspaceId: {in: [batchRoom.id, seven.id]},
+        accountId: batchTeacher.id, role: 'TEACHER'}}), 2);
+      const receiptPath = schoolPath + '/current-term/teaching-batches/receipts/' + batchReceipt;
+      assert.deepEqual(await api(receiptPath, {token: admin}), receipts[0].result);
+      await api(receiptPath, {token: teacherToken, status: 403});
+      const item = {gradeId: grade.id, classId: seven.id, subjectId: math.id, action: 'ASSIGN',
+        accountId: batchTeacher.id, position: 'PRIMARY'};
+      const path = schoolPath + '/current-term/teaching-batches';
+      const post = (suffix, items, status = 200) => api(path + suffix, {method: 'POST', token: admin, status,
+        body: {termId: term.id, requestId: batchReceipt, items}});
+      await post('/preview', [item, item], 422);
+      const wrongGrade = await post('/preview', [{...item, gradeId: batchGrade.id}]);
+      assert.equal(wrongGrade.rows[0].state, 'INVALID');
+      const group = await post('/preview', [{...item, subjectId: physics.id}]);
+      assert.equal(group.rows[0].state, 'INVALID');
+      await post('', [{...item, version: receipts[0].result.changes[0].version}], 409);
+      assert.equal(await batchCount(), 2);
+      return;
+    }
     if (step === 'web-change') {
       await api(schoolPath + '/teaching-assignments', {method: 'PUT', token: admin,
         body: {workspaceId: a1.id, subjectId: physics.id, accountId: member.id, position: 'CO_TEACHER'}});
@@ -149,6 +193,8 @@ export async function verifyGradeTeachingPlan({prisma, origin, fixture, director
     } finally { await page.close(); }
   }
 
+  let batchPosts = 0, batchReads = 0, batchReceipt;
+  const batchCount = () => prisma.teachingAssignment.count({where: {accountId: batchTeacher.id, isActive: true}});
   const backend = new URL(origin);
   const relay = createServer(async (req, res) => {
     if (req.method === 'POST' && req.url.startsWith('/__plan/')) {
@@ -156,11 +202,20 @@ export async function verifyGradeTeachingPlan({prisma, origin, fixture, director
       catch (error) { console.error(error); res.writeHead(500).end(); }
       return;
     }
+    if (req.method === 'GET' && req.url === schoolPath + '/current-term/teaching-batches/receipts/' + batchReceipt &&
+        ++batchReads === 1) {
+      res.writeHead(503).end();
+      return;
+    }
+    const batch = req.method === 'POST' && req.url === schoolPath + '/current-term/teaching-batches';
+    if (batch && ++batchPosts === 1) {
+      await prisma.workspaceMember.create({data: {workspaceId: batchRoom.id, accountId: batchTeacher.id, role: 'ASSISTANT'}});
+    }
     const save = req.method === 'POST' && req.url === planPath;
     if (save) postCount++;
     if (req.method === 'GET' && req.url.startsWith(planPath + '/receipts/')) receiptReads++;
     const upstream = request(new URL(req.url, backend), {method: req.method, headers: {...req.headers, host: backend.host}}, reply => {
-      if (!save || reply.statusCode !== 200) {
+      if ((!save && !batch) || reply.statusCode !== 200) {
         res.writeHead(reply.statusCode, reply.headers);
         reply.pipe(res);
         return;
@@ -170,6 +225,13 @@ export async function verifyGradeTeachingPlan({prisma, origin, fixture, director
       reply.on('end', () => {
         const body = Buffer.concat(chunks);
         const result = JSON.parse(body).data;
+        if (batch) {
+          if (result.state === 'APPLIED' && !batchReceipt) {
+            batchReceipt = result.requestId;
+            res.destroy();
+          } else res.writeHead(reply.statusCode, reply.headers).end(body);
+          return;
+        }
         postState = result?.state;
         if (!dropped && postState === 'APPLIED') {
           appliedRequest = result.receipt.requestId;
@@ -189,6 +251,7 @@ export async function verifyGradeTeachingPlan({prisma, origin, fixture, director
     const accessPath = join(directory, 'grade-teaching-plan-desktop.json');
     await writeFile(accessPath, JSON.stringify({origin: 'http://127.0.0.1:' + relay.address().port, schoolId: school.id, schoolCode: school.code,
       password: pin, gradeId: grade.id, sevenId: seven.id, eightId: eight.id, nineId: nine.id, subjectId: physics.id,
+      batchGrade: batchGrade.id, batchRoom: batchRoom.id, math: math.id, batchTeacher: batchTeacher.id,
       teacherId: teacher.id, a1Id: a1.id, consoleHistoryGroupId: consoleHistory.id, allowGradePlanTestWrites: true}), {mode: 0o600});
     await verifyStudentBrowser({legacyWebManagement: true, origin, web, directory, evidence, school, rooms: [seven], expectedTermId: term.id,
       afterSelection: async ({page, dialog, browser, url}) => {

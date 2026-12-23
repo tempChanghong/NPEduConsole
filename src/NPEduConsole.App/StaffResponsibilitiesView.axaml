@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.StaffResponsibilitiesView">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="18,12,18,2">
+      <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentTintBrush}" VerticalAlignment="Center">
+        <Path Data="{StaticResource PeopleGlyph}" Classes="shell-glyph" Stroke="{DynamicResource AccentStrongBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+      </Border>
+      <StackPanel Grid.Column="1" Spacing="3">
+        <TextBlock x:Name="StaffHeading" FontSize="{x:Static local:ConsoleType.PageTitle}" Classes="label" TextWrapping="Wrap"/>
+        <TextBlock x:Name="StaffScope" Classes="muted" TextWrapping="Wrap"/>
+        <TextBlock x:Name="StaffPolicy" Classes="muted" TextWrapping="Wrap" IsVisible="False"/>
+      </StackPanel>
+      <Border Grid.Column="2" Background="{DynamicResource AccentTintBrush}" Padding="11,6" CornerRadius="9" VerticalAlignment="Center">
+        <TextBlock x:Name="StaffStage" Classes="label" Foreground="{DynamicResource AccentStrongBrush}"/>
+      </Border>
+    </Grid>
+    <!-- 状态固定在标题下：冲突结论（“本次未写入”）不能随草稿滚动出窗口。 -->
+    <Border x:Name="StaffStatusBox" Grid.Row="1" Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="10,7"
+            Margin="18,8,18,0">
+      <TextBlock x:Name="StaffStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+    </Border>
+    <ScrollViewer x:Name="StaffBody" Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
+      <StackPanel Margin="18,9" Spacing="9">
+        <Grid x:Name="StaffComparison" ColumnDefinitions="*,1.15*">
+          <Border x:Name="StaffCurrentCard" Classes="card" Padding="12,10" VerticalAlignment="Top">
+            <StackPanel Spacing="5">
+              <TextBlock x:Name="StaffCurrentHeading" Text="当前安排" Classes="label" FontSize="{x:Static local:ConsoleType.Section}"/>
+              <TextBlock x:Name="StaffNoCurrent" Classes="muted" Text="当前无人担任此岗位。"/>
+              <ListBox x:Name="StaffCurrentRows" Classes="object-list" Background="Transparent" BorderThickness="0" MaxHeight="260"
+                       ScrollViewer.AllowAutoHide="False" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="当前职责">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:StaffEditorRow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" AutomationProperties.AutomationId="{Binding AutomationId}">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Teacher.DisplayName}" Classes="label" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Identity}" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap"/>
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding PositionLabel}" Classes="muted"/>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+          <Border x:Name="StaffDraftCard" Grid.Column="1" Classes="card" Padding="12,10">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBlock x:Name="StaffDraftHeading" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="{x:Static local:ConsoleType.Section}"/>
+                <Button Grid.Column="1" x:Name="StaffNewTeacher" Classes="action" Content="新建教师" Click="NewTeacherClicked"/>
+              </Grid>
+              <Grid x:Name="StaffAddFields" ColumnDefinitions="*,1.45*,Auto" ColumnSpacing="7">
+                <TextBox x:Name="StaffTeacherSearch" Classes="search-field" PlaceholderText="姓名或账号" TextChanged="TeacherSearchChanged" AutomationProperties.Name="搜索教师"/>
+                <ComboBox x:Name="StaffTeacherPicker" Grid.Column="1" HorizontalAlignment="Stretch" PlaceholderText="选择教师"
+                          SelectionChanged="TeacherChanged" AutomationProperties.Name="教师候选"/>
+                <Button x:Name="StaffAddTeacher" Grid.Column="2" Classes="action" Content="加入安排" Click="AddClicked"/>
+              </Grid>
+              <TextBlock x:Name="StaffSearchHint" Classes="muted" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
+              <TextBlock x:Name="StaffNoDraft" Classes="muted" Text="请选择教师，加入岗位安排。"/>
+              <ListBox x:Name="StaffDraftRows" Classes="object-list" Background="Transparent" BorderThickness="0" MaxHeight="280"
+                       ScrollViewer.AllowAutoHide="False" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="保存后职责">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:StaffEditorRow">
+                    <Grid ColumnDefinitions="*,153" ColumnSpacing="8" AutomationProperties.AutomationId="{Binding AutomationId}">
+                      <StackPanel>
+                        <TextBlock Text="{Binding Teacher.DisplayName}" Classes="label" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Identity}" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding ChangeLabel}" IsVisible="{Binding HasChange}" TextWrapping="Wrap" Classes="label" Foreground="{DynamicResource AccentStrongBrush}"/>
+                      </StackPanel>
+                      <ComboBox Grid.Column="1" HorizontalAlignment="Stretch" ItemsSource="{Binding Positions}"
+                                SelectedIndex="{Binding Selection, Mode=TwoWay}" AutomationProperties.Name="{Binding RoleSelectorLabel}"/>
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </StackPanel>
+          </Border>
+        </Grid>
+        <Border x:Name="StaffAdvisoryBox" Classes="card" Padding="10,7" IsVisible="False">
+          <StackPanel Spacing="4">
+            <TextBlock x:Name="StaffAdvisoryTitle" Classes="label"/>
+            <ItemsControl x:Name="StaffAdvisories">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate><TextBlock Text="{Binding}" Classes="muted" TextWrapping="Wrap" Margin="0,1"/></DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <TextBlock x:Name="StaffAccessNote" Classes="muted" TextWrapping="Wrap" Margin="3,0"/>
+      </StackPanel>
+    </ScrollViewer>
+    <Border Grid.Row="3" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="20,8">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <WrapPanel ItemSpacing="8" LineSpacing="5">
+          <Button x:Name="StaffClose" Classes="action" Content="返回" Click="CloseClicked"/>
+          <Button x:Name="StaffReload" Classes="action" Content="刷新安排" Click="ReloadClicked"/>
+          <Button x:Name="StaffDiscard" Classes="action" Content="放弃草稿" IsVisible="False" Click="DiscardClicked"/>
+        </WrapPanel>
+        <Button x:Name="StaffPrimaryAction" Grid.Column="1" Classes="action accent" Content="预览安排" Click="PrimaryClicked" IsEnabled="False"/>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

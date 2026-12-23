@@ -72,9 +72,7 @@ public sealed partial class MainWindow
     {
         view.SessionExpired += error => AcademicScopeUnavailable(error, client, school);
         view.CloseRequested = () => ReturnFromAcademicPage(view);
-        var exit = PushAcademicPage(view, view.CanClose, view.End);
-        await view.StartAsync();
-        return await exit;
+        return await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync);
     }
 
     private async Task<bool> ShowTermClassDirectoryAsync(ConsoleClient client, School school, ManagedAcademicTerm term,
@@ -91,8 +89,6 @@ public sealed partial class MainWindow
         };
         if (returnLabel is not null) view.ReturnLabel = returnLabel;
         view.CloseRequested = () => ReturnFromAcademicPage(view);
-        var exit = PushAcademicPage(view, view.CanClose, view.End);
-        await view.StartAsync();
-        return await exit;
+        return await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync);
     }
 }

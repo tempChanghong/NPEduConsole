@@ -154,6 +154,8 @@ internal static partial class Program
                 await SetFixture("/recovery/release/initialize");
                 Check(Ready(wizard, "SetupPrimary") && Text(wizard, "SetupOwnerInfo").Contains(access.SchoolCode),
                     "the old read can finish without replacing the reopened school");
+                Check(!Find<Button>(wizard, "SetupOwnerBrowser").IsVisible && !Find<Button>(wizard, "RetrySetupProviders").IsVisible &&
+                    Text(wizard, "SetupProviderStatus").Contains("未配置"), "empty provider list leaves PIN available");
                 await CaptureWithFrame(main, output, "05-narrow-owner-verification");
                 EnterOwner(wizard);
                 await WaitForHeldReplyAsync(access.SplitApi + "/__oobe/recovery/held/complete-write");
@@ -169,7 +171,7 @@ internal static partial class Program
                 await CheckOpeningAvailable("0 个启用行政班", "06a-narrow-fresh-school-checklist");
                 await CaptureWithFrame(main, output, "06-narrow-first-class-entry");
                 Click(create);
-                var dialog = await WindowOf<ClassCreationWindow>();
+                var dialog = await AcademicPageAsync<ClassCreationView>(main);
                 await Until(() => Field(dialog, "NewGradeCode") is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
                     "scoped first class action opens its existing grade form");
                 Find<TextBox>(dialog, "NewGradeCode").Text = "G1";
@@ -220,17 +222,30 @@ internal static partial class Program
                 main.SaveSchoolTransferPackage = _ => Task.FromResult(access.File);
                 main.ChooseSchoolTransferPackage = () => Task.FromResult(access.File);
                 Click(Find<Button>(main, "LoginButton"));
-                var transfer = Find<Button>(main, "OpenSchoolTransferButton");
+                var system = Find<Button>(main, "OpenSchoolAuditButton");
+                await Until(() => system.IsEffectivelyEnabled && system.IsEffectivelyVisible, "source owner sees system navigation");
+                Click(system);
+                var transfer = Find<Button>(Find<SchoolAuditView>(main, "SchoolAuditWorkspace"), "OpenSchoolTransferButton");
                 await Until(() => transfer.IsEffectivelyEnabled && transfer.IsEffectivelyVisible, "source owner sees school migration");
                 Click(transfer);
-                var export = await WindowOf<SchoolTransferExportWindow>();
-                export.Width = 1160;
-                export.Height = 780;
+                var export = await AcademicPageAsync<SchoolTransferExportView>(main);
+                main.Width = 1160;
+                main.Height = 780;
                 var exportAction = Find<Button>(export, "TransferExportPrimary");
                 await Until(() => exportAction.IsEffectivelyVisible && exportAction.IsEffectivelyEnabled, "source snapshot and proof field");
                 Check(Find<TextBlock>(export, "TransferExportRetained").Text?.Contains("1 张自习照片，1 条退出记录") == true,
                     "source shows only counts of private records");
                 await Capture(export, output, "01-source-export-wide");
+                main.Width = 720;
+                main.Height = 450;
+                await Until(() => exportAction.Content is "填写验证信息", "compact owner form");
+                await CaptureWithFrame(main, output, "01a-source-export-compact");
+                Click(exportAction);
+                await Until(() => Field(export, "TransferExportPin").IsFocused, "compact owner verification");
+                await CaptureWithFrame(main, output, "01b-source-verification");
+                main.Width = 1160;
+                main.Height = 780;
+                await Until(() => exportAction.Content is "选择位置并导出…", "restore export action");
                 Field(export, "TransferExportPin").Text = access.Pin;
                 Field(export, "TransferExportPassword").Text = access.Passphrase;
                 Click(exportAction);
@@ -238,7 +253,7 @@ internal static partial class Program
                 var exportNotice = Find<TextBlock>(export, "TransferExportNotice").Text;
                 Check(File.Exists(access.File!) && exportNotice?.StartsWith("已保存") == true,
                     "source writes an encrypted file: " + exportNotice);
-                export.Close();
+                Click(Find<Button>(export, "TransferExportClose"));
                 await Until(() => main.GetVisualDescendants().OfType<Button>().Any(button => button.IsEffectivelyVisible &&
                     button.IsEffectivelyEnabled && button.Content?.ToString() == "退出登录"), "source session can sign out");
                 Click(main.GetVisualDescendants().OfType<Button>().Single(button => button.IsEffectivelyVisible &&
@@ -260,21 +275,51 @@ internal static partial class Program
                 await Until(() => Find<Button>(wizard, "SetupPrimary").Content is "确认迁入" &&
                     Find<Button>(wizard, "SetupPrimary").IsEffectivelyEnabled, "target verified package and destination");
                 Check(Find<TextBlock>(wizard, "SetupServer").Text?.Contains(access.TargetOrigin!) == true, "target origin is visible");
+                var importReview = Find<SchoolTransferPreviewView>(wizard, "SetupTransferPreview");
+                var counts = Find<Expander>(importReview, "TransferCountDetails");
+                Check(Ready(wizard, "SetupChangePackage"), "replacement is available before confirming");
+                Check(!counts.IsExpanded && Text(importReview, "TransferRetained").Contains("自习照片 1 张") &&
+                    Text(importReview, "TransferStatus").Contains("重新接入"), "the impact stays visible outside collapsed counts");
                 await Capture(wizard, output, "02-target-preview-compact");
+                var warnings = Find<StackPanel>(importReview, "TransferWarnings").Children.OfType<TextBlock>().ToList();
+                Check(warnings.Count > 0 && warnings.All(item => item.Foreground is not null &&
+                    item.IsEffectivelyVisible && item.Bounds.Height > 0 && !string.IsNullOrWhiteSpace(item.Text)),
+                    "migration warnings must render with a resolved foreground");
+                counts.IsExpanded = true;
+                Check(Text(importReview, "TransferCounts").Contains("学生"), "expanded imported counts are available");
                 Click(Find<Button>(wizard, "SetupPrimary"));
                 await WaitForHeldReplyAsync(access.TargetOrigin + "/__migration-recovery/held");
                 Check(wizard.CanExit && Ready(wizard, "SetupClose"), "migration receipt lookup does not keep the actual write lock");
+                var preview = Find<SchoolTransferPreviewView>(wizard, "SetupTransferPreview");
+                Check(Find<TextBlock>(preview, "TransferProgress").IsEffectivelyVisible &&
+                    !Text(wizard, "SetupNotice").Contains("确认迁入后") &&
+                    !Find<Button>(wizard, "SetupPrimary").IsEffectivelyVisible &&
+                    !Find<Button>(wizard, "SetupChoosePackage").IsEffectivelyVisible && !Find<Button>(wizard, "SetupChangePackage").IsEffectivelyVisible,
+                    "pending verification cannot invite another import");
                 await CaptureWithFrame(main, output, "02a-narrow-migration-receipt-reading");
                 using (var http = new HttpClient())
                 using (var release = await http.GetAsync(access.TargetOrigin + "/__migration-recovery/release"))
                     release.EnsureSuccessStatusCode();
                 await Until(() => Find<Border>(wizard, "SetupOwnerPanel").IsVisible && Find<Button>(wizard, "SetupPrimary").IsEffectivelyEnabled,
                     "target found the original receipt after the proxy dropped the import response");
-                Check(Find<TextBlock>(wizard, "SetupNotice").Text?.Contains("确认这份迁移包写入") == true, "target reports committed data");
+                Check(Find<TextBlock>(wizard, "SetupNotice").Text?.Contains("学校数据已迁入") == true, "target reports committed data");
+                Check(Text(preview, "TransferHead").Contains("迁入回执") &&
+                    !Find<TextBlock>(preview, "TransferProgress").IsVisible && string.IsNullOrEmpty(Field(wizard, "SetupPackagePassphrase").Text),
+                    "confirmed receipt clears pending state and package passphrase");
+                Check(!counts.IsExpanded && Ready(wizard, "RetrySetupProviders") &&
+                    !Find<Button>(wizard, "SetupOwnerBrowser").IsVisible && Text(wizard, "SetupProviderStatus").Contains("没能获取"),
+                    "failed provider read offers retry, not an unconfigured state");
                 await Capture(wizard, output, "03-target-receipt-and-owner");
                 Field(wizard, "SetupOwnerUsername").Text = "admin";
+                Click(Find<Button>(wizard, "RetrySetupProviders"));
+                await Until(() => Ready(wizard, "SetupOwnerBrowser") && Ready(wizard, "SetupPrimary"), "retry retrieves provider");
+                Check(Field(wizard, "SetupOwnerUsername").Text == "admin" && !Find<TextBlock>(wizard, "SetupProviderStatus").IsVisible &&
+                    !Find<Button>(wizard, "RetrySetupProviders").IsVisible, "retry preserves local username and clears stale guidance");
+                await Capture(wizard, output, "03a-owner-retry");
                 EnterOwner(wizard);
-                await Until(() => transfer.IsEffectivelyEnabled, "original owner reached target workspace");
+                await Until(() => Find<ComboBox>(main, "SchoolPicker").SelectedItem is School &&
+                    Ready(Find<SchoolOverviewView>(main, "SchoolOverviewWorkspace"), "OpenSchoolOpeningButton"),
+                    "original owner reached target workspace");
                 Check(Find<ComboBox>(main, "SchoolPicker").SelectedItem is School school && school.Id == access.SchoolId,
                     "target preserves the original school ID");
                 Check(!Find<Border>(main, "FirstSchoolClassCard").IsVisible, "restored existing school does not offer creation of a first class");

@@ -152,6 +152,10 @@ async function firstSchoolGateways(origin) {
   const gates = [];
   async function open(kind) {
     const server = createServer((req, res) => {
+      if (kind === 'api' && req.url === '/accounts/oauth/desktop/providers') {
+        res.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify({success: true, data: []}));
+        return;
+      }
       if (kind === 'api' && req.url === '/__oobe/delay-next-declaration') {
         delayNextSplit = true;
         res.writeHead(204).end();
@@ -282,7 +286,16 @@ export async function startTarget({fixtureRunner, kv, binaries}) {
 async function dropImportReply(origin) {
   let dropped = 0, reads = 0;
   let sendReceipt, released;
+  let providerReads = 0;
   const server = createServer((req, res) => {
+    // Fail once after receipt recovery. The owner can retry without re-importing the school.
+    if (released && req.url === '/accounts/oauth/desktop/providers') {
+      if (++providerReads === 1) res.writeHead(503).end();
+      else res.writeHead(200, {'Content-Type': 'application/json'}).end(JSON.stringify({
+        success: true, data: [{id: 'school', name: '学校统一登录'}]
+      }));
+      return;
+    }
     if (req.url === '/__migration-recovery/held') { res.writeHead(sendReceipt ? 204 : 404).end(); return; }
     if (req.url === '/__migration-recovery/release') {
       released = sendReceipt?.();

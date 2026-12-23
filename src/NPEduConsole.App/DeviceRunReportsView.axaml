@@ -7,8 +7,8 @@
       <StackPanel Spacing="4">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
           <StackPanel Spacing="2">
-            <TextBlock Text="运行报告" Classes="label" FontSize="20" />
-            <TextBlock x:Name="RunReportTarget" Classes="label" FontSize="13" TextWrapping="Wrap" />
+            <TextBlock Text="运行报告" Classes="label" FontSize="{x:Static local:ConsoleType.Heading}" />
+            <TextBlock x:Name="RunReportTarget" Classes="label" FontSize="{x:Static local:ConsoleType.Secondary}" TextWrapping="Wrap" />
           </StackPanel>
           <ToggleButton x:Name="ReportLiveToggle"
                         Grid.Column="1"
@@ -25,13 +25,13 @@
         </Grid>
         <Border IsVisible="{Binding IsChecked, ElementName=ReportLiveToggle}" Classes="card" Padding="10,6">
           <StackPanel Spacing="2">
-            <TextBlock x:Name="RunReportDevice" Classes="label" FontSize="13" TextWrapping="Wrap" />
-            <TextBlock x:Name="RunReportLive" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+            <TextBlock x:Name="RunReportDevice" Classes="label" FontSize="{x:Static local:ConsoleType.Secondary}" TextWrapping="Wrap" />
+            <TextBlock x:Name="RunReportLive" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
         <TextBlock x:Name="RunReportFeedback"
                    Classes="muted"
-                   FontSize="12"
+                   FontSize="{x:Static local:ConsoleType.Caption}"
                    TextWrapping="Wrap"
                    AutomationProperties.LiveSetting="Polite" />
       </StackPanel>
@@ -54,7 +54,7 @@
             </Grid>
             <TextBlock Grid.Row="1"
                        Classes="muted"
-                       FontSize="12"
+                       FontSize="{x:Static local:ConsoleType.Caption}"
                        TextWrapping="Wrap"
                        Text="显示最近 20 份。每台设备在服务器保留 30 天内最多 200 份。" />
             <ListBox x:Name="RunReportRows"
@@ -66,8 +66,8 @@
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="local:DeviceRunReportRow">
                   <StackPanel Spacing="2" Margin="4,5">
-                    <TextBlock Text="{Binding Title}" Classes="label" FontSize="13" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Title}" Classes="label" FontSize="{x:Static local:ConsoleType.Secondary}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Subtitle}" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap" />
                   </StackPanel>
                 </DataTemplate>
               </ListBox.ItemTemplate>
@@ -82,12 +82,12 @@
               <TextBlock x:Name="RunReportDetailStatus"
                          IsVisible="False"
                          Classes="muted"
-                         FontSize="12"
+                         FontSize="{x:Static local:ConsoleType.Caption}"
                          TextWrapping="Wrap" />
               <TextBlock x:Name="RunReportSessionTime"
                          IsVisible="False"
                          Classes="muted"
-                         FontSize="12"
+                         FontSize="{x:Static local:ConsoleType.Caption}"
                          TextWrapping="Wrap" />
             </StackPanel>
             <local:DeviceRunReportDetail Grid.Row="1" x:Name="RunReportDetail" />

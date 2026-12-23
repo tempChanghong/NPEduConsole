@@ -1,12 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
              x:Class="NPEduConsole.App.DeviceRunReportDetail">
   <UserControl.Styles>
     <Style Selector="TextBlock">
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.metric">
-      <Setter Property="FontSize" Value="20" />
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Heading}" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource AccentStrongBrush}" />
     </Style>
@@ -14,7 +14,7 @@
       <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
     </Style>
     <Style Selector="TextBlock.caption">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Caption}" />
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
   </UserControl.Styles>
@@ -24,7 +24,7 @@
       <TextBlock x:Name="ReportEmpty" Classes="muted" Text="选择一份运行报告查看详情" />
       <StackPanel x:Name="ReportBody" Spacing="8" IsVisible="False">
         <StackPanel Spacing="3">
-          <TextBlock x:Name="ReportHeading" Classes="label" FontSize="18" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="ReportHeading" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" AutomationProperties.LiveSetting="Polite" />
           <TextBlock x:Name="ReportWindow" Classes="caption" />
         </StackPanel>
         <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="12,7">
@@ -44,7 +44,7 @@
           </Grid>
         </Border>
         <Border x:Name="ReportHintPanel" Background="{DynamicResource WarningTintBrush}" CornerRadius="8" Padding="10,6" IsVisible="False">
-          <TextBlock x:Name="ReportHints" Classes="warn" FontSize="12" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="ReportHints" Classes="warn" FontSize="{x:Static local:ConsoleType.Caption}" AutomationProperties.LiveSetting="Polite" />
         </Border>
         <TextBlock Classes="label" Text="原始采集 · dBFS" />
         <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">

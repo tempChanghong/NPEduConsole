@@ -1,4 +1,3 @@
-using Avalonia.Controls;
 using NPEduConsole.Core;
 
 namespace NPEduConsole.App;
@@ -13,13 +12,11 @@ public sealed partial class MainWindow
         StaffConfigurationView view = null!;
         view = CreateStaffConfigurationView(client, school, termId, document, () => ShowsAcademicPage(view));
         view.ReturnRequested = () => ReturnFromAcademicPage(view);
-        var exit = PushAcademicPage(view, view.CanClose, view.End);
-        await view.StartAsync();
-        return await exit && view.Applied;
+        return await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync) && view.Applied;
     }
 
     private StaffConfigurationView CreateStaffConfigurationView(ConsoleClient client, School school, string? termId,
-        StaffConfigurationDocument? document, Func<bool> visible, Window? owner = null)
+        StaffConfigurationDocument? document, Func<bool> visible)
     {
         var directory = _lastServerFile is null ? null : Path.Combine(Path.GetDirectoryName(_lastServerFile)!, "staff-configuration-requests");
         var view = new StaffConfigurationView(client, school, termId, _staffConfigurationRequests ??= new(directory), document)
@@ -41,15 +38,12 @@ public sealed partial class MainWindow
                 if (!Current()) return;
                 var room = catalog.Workspaces.SingleOrDefault(row => row.Id == target);
                 if (room is null) throw new ConsoleApiException(409, "当前学期已找不到这间教学空间，请重新核对方案。");
-                if (owner is null)
-                    await ShowTeachingPageAsync(client, school, term, target, subject, teacher?.AccountId,
-                        courseGroup: room.Type == "COURSE_GROUP", termName: active.Name);
-                else
-                    await ShowTeachingAsync(client, school, term, target, subject, teacher?.AccountId, room.Type == "COURSE_GROUP", owner);
+                await ShowTeachingPageAsync(client, school, term, target, subject, teacher?.AccountId,
+                    courseGroup: room.Type == "COURSE_GROUP", termName: active.Name);
             }
             else if (issue.Kind is "GRADE_DUTY" or "CLASS_DUTY")
                 await ShowStaffResponsibilitiesAsync(client, school, term, issue.Kind == "GRADE_DUTY" ? "grades" : "classes", target,
-                    teacher?.AccountId, owner, currentTermName: active.Name);
+                    teacher?.AccountId, currentTermName: active.Name);
         }
 
         bool Current() => _client == client && _school == school && visible();

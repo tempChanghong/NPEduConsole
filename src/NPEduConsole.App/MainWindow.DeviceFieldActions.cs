@@ -34,13 +34,11 @@ public sealed partial class MainWindow
             await RestoreDeviceEvidenceSourceAsync(client, school, room, screen.Id, anchor, view.Revoked);
     }
 
-    private async Task<bool> ShowDeviceFieldActionAsync(DeviceFieldActionView view)
+    internal async Task<bool> ShowDeviceFieldActionAsync(DeviceFieldActionView view)
     {
         view.CloseRequested = () => ReturnFromAcademicPage(view);
         view.OpenReportsPage = reports => ShowsAcademicPage(view) ? ShowDeviceRunReportsAsync(reports) : Task.FromResult(false);
-        var returned = PushAcademicPage(view, view.CanClose, view.End);
-        await view.StartAsync();
-        return await returned;
+        return await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync);
     }
 
     private async Task RestoreDeviceEvidenceSourceAsync(ConsoleClient client, School school, Classroom room, string bindingId,

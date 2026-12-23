@@ -11,7 +11,7 @@
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style Selector="TextBlock.record-detail">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Caption}" />
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="MaxLines" Value="2" />
       <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -51,7 +51,7 @@
       <Border x:Name="StudyRecordsPreviewPane" Grid.Column="1" Classes="card" Padding="12" ClipToBounds="True">
         <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-            <TextBlock x:Name="StudyRecordsPreviewTitle" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"
+            <TextBlock x:Name="StudyRecordsPreviewTitle" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold" TextWrapping="Wrap"
                        Text="选择一条记录" AutomationProperties.LiveSetting="Polite" />
             <Button x:Name="StudyRecordsBack" Grid.Column="1" Content="返回列表" Classes="action"
                     IsVisible="False" VerticalAlignment="Top" Click="BackClicked" />

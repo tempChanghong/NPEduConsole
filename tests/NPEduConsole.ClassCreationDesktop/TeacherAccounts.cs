@@ -58,7 +58,7 @@ internal static partial class Program
             Check(StaffText(accounts, "TeacherListMessage").Contains("暂无"), "the empty directory is explicit");
             await CaptureWithFrame(main, output, "01-school-without-term");
             Click(Find<Button>(accounts, "NewTeacherAccountButton"));
-            await CreateInlineTeacher("无学期教师", "no-term-teacher", inWorkspace: true);
+            await CreateInlineTeacher("无学期教师", "no-term-teacher");
             await Until(() => StaffText(accounts, "TeacherDetailName").Contains("no-term-teacher") &&
                 StaffText(accounts, "TeacherDetailLogin") == "从未登录", "created without an active term or class");
             Click(Find<Button>(accounts, "CloseTeacherAccountsButton"));
@@ -81,7 +81,7 @@ internal static partial class Program
             role.SelectedIndex = 1;
             peer.IsChecked = true;
             Click(Find<Button>(teaching, "TeachingNewTeacher"));
-            var create = await WindowOf<TeacherAccountForm>();
+            var create = await AcademicPageAsync<TeacherAccountEditor>(main);
             var save = Find<Button>(create, "TeacherFormSave");
             await Until(() => save.IsEffectivelyVisible && save.IsEffectivelyEnabled, "create form has read school PIN mode");
             var pin = Find<TextBox>(create, "TeacherFormPin");
@@ -361,7 +361,6 @@ internal static partial class Program
             {
                 if (desktop.Windows.LastOrDefault(window => window.IsVisible) is { } window)
                 {
-                    if (window is TeacherAccountForm) Find<TextBox>(window, "TeacherFormPin").Clear();
                     foreach (var editor in main.GetVisualDescendants().OfType<TeacherAccountEditor>())
                         Find<TextBox>(editor, "TeacherFormPin").Clear();
                     await Capture(window, output, "failure");
@@ -370,10 +369,10 @@ internal static partial class Program
             finally { Finish(error.ToString(), 1); }
         }
 
-        async Task CreateInlineTeacher(string name, string username, bool inWorkspace = false)
+        async Task CreateInlineTeacher(string name, string username)
         {
-            var compatibilityWindow = inWorkspace ? null : await WindowOf<TeacherAccountForm>();
-            var form = compatibilityWindow?.View ?? await AcademicPageAsync<TeacherAccountEditor>(main);
+            var form = await AcademicPageAsync<TeacherAccountEditor>(main);
+            Check(desktop.Windows.Count(w => w.IsVisible) == 1, "teacher creation stays inside the main window");
             var submit = Find<Button>(form, "TeacherFormSave");
             await Until(() => submit.IsEffectivelyEnabled && submit.IsEffectivelyVisible, "ready to create " + username);
             Find<TextBox>(form, "TeacherFormName").Text = name;
@@ -399,7 +398,7 @@ internal static partial class Program
                 finally { File.Delete(file); }
                 Click(Find<Button>(form, "TeacherFormClose"));
             }
-            await Until(() => !(compatibilityWindow?.IsVisible ?? form.IsEffectivelyVisible) && form.Receipt?.Account.Username == username,
+            await Until(() => !form.IsEffectivelyVisible && form.Receipt?.Account.Username == username,
                 "confirmed " + username);
         }
 
@@ -408,7 +407,7 @@ internal static partial class Program
             var opener = Find<Button>(main, entry);
             await Until(() => opener.IsEffectivelyVisible && opener.IsEffectivelyEnabled, "responsibility entry " + entry);
             Click(opener);
-            var staff = await WindowOf<StaffResponsibilitiesWindow>();
+            var staff = await AcademicPageAsync<StaffResponsibilitiesView>(main);
             var candidates = Find<ComboBox>(staff, "StaffTeacherPicker");
             await Until(() => candidates.IsEffectivelyEnabled && candidates.Items.Cast<StaffTeacher>().Any(row => row.Id == access.SameNameId), "original responsibility candidates ready");
             candidates.SelectedItem = candidates.Items.Cast<StaffTeacher>().Single(row => row.Id == access.SameNameId);
@@ -426,11 +425,6 @@ internal static partial class Program
             await Until(() => !staff.IsVisible, "responsibility window closed");
         }
 
-        async Task<T> WindowOf<T>() where T : Window
-        {
-            await Until(() => desktop.Windows.OfType<T>().Any(window => window.IsVisible), typeof(T).Name + " opens");
-            return desktop.Windows.OfType<T>().Single(window => window.IsVisible);
-        }
 
         async Task Signal(string step)
         {

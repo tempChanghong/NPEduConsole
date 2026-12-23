@@ -92,6 +92,13 @@ internal static partial class Program
             Check(PlanRows(plan).Count(row => row.Title == "周老师") == 2 && PlanRows(plan).Any(row => row.Teacher?.Username == "staff-same-b"),
                 "同名教师由真实短账号区分");
             await CaptureWithFrame(main, output, "01-wide-teaching-and-duty-conflicts");
+            var planSearch = Find<TextBox>(plan, "StaffPlanSearch");
+            planSearch.Text = "周老师 staff-same-b";
+            await Until(() => PlanRows(plan) is [{ Teacher.Username: "staff-same-b" }], "按姓名和短账号组合定位");
+            planSearch.Clear();
+            await Until(() => PlanRows(plan).Length == 3, "清空后显示全表");
+            Click(Find<Button>(plan, "StaffPlanFilter"));
+            Check(PlanRows(plan) is [{ Teacher.Username: "staff-same-a" }] && !Ready(plan, "StaffPlanSave"), "只看阻断保留整批保存限制");
 
             main.Width = 840;
             main.Height = 480;
@@ -109,13 +116,15 @@ internal static partial class Program
             await Until(() => PlanAction(plan, "StaffPlanResolve-CLASS_DUTY") is { IsEffectivelyEnabled: true } &&
                 PlanAction(plan, "StaffPlanResolve-TEACHING") is null, "任课返回后重读，仍在原教师，只剩岗位冲突");
             Click(PlanAction(plan, "StaffPlanResolve-CLASS_DUTY")!);
-            var duty = await WindowOf<StaffResponsibilitiesWindow>();
+            var duty = await AcademicPageAsync<StaffResponsibilitiesView>(main);
             await Until(() => Text(duty, "StaffHeading").Contains("高二（7）班") && Text(duty, "StaffScope").Contains(fixture.TermName), "岗位冲突直达该学期原班");
             await Signal("duty");
             Click(Find<Button>(duty, "StaffClose"));
             await Until(() => Find<CheckBox>(plan, "StaffPlanApprove").IsEffectivelyEnabled && Find<CheckBox>(plan, "StaffPlanApprove").IsVisible &&
                 Text(plan, "StaffPlanSummary").Contains("0 个阻断"), "岗位返回后自动重预览并保持选中教师");
             Check(Find<ListBox>(plan, "StaffPlanRows").SelectedItem is StaffPlanRow { Teacher.Username: "staff-same-a" }, "冲突处理返回同一教师");
+            Check(!Find<Button>(plan, "StaffPlanFilter").IsVisible && PlanRows(plan).Length == 3,
+                "解除最后一项阻断后恢复完整方案");
             await CaptureWithFrame(main, output, "03-narrow-verified-teacher");
             await Signal("changed");
             Submit(plan);
@@ -159,17 +168,17 @@ internal static partial class Program
             var teacherAccounts = await AcademicPageAsync<TeacherAccountsView>(main);
             await Until(() => Ready(teacherAccounts, "TeacherAccountBulk"), "教师账号的原批量分配入口可达");
             Click(Find<Button>(teacherAccounts, "TeacherAccountBulk"));
-            var teacherBulk = await WindowOf<TeacherAllocationWindow>();
-            await Until(() => Ready(teacherBulk.View, "AllocationJson"), "批量分配旧窗口已读取作用域");
-            teacherBulk.View.LoadAllocationText(await File.ReadAllTextAsync(fixture.SavedInput), legacy: true);
-            Click(Find<Button>(teacherBulk.View, "AllocationOpenStaffConfiguration"));
-            await Until(() => teacherBulk.GetVisualDescendants().OfType<StaffConfigurationView>().Any(view => Ready(view, "StaffPlanPreview")),
+            var teacherBulk = await AcademicPageAsync<TeacherAllocationView>(main);
+            await Until(() => Ready(teacherBulk, "AllocationJson"), "批量分配页已读取作用域");
+            teacherBulk.LoadAllocationText(await File.ReadAllTextAsync(fixture.SavedInput), legacy: true);
+            Click(Find<Button>(teacherBulk, "AllocationOpenStaffConfiguration"));
+            await Until(() => main.GetVisualDescendants().OfType<StaffConfigurationView>().Any(view => Ready(view, "StaffPlanPreview")),
                 "从账户批量入口切专页，沿用原窗口并等明确确认");
-            var embedded = teacherBulk.GetVisualDescendants().OfType<StaffConfigurationView>().Single();
-            Check(TopLevel.GetTopLevel(embedded) == teacherBulk && !teacherBulk.View.IsEffectivelyVisible, "账户批量入口沿用原宿主");
+            var embedded = main.GetVisualDescendants().OfType<StaffConfigurationView>().Single();
+            Check(TopLevel.GetTopLevel(embedded) == main && !teacherBulk.IsEffectivelyVisible, "账户批量入口沿用原宿主");
             Click(Find<Button>(embedded, "StaffPlanClose"));
-            await Until(() => teacherBulk.View.IsEffectivelyVisible && Ready(teacherBulk.View, "AllocationJson"), "旧批量窗口可返回普通教师表");
-            Click(Find<Button>(teacherBulk.View, "AllocationClose"));
+            await Until(() => teacherBulk.IsEffectivelyVisible && Ready(teacherBulk, "AllocationJson"), "批量分配页可返回普通教师表");
+            Click(Find<Button>(teacherBulk, "AllocationClose"));
             Click(Find<Button>(teacherAccounts, "CloseTeacherAccountsButton"));
 
             plan = await OpenAsync();
@@ -267,11 +276,6 @@ internal static partial class Program
             return view;
         }
 
-        async Task<T> WindowOf<T>() where T : Window
-        {
-            await Until(() => desktop.Windows.OfType<T>().Any(window => window.IsVisible), typeof(T).Name);
-            return desktop.Windows.OfType<T>().Single(window => window.IsVisible);
-        }
 
         async Task Signal(string action)
         {

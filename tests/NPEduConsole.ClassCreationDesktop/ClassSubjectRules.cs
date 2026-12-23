@@ -61,6 +61,12 @@ internal static partial class Program
             await SelectRule(rules, access.PhysicsId);
             Check(Text(rules, "RulesRelations").Contains("物理 A1"), "原物理 A1 可核对");
             await CaptureWithFrame(main, output, "01-wide-spring-rules");
+            await PressScoped(rules, "RulesPreset");
+            var presetPicker = Find<ComboBox>(rules, "PresetKind");
+            presetPicker.SelectedIndex = 2;
+            await PressScoped(rules, "PresetCancel");
+            Check(Find<Button>(rules, "RulesPreset").IsFocused && !Find<Grid>(rules, "PresetPane").IsVisible,
+                "取消预设回到原按钮");
             await ApplyPreset(0, ["RULE-PHY"], switchFromSingle: true);
             await CheckDraft(access.PhysicsId, "走班教学 · 必修");
             await CheckDraft(access.ChineseId, "随行政班 · 选修");
@@ -261,11 +267,11 @@ internal static partial class Program
 
             SelectTerm(access.SpringId);
             await PressScoped(termWindow, "TermStatusActivate");
-            var status = await Opened<TermStatusWindow>();
+            var status = await AcademicPageAsync<TermStatusView>(main);
             await PressScoped(status, "StatusCommit");
             await Until(() => Text(status, "StatusAfterLabel") == "服务器确认的结果", "正式启用春季");
             await Signal("active");
-            await Capture(status, output, "05-spring-activated");
+            await CaptureWithFrame(main, output, "05-spring-activated");
             await PressScoped(status, "StatusBack");
             await Until(() => !status.IsVisible &&
                 termList.Items.OfType<ManagedAcademicTerm>().Any(row => row.Id == access.SpringId && row.Status == "ACTIVE"),
@@ -311,22 +317,29 @@ internal static partial class Program
             async Task ApplyPreset(int preset, string[] codes, bool switchFromSingle = false)
             {
                 await PressScoped(rules, "RulesPreset");
-                await Until(() => desktop.Windows.Any(window => window.IsVisible && window.Title == "授课方式预设"), "打开预设弹窗");
-                var modal = desktop.Windows.Single(window => window.IsVisible && window.Title == "授课方式预设");
-                var kind = modal.GetVisualDescendants().OfType<ComboBox>().First();
-                var fixedSubjects = modal.GetVisualDescendants().OfType<ListBox>().Single();
+                var pane = Find<Grid>(rules, "PresetPane");
+                await Until(() => pane.IsEffectivelyVisible, "在规则页选择预设");
+                Check(desktop.Windows.Count(window => window.IsVisible) == 1, "预设留在主窗口");
+                var kind = Find<ComboBox>(rules, "PresetKind");
+                var fixedSubjects = Find<ListBox>(rules, "PresetSubjects");
                 kind.SelectedIndex = switchFromSingle ? 1 : preset;
+                if (preset == 2)
+                {
+                    Check(Text(rules, "PresetHelp").Contains("不开设"), "三科定班说明其他科目不开设");
+                    Check(!Find<Button>(rules, "PresetApply").IsEnabled, "未选够三科不能填入草稿");
+                    await Capture(main, output, "01b-inline-preset");
+                }
                 foreach (var code in codes)
                     fixedSubjects.SelectedItems!.Add(fixedSubjects.Items.Cast<object>().Single(item => item.ToString()!.Contains(code)));
                 if (switchFromSingle)
                 {
                     kind.SelectedIndex = preset;
-                    Check(!fixedSubjects.IsEffectivelyVisible && fixedSubjects.SelectedItems?.Count == 1, "切换预设只隐藏此前选择");
+                    Check(!fixedSubjects.IsEffectivelyVisible && fixedSubjects.SelectedItems?.Count == 0, "切换预设清除此前选择");
                 }
-                var apply = modal.GetVisualDescendants().OfType<Button>().Single(button => button.Content?.ToString() == "应用到草稿");
+                var apply = Find<Button>(rules, "PresetApply");
                 await Until(() => apply.IsEffectivelyEnabled, "有效预设可以应用到草稿");
                 Click(apply);
-                await Until(() => !modal.IsVisible, "应用预设后回到整班规则");
+                await Until(() => !pane.IsVisible && Find<Button>(rules, "RulesPreset").IsFocused, "应用预设后回到整班规则");
             }
             async Task<(GradeTeachingPlanView, ClassSubjectRulesView)> OpenRules(TermPreparationView owner)
             {
@@ -357,11 +370,6 @@ internal static partial class Program
         {
             using var response = await control.PostAsync("/fixture/class-rules/" + step, null);
             if (!response.IsSuccessStatusCode) throw new InvalidOperationException(step + " → " + await response.Content.ReadAsStringAsync());
-        }
-        async Task<T> Opened<T>(T? exclude = null) where T : Window
-        {
-            await Until(() => desktop.Windows.OfType<T>().Any(window => window.IsVisible && window != exclude), "打开 " + typeof(T).Name);
-            return desktop.Windows.OfType<T>().Single(window => window.IsVisible && window != exclude);
         }
         async Task<ClassSubjectRulesView> RulesWorkspace()
         {

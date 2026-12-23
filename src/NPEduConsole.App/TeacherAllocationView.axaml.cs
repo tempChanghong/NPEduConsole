@@ -49,19 +49,20 @@ public sealed partial class TeacherAllocationView : UserControl
     internal bool ReturningWithDraft => _dirty && !_allowClose && Pending is null;
     internal Guid? RecoveryId { get; init; }
     internal Func<Guid, string?, string?, bool, Task>? OpenPendingRequest { get; set; }
-    internal Func<Task>? OpenTeaching { get; set; }
+    internal Func<string, string, string?, string, bool, Task>? OpenTeaching { get; set; }
     internal Func<StaffConfigurationDocument, string, Task<bool>>? OpenStaffConfiguration { get; set; }
     internal Action? CloseRequested { get; set; }
-    private Window HostWindow => (Window)TopLevel.GetTopLevel(this)!;
+    private MainWindow HostWindow => (MainWindow)TopLevel.GetTopLevel(this)!;
 
     internal static void EndSession(ConsoleClient client)
     {
         Requests.Remove(client);
-        TeacherAccessWindow.Forget(client);
+        TeacherAccessView.Forget(client);
     }
 
     internal static void ForgetPending(ConsoleClient client, string schoolId)
     {
+        TeacherAccessView.Forget(client, schoolId);
         if (!Requests.TryGetValue(client, out var requests)) return;
         foreach (var request in requests.Values.Where(row => row.SchoolId == schoolId).ToArray()) requests.Remove(request.Id);
     }
@@ -77,12 +78,11 @@ public sealed partial class TeacherAllocationView : UserControl
     }
 
     internal Action<ConsoleApiException>? SessionExpired { get; set; }
-    internal Func<Window, Task<bool>>? OpenSchoolProfile { get; set; }
+    internal Func<Task<bool>>? OpenSchoolProfile { get; set; }
     internal Uri? LegacyWebLink { get; set; }
     internal string? AllocatedAccountId { get; private set; }
     internal string? InitialInvitationId { get; set; }
     internal bool AccessChanged { get; private set; }
-    internal (string TermId, string WorkspaceId, string? SubjectId, string AccountId, bool IsGroup)? TeachingTarget { get; private set; }
 
     public TeacherAllocationView() => InitializeComponent();
 
@@ -150,6 +150,7 @@ public sealed partial class TeacherAllocationView : UserControl
     internal bool CanClose()
     {
         if (_writing) return false;
+        DismissInline(restoreFocus: false);
         if (!ReturningWithDraft) return true;
         _discard = true;
         Status("还有未保存的教师表。可继续编辑，或放弃草稿后返回。");
@@ -164,10 +165,7 @@ public sealed partial class TeacherAllocationView : UserControl
         _closed = true;
         _staffConfigurationFile = null;
         ClearPinDeliveries();
-        _archiveInvitationConfirmation?.Close();
-        _targetedAccess?.CloseForScopeChange();
-        _pasteDialog?.Close();
-        _retryPinDialog?.Close();
+        DismissInline(restoreFocus: false);
         _lifetime.Cancel();
         _lifetime.Dispose();
         foreach (var row in _teachers) row.Pin = "";
@@ -285,7 +283,7 @@ public sealed partial class TeacherAllocationView : UserControl
         if (OpenSchoolProfile is not { } open || Pending is not null) return;
         await RunAsync(async () =>
         {
-            if (!await open(HostWindow) || _closed) return;
+            if (!await open() || _closed) return;
             ClearReview();
             await LoadAsync(_catalog?.TermId, _catalog?.GradeId, _catalog is {TermId: null});
             Status("学校登录方式已重新核对，原教师表保留。请重新预览草稿。");
@@ -295,29 +293,31 @@ public sealed partial class TeacherAllocationView : UserControl
 
     internal void LoadAllocationText(string text, bool legacy)
     {
-        _staffConfigurationFile = null;
         TeacherAllocationDocument? file;
         try { file = legacy ? TeacherAllocationDocumentReader.ReadLegacy(text, Mode) : null; }
         catch (StaffConfigurationFileException error)
         {
+            _staffConfigurationFile = null;
             _unsupportedFile = error.Message;
             _rejectedTarget = null;
             OfferStaffConfiguration(text);
             ClearReview();
-            Status("未导入此文件，原教师表已保留。");
+            Status("文件未导入，当前教师表已保留。");
             Render();
             return;
         }
+        // Parse first so a rejected paste leaves the previous file and its review state intact.
+        var rows = file?.Teachers ?? TeacherAllocationDocumentReader.ReadColumns(text, Mode);
+        _staffConfigurationFile = null;
         _unsupportedFile = null;
         if (file is not null && TargetDifferences(file.Target).Length > 0)
         {
             _rejectedTarget = file.Target;
             ClearReview();
-            Status("文件目标有差异，原来的教师表已保留。");
+            Status("文件范围不匹配，当前教师表已保留。");
             Render();
             return;
         }
-        var rows = file?.Teachers ?? TeacherAllocationDocumentReader.ReadColumns(text, Mode);
         _fileTarget = file?.Target;
         _rejectedTarget = null;
         SetTable(rows, dirty: true);
@@ -352,19 +352,22 @@ public sealed partial class TeacherAllocationView : UserControl
         _unsupportedFile = null;
         _staffConfigurationFile = null;
         _rejectedTarget = null;
-        Status("已保留打开文件前的教师表，请按当前目标重新预览。");
+        Status("已返回教师表，请重新预览。");
         Render();
     }
+
+    internal Func<Task<IStorageFile?>>? SelectAllocationFile { get; set; }
 
     private async void OpenJsonClicked(object? sender, RoutedEventArgs args)
     {
         if (!CanEdit || TopLevel.GetTopLevel(this)?.StorageProvider is not { } storage) return;
         await RunAsync(async () =>
         {
-            var files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions {Title = "打开旧教师分配 JSON",
-                AllowMultiple = false, FileTypeFilter = [new("教师分配 JSON") {Patterns = ["*.json"]}]});
-            if (files.Count != 1 || _closed) return;
-            await using var stream = await files[0].OpenReadAsync();
+            var file = SelectAllocationFile is { } select ? await select() :
+                (await storage.OpenFilePickerAsync(new FilePickerOpenOptions {Title = "打开旧教师分配 JSON",
+                    AllowMultiple = false, FileTypeFilter = [new("教师分配 JSON") {Patterns = ["*.json"]}]})).SingleOrDefault();
+            if (file is null || _closed) return;
+            await using var stream = await file.OpenReadAsync();
             using var reader = new StreamReader(stream);
             var buffer = new char[OrganizationImportDocumentReader.MaximumCharacters + 1];
             try
@@ -461,6 +464,8 @@ public sealed partial class TeacherAllocationView : UserControl
         AllocationDifferences.ItemsSource = rows;
         AllocationDifferences.SelectedItem = rows.FirstOrDefault(row => row.Key == previous) ?? rows.FirstOrDefault();
         AllocationLocate.IsEnabled = rows.Length > 0;
+        AllocationReviewEmpty.IsVisible = rows.Length == 0;
+        AllocationApprove.Content = filter == 0 ? "我已核对本批账号及每项访问变化" : "我已核对整批变更，包括未显示的项目";
         var stale = _reviewRows.Count(row => row.NeedsReview);
         AllocationCounts.Text = $"新增 {_reviewRows.Count(row => row.Action == "ADD")} · 变更 {_reviewRows.Count(row => row.Action is "CHANGE" or "REMOVE")} · 阻断 {_reviewRows.Count(row => row.Action == "BLOCK")}" +
             (stale == 0 ? "" : $" · 待复核 {stale}");
@@ -633,7 +638,6 @@ public sealed partial class TeacherAllocationView : UserControl
             if (error.StatusCode == 403)
             {
                 ForgetPending(_client, _school.Id);
-                TeacherAccessWindow.Forget(_client, _school.Id);
                 Pending = null;
                 _rescope = true;
                 _catalog = null;
@@ -649,7 +653,7 @@ public sealed partial class TeacherAllocationView : UserControl
             if (!_archivedCorrection && _catalog is null && Pending is null && error.StatusCode is (404 or 426) && LegacyWebLink is not null)
             {
                 AllocationLegacyWeb.IsVisible = true;
-                Status("当前 KV 版本未提供这项桌面邮箱分配，可从兼容网页继续。");
+                Status("当前服务器暂不支持在客户端分配邮箱账号。可在网页继续。");
                 return;
             }
             if (!_closed) Status(Pending is null ? error.Message : "服务器回执暂不可读。请重试只读核对。");
@@ -678,8 +682,17 @@ public sealed partial class TeacherAllocationView : UserControl
             Stage.Review => "核对差异", Stage.Receipt => "分配结果",
             Stage.ByTeacher => "按教师查", Stage.BySpace => "按班查", _ => "录入教师表"
         };
-        AllocationEditLayout.IsVisible = editing && !pending;
+        AllocationPendingCard.IsVisible = pending;
+        if (pending)
+        {
+            AllocationStageLabel.Text = "待核对回执";
+            AllocationPendingHint.Text = _retryMissingReceipt
+                ? "暂未查到原回执。重试会使用原申请编号和原教师表。"
+                : "请先读取原申请的回执。核对完成前，请勿重复导入。";
+        }
+        AllocationEditLayout.IsVisible = editing && !pending && !HasDocumentConflict;
         AllocationReviewLayout.IsVisible = reviewing && !pending;
+        AllocationTeacherDirectoryLayout.IsEnabled = AllocationSpaceDirectoryLayout.IsEnabled = !_busy && !_discard;
         AllocationTeacherDirectoryLayout.IsVisible = _stage == Stage.ByTeacher && !pending;
         AllocationSpaceDirectoryLayout.IsVisible = _stage == Stage.BySpace && !pending;
         AllocationReceiptLayout.IsVisible = _stage == Stage.Receipt && !pending;
@@ -696,6 +709,8 @@ public sealed partial class TeacherAllocationView : UserControl
         var differences = (_rejectedTarget ?? _fileTarget) is { } target ? TargetDifferences(target) : [];
         var conflict = HasDocumentConflict;
         AllocationTargetNotice.IsVisible = editing && conflict && !pending;
+        if (!AllocationTargetNotice.IsVisible) AllocationConflictScroll.Offset = default;
+        AllocationConflictTitle.Text = _unsupportedFile is not null ? "请核对文件类型" : "请核对导入范围";
         AllocationTargetDetails.Text = _unsupportedFile ?? (differences.Length > 0 ? string.Join("\n", differences) + "\n请换文件，或调整所选目标后重新打开。" :
             "目标已匹配。请重新打开刚才的文件，或保留原草稿。");
         AllocationKeepTable.IsVisible = _rejectedTarget is not null || _unsupportedFile is not null;
@@ -723,11 +738,15 @@ public sealed partial class TeacherAllocationView : UserControl
         AllocationByTeacher.IsVisible = showDirectories && _stage != Stage.ByTeacher;
         AllocationBySpace.IsVisible = showDirectories && _stage != Stage.BySpace;
         AllocationSchoolProfile.IsVisible = !_discard && !pending && editing && OpenSchoolProfile is not null;
-        AllocationFooter.Text = $"{_teachers.Count} 位教师 · {_teachers.Sum(row => row.Access.Count)} 项分配";
+        AllocationFooter.Text = directory ? DirectoryCount() : $"{_teachers.Count} 位教师 · {_teachers.Sum(row => row.Access.Count)} 项分配";
         RenderReceiptActions();
         UpdatePendingActions();
         UpdateAccessPendingActions();
     }
+
+    private string DirectoryCount() => _stage == Stage.ByTeacher
+        ? $"教师与邀请 · {AllocationDirectoryTeachers.ItemCount} 条"
+        : $"教学空间 · {AllocationDirectorySpaces.ItemCount} 个";
 
     private bool HasDocumentConflict => _unsupportedFile is not null || _rejectedTarget is not null || _fileTarget is { } target && TargetDifferences(target).Length > 0;
 
@@ -755,6 +774,6 @@ public sealed partial class TeacherAllocationView : UserControl
 
     private void OpenLegacyWebClicked(object? sender, RoutedEventArgs args)
     {
-        if (LegacyWebLink is { } link && !SchoolAdminBrowser.Open(link)) Status("浏览器未能打开，请从旧网页的「教师分配」继续。");
+        if (LegacyWebLink is { } link && !SchoolAdminBrowser.Open(link)) Status("无法打开浏览器。请在网页学校管理中选择「教师分配」。");
     }
 }

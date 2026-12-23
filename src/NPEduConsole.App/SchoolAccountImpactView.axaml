@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
              x:Class="NPEduConsole.App.SchoolAccountImpactView" KeyDown="ViewKeyDown">
   <UserControl.Styles>
     <Style Selector="Border.impact-row">
@@ -11,14 +11,14 @@
       <Setter Property="Margin" Value="0,0,0,6" />
     </Style>
     <Style Selector="TextBlock.impact-scope">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Caption}" />
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
   </UserControl.Styles>
 
   <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
     <StackPanel Spacing="2">
-      <TextBlock x:Name="SchoolAccountImpactTitle" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"
+      <TextBlock x:Name="SchoolAccountImpactTitle" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold" TextWrapping="Wrap"
                  AutomationProperties.LiveSetting="Polite" />
       <TextBlock x:Name="SchoolAccountImpactScope" Classes="muted impact-scope" TextWrapping="Wrap" />
     </StackPanel>

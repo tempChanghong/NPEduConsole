@@ -32,13 +32,13 @@
     <Style Selector="Window[IsExtendedIntoWindowDecorations=True] Border.shell-top">
       <Setter Property="Padding" Value="16,0,154,0"/>
     </Style>
-    <Style Selector="Grid.compact TextBlock#AccountName">
+    <Style Selector="Grid.condensed TextBlock#AccountName">
       <Setter Property="IsVisible" Value="False"/>
     </Style>
-    <Style Selector="Grid.compact local|ShellObjectPicker TextBlock#TriggerText, Grid.compact local|ShellObjectPicker Border.keyhint">
+    <Style Selector="Grid.condensed local|ShellObjectPicker TextBlock#TriggerText, Grid.condensed local|ShellObjectPicker Border.keyhint">
       <Setter Property="IsVisible" Value="False"/>
     </Style>
-    <Style Selector="Border.single-screen Button.class-screen-entry, Border.single-screen TextBlock.class-screen-name, TextBlock.screen-devices-heading">
+    <Style Selector="Border.single-screen WrapPanel.class-screen-actions, Border.single-screen Button.class-screen-entry, Border.single-screen TextBlock.class-screen-name, TextBlock.screen-devices-heading">
       <Setter Property="IsVisible" Value="False" />
     </Style>
     <Style Selector="Border.single-screen TextBlock.screen-devices-heading">
@@ -46,6 +46,16 @@
     </Style>
     <Style Selector="TextBlock.school-server-warning">
       <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="Button.chrome">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Padding" Value="5,3"/>
+      <Setter Property="MinHeight" Value="34"/>
+    </Style>
+    <Style Selector="Button.chrome:focus-visible /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
     </Style>
     <Style Selector="Button.shell-nav">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -74,8 +84,8 @@
       <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
     </Style>
     <Style Selector="Button.shell-nav.current /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentTintBrush}" />
       <Setter Property="Foreground" Value="{DynamicResource AccentStrongBrush}" />
     </Style>
     <Style Selector="Button.shell-nav TextBlock.shell-label">
@@ -84,18 +94,35 @@
     <Style Selector="Grid.nav-content">
       <Setter Property="ColumnSpacing" Value="10" />
     </Style>
-    <Style Selector="Grid.compact Grid.nav-content">
+    <Style Selector="Grid.rail Grid.nav-content">
       <Setter Property="ColumnSpacing" Value="0" />
     </Style>
     <Style Selector="Button.shell-nav.current TextBlock.shell-label">
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
-    <Style Selector="Grid.compact :is(Control).shell-label">
+    <Style Selector="Grid.rail :is(Control).shell-label">
       <Setter Property="IsVisible" Value="False" />
     </Style>
-    <Style Selector="Grid.compact Button.shell-nav">
+    <Style Selector="Grid.rail Button.shell-nav">
       <Setter Property="HorizontalContentAlignment" Value="Center" />
-      <Setter Property="Padding" Value="0,6" />
+      <Setter Property="Padding" Value="0,2" />
+    </Style>
+    <Style Selector="Grid.rail.tall Button.shell-nav">
+      <Setter Property="MinHeight" Value="60" />
+    </Style>
+    <Style Selector="Grid.rail.tall TextBlock.rail-label">
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Caption}"/>
+    </Style>
+    <Style Selector="TextBlock.rail-label">
+      <Setter Property="IsVisible" Value="False" />
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.CompactCaption}" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Grid.rail TextBlock.rail-label">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Button.shell-nav.current TextBlock.shell-label, Button.shell-nav.current TextBlock.rail-label">
+      <Setter Property="Foreground" Value="{DynamicResource AccentStrongBrush}" />
     </Style>
   </Window.Styles>
   <Grid Background="{DynamicResource CanvasBrush}">
@@ -104,22 +131,24 @@
               BorderThickness="0,0,0,1" WindowDecorationProperties.ElementRole="TitleBar">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <Image Source="/Assets/Branding/npeduconsole-64.png" Width="25" Height="25" />
-            <TextBlock Text="NPEduConsole" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <local:ConsoleMark Width="25" Height="25" />
+            <TextBlock Text="NPEduConsole" FontSize="{x:Static local:ConsoleType.Emphasis}" FontWeight="SemiBold" VerticalAlignment="Center" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-            <Button x:Name="OpenFirstSchoolSetup" Background="Transparent" WindowDecorationProperties.ElementRole="User"
-                    Content="首次配置学校服务器" Click="OpenFirstSchoolSetupClicked"/>
             <Button x:Name="OpenServerStatusButton" Background="Transparent" WindowDecorationProperties.ElementRole="User"
-                    Content="运维诊断" Click="OpenServerStatusClicked"/>
+                    Content="运维诊断" Click="OpenServerStatusClicked" ToolTip.Tip="使用监控凭据检查服务器状态"/>
           </StackPanel>
         </Grid>
       </Border>
       <ScrollViewer x:Name="LoginView" Grid.Row="1" Background="{DynamicResource LoginCanvasBrush}"
                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="LoginForm" MaxWidth="416" Margin="28,32" Spacing="17" VerticalAlignment="Center">
+        <Border x:Name="LoginCard" Classes="card" MaxWidth="484" VerticalAlignment="Center" Margin="18,20" Padding="0">
+          <StackPanel x:Name="LoginForm" Margin="32,30" Spacing="16">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Text="管理员登录" FontSize="30" FontWeight="SemiBold" Margin="0,0,0,3"/>
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="10">
+                <local:ConsoleMark Width="30" Height="30"/>
+                <TextBlock Text="管理员登录" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
+              </StackPanel>
               <Button x:Name="OpenOwnerRecoveryButton" Grid.Column="1" Content="忘记所有者 PIN"
                       VerticalAlignment="Center" Classes="server-link" Click="OpenOwnerRecoveryClicked"
                       AutomationProperties.AutomationId="OpenOwnerRecoveryButton" />
@@ -145,7 +174,7 @@
               </local:FormField>
             </Grid>
             <local:FormField x:Name="LocalPasswordLoginFields" Header="密码">
-              <TextBox x:Name="Password" PasswordChar="●" AutomationProperties.Name="密码" />
+              <TextBox x:Name="Password" PasswordChar="●" IsUndoEnabled="False" AutomationProperties.Name="密码" />
             </local:FormField>
             <Border x:Name="LoginFeedback" IsVisible="False" CornerRadius="8" Padding="12,9">
               <TextBlock x:Name="LoginMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
@@ -154,138 +183,220 @@
             <Button x:Name="LoginButton" Classes="action accent" MinHeight="42" Content="登录" Click="LoginClicked"
                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,4,0,0" />
             <local:DesktopOAuthLoginView x:Name="BrowserLogin" IsVisible="False" />
-        </StackPanel>
+            <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,5,0,0">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="首次配置学校服务器" Classes="muted" VerticalAlignment="Center"/>
+                <Button x:Name="OpenFirstSchoolSetup" AutomationProperties.AutomationId="OpenFirstSchoolSetup" Grid.Column="1" Classes="server-link" Content="建校或迁入"
+                        AutomationProperties.Name="新建学校或从迁移包恢复" Click="OpenFirstSchoolSetupClicked"/>
+              </Grid>
+            </Border>
+          </StackPanel>
+        </Border>
       </ScrollViewer>
       <local:SchoolConnectionSetupView x:Name="SchoolConnectionSetup" Grid.Row="1" IsVisible="False"/>
       <local:OwnerRecoveryView x:Name="OwnerRecovery" Grid.Row="1" IsVisible="False"/>
+      <ContentControl x:Name="LoginDiagnosticsHost" Grid.Row="1" IsVisible="False"
+                      HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
       <ContentControl x:Name="SchoolSetupHost" Grid.Row="1" IsVisible="False"
                       HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
 
     </Grid>
-    <Grid x:Name="Workspace" ColumnDefinitions="184,*" IsVisible="False" SizeChanged="ShellSizeChanged">
-      <Border Background="{DynamicResource SidebarBrush}" Padding="10,18,10,13">
-        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="24">
-          <StackPanel Orientation="Horizontal" Spacing="8" Margin="7,0,0,0" VerticalAlignment="Center" Background="Transparent" WindowDecorationProperties.ElementRole="TitleBar">
-            <Image Source="/Assets/Branding/npeduconsole-64.png" Width="29" Height="29" />
-            <TextBlock Classes="shell-label" Text="NPEduConsole" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
-          </StackPanel>
-          <StackPanel Grid.Row="1" Spacing="6">
-          <Button x:Name="OpenSchoolOverviewButton" Classes="shell-nav" Click="SchoolOverviewClicked" IsEnabled="False"
-                  AutomationProperties.Name="学校总览" ToolTip.Tip="学校总览">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24">
-                <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
-                <Path Classes="shell-glyph" Data="{StaticResource OverviewGlyph}" />
-              </Grid>
-              <TextBlock Grid.Column="1" Classes="shell-label" Text="学校总览" />
-            </Grid>
-          </Button>
-          <Button x:Name="OpenClassWorkspaceButton" Classes="shell-nav" Click="OpenClassWorkspaceClicked" IsEnabled="False"
-                  AutomationProperties.Name="班级与教务" ToolTip.Tip="班级与教务">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24">
-                <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
-                <Path Classes="shell-glyph" Data="{StaticResource TeachingGlyph}" />
-              </Grid>
-              <TextBlock Grid.Column="1" Classes="shell-label" Text="班级与教务" />
-            </Grid>
-          </Button>
-          <Button x:Name="OpenDeviceDirectoryButton" Classes="shell-nav" Click="OpenDeviceDirectoryClicked" IsEnabled="False"
-                  AutomationProperties.Name="教室设备" ToolTip.Tip="教室设备">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24">
-                <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
-                <Path Classes="shell-glyph" Data="{StaticResource ScreenGlyph}" />
-              </Grid>
-              <TextBlock Grid.Column="1" Classes="shell-label" Text="教室设备" />
-            </Grid>
-          </Button>
-          </StackPanel>
-          <StackPanel Grid.Row="3" Spacing="5">
-          <Border Height="1" Background="{DynamicResource LineBrush}" Margin="7,0,7,5" />
-          <Button x:Name="OpenSchoolManagementAccountsButton" Classes="shell-nav" Click="SchoolManagementAccountsClicked"
-                  IsEnabled="False" AutomationProperties.Name="账号与权限" ToolTip.Tip="账号与权限">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24">
-                <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
-                <Path Classes="shell-glyph" Data="{StaticResource TeacherGlyph}" />
-              </Grid>
-              <TextBlock Grid.Column="1" Classes="shell-label" Text="账号与权限" />
-            </Grid>
-          </Button>
-          <Button x:Name="OpenSchoolAuditButton" Classes="shell-nav" Click="SchoolAuditClicked" IsEnabled="False"
-                  AutomationProperties.Name="审计记录" ToolTip.Tip="审计记录">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24">
-                <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
-                <Path Classes="shell-glyph" Data="{StaticResource HistoryGlyph}" />
-              </Grid>
-              <TextBlock Grid.Column="1" Classes="shell-label" Text="审计记录" />
-            </Grid>
-          </Button>
-          <Button x:Name="OpenSchoolServerStatusButton" Classes="shell-nav" Click="OpenSchoolServerStatusClicked" IsEnabled="False"
-                  AutomationProperties.Name="服务器状态" ToolTip.Tip="服务器状态">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24">
-                <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
-                <Path Classes="shell-glyph" Data="{StaticResource ServerGlyph}" />
-              </Grid>
-              <StackPanel Grid.Column="1" Classes="shell-label" Spacing="2">
-                <TextBlock Text="服务器状态" />
-                <TextBlock x:Name="SchoolServerStatusSummary" Classes="muted" TextTrimming="CharacterEllipsis" MaxWidth="119"
-                           FontSize="10" AutomationProperties.LiveSetting="Polite" />
-              </StackPanel>
-            </Grid>
-          </Button>
-          <Button x:Name="OpenSchoolTransferButton" Classes="shell-nav" Click="OpenSchoolTransferClicked" IsEnabled="False"
-                  AutomationProperties.Name="学校迁移" ToolTip.Tip="学校迁移">
-            <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
-              <Grid Width="29" Height="24"><Path Classes="shell-glyph" Data="{StaticResource HistoryGlyph}" /></Grid>
-              <TextBlock Grid.Column="1" Classes="shell-label" Text="学校迁移" />
-            </Grid>
-          </Button>
-          </StackPanel>
-        </Grid>
-      </Border>
-      <Grid Grid.Column="1" RowDefinitions="46,*" MinWidth="0">
-        <Border Classes="shell-top" Background="{DynamicResource FrameBrush}" BorderBrush="{DynamicResource LineBrush}"
+    <Grid x:Name="Workspace" ColumnDefinitions="76,*" RowDefinitions="46,*" IsVisible="False" SizeChanged="ShellSizeChanged">
+        <Border Grid.ColumnSpan="2" Classes="shell-top" Background="{DynamicResource FrameBrush}" BorderBrush="{DynamicResource LineBrush}"
                 BorderThickness="0,0,0,1" WindowDecorationProperties.ElementRole="TitleBar">
-          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="9">
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="9" VerticalAlignment="Center" MaxWidth="490" HorizontalAlignment="Left">
-              <ComboBox x:Name="SchoolPicker" HorizontalAlignment="Stretch" MinWidth="160" MaxWidth="230" MinHeight="34" Padding="9,3,0,3"
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,4,0">
+              <local:ConsoleMark Width="25" Height="25" />
+              <TextBlock x:Name="ShellBrand" Text="NPEduConsole" FontSize="{x:Static local:ConsoleType.Emphasis}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              <Button x:Name="ToggleNavigation" Classes="chrome" Click="NavigationClicked" WindowDecorationProperties.ElementRole="User">
+                <Path Classes="shell-glyph" Data="M5 4H19Q21 4 21 6V18Q21 20 19 20H5Q3 20 3 18V6Q3 4 5 4Z M10 4V20"/>
+              </Button>
+            </StackPanel>
+            <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="5" VerticalAlignment="Center" MaxWidth="490" HorizontalAlignment="Left">
+              <ComboBox x:Name="SchoolPicker" HorizontalAlignment="Stretch" MinWidth="142" MaxWidth="218" MinHeight="34" Padding="9,3,0,3"
                         WindowDecorationProperties.ElementRole="User"
                         PlaceholderText="选择已授权学校" AutomationProperties.Name="获授权学校" SelectionChanged="SchoolChanged" />
-              <TextBlock x:Name="ShellTermName" Grid.Column="1" Classes="muted" FontSize="12" MaxLines="1"
-                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Button x:Name="ScopeDetailsButton" Grid.Column="1" Classes="chrome" MinHeight="32" MinWidth="32" Padding="6,2" HorizontalContentAlignment="Stretch"
+                      WindowDecorationProperties.ElementRole="User" AutomationProperties.Name="查看学校、学期和登录身份" ToolTip.Tip="查看学校、学期和登录身份">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock x:Name="ShellTermName" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                  <Path Grid.Column="1" Margin="6,0,2,0" Data="M1 1 L5 5 L9 1" Stroke="{DynamicResource MutedBrush}"
+                        StrokeThickness="1.4" VerticalAlignment="Center"/>
+                </Grid>
+                <Button.Flyout>
+                  <Flyout>
+                    <StackPanel Width="300" Spacing="6">
+                      <TextBlock Text="当前学校" Classes="muted"/>
+                      <TextBlock x:Name="ScopeSchool" Classes="label" TextWrapping="Wrap"/>
+                      <TextBlock x:Name="ScopeTerm" Text="{Binding #ShellTermName.Text}" TextWrapping="Wrap"/>
+                      <TextBlock Text="登录账号" Classes="muted" Margin="0,6,0,0"/>
+                      <TextBlock x:Name="ScopeAccount" Text="{Binding #AccountName.Text}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
             </Grid>
-            <local:ShellObjectPicker x:Name="ObjectPicker" Grid.Column="1" VerticalAlignment="Center" WindowDecorationProperties.ElementRole="User"/>
-            <StackPanel x:Name="AccountBar" Grid.Column="2" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center" IsVisible="False">
-              <TextBlock x:Name="AccountName" Classes="muted" MaxWidth="84" MaxLines="1"
-                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                         VerticalAlignment="Center" />
-              <Button x:Name="LogoutButton" Classes="action" MinHeight="32" Padding="8,3" Content="退出登录" Click="LogoutClicked" AutomationProperties.Name="退出登录" WindowDecorationProperties.ElementRole="User"/>
+            <local:ShellObjectPicker x:Name="ObjectPicker" Grid.Column="2" VerticalAlignment="Center" WindowDecorationProperties.ElementRole="User"/>
+            <StackPanel x:Name="AccountBar" Grid.Column="3" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center" IsVisible="False">
+              <Button x:Name="ThemeButton" Classes="chrome" WindowDecorationProperties.ElementRole="User"
+                      AutomationProperties.Name="外观" ToolTip.Tip="切换外观">
+                <Path Classes="shell-glyph" Data="M12 7 A5 5 0 1 1 11.99 7 M12 1V4 M12 20V23 M1 12H4 M20 12H23 M4 4L6 6 M18 18L20 20 M4 20L6 18 M18 6L20 4"/>
+                <Button.Flyout>
+                  <Flyout>
+                    <StackPanel Spacing="5" MinWidth="140">
+                      <TextBlock Text="外观" Classes="label"/>
+                      <RadioButton x:Name="ThemeSystem" Content="跟随系统" Click="ThemeClicked"/>
+                      <RadioButton x:Name="ThemeLight" Content="浅色" Click="ThemeClicked"/>
+                      <RadioButton x:Name="ThemeDark" Content="深色" Click="ThemeClicked"/>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <Button x:Name="OpenSchoolManagementAccountsButton" Classes="chrome" MinHeight="32" Padding="7,2" Click="SchoolManagementAccountsClicked"
+                      WindowDecorationProperties.ElementRole="User" AutomationProperties.Name="账号与权限" ToolTip.Tip="账号与权限 · 修改本人 PIN">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Classes="shell-glyph" Data="{StaticResource PeopleGlyph}"/>
+                  <TextBlock x:Name="AccountName" MaxWidth="84" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </StackPanel>
+              </Button>
+              <Button x:Name="LogoutButton" Classes="chrome" MinHeight="32" Padding="8,3" Content="退出登录" Click="LogoutClicked" AutomationProperties.Name="退出登录" WindowDecorationProperties.ElementRole="User"/>
             </StackPanel>
           </Grid>
         </Border>
-        <Grid Grid.Row="1">
+      <Border Grid.Row="1" Background="{DynamicResource SidebarBrush}" Padding="7,9,7,8" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="*,Auto">
+          <StackPanel Spacing="5">
+            <Button x:Name="OpenSchoolOverviewButton" Classes="shell-nav" Click="SchoolOverviewClicked" IsEnabled="False"
+                    AutomationProperties.Name="学校总览" ToolTip.Tip="学校总览">
+              <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                <StackPanel>
+                  <Grid Width="29" Height="24">
+                    <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
+                    <Path Classes="shell-glyph" Data="{StaticResource OverviewGlyph}" />
+                  </Grid>
+                  <TextBlock Classes="rail-label" Text="总览" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="shell-label" Text="学校总览" />
+              </Grid>
+            </Button>
+            <Button x:Name="OpenClassWorkspaceButton" Classes="shell-nav" Click="OpenClassWorkspaceClicked" IsEnabled="False"
+                    AutomationProperties.Name="教务管理" ToolTip.Tip="教务管理">
+              <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                <StackPanel>
+                  <Grid Width="29" Height="24">
+                    <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
+                    <Path Classes="shell-glyph" Data="{StaticResource TeachingGlyph}" />
+                  </Grid>
+                  <TextBlock Classes="rail-label" Text="教务" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="shell-label" Text="教务管理" />
+              </Grid>
+            </Button>
+            <Button x:Name="OpenDeviceDirectoryButton" Classes="shell-nav" Click="OpenDeviceDirectoryClicked" IsEnabled="False"
+                    AutomationProperties.Name="教室设备" ToolTip.Tip="教室设备">
+              <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                <StackPanel>
+                  <Grid Width="29" Height="24">
+                    <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
+                    <Path Classes="shell-glyph" Data="{StaticResource ScreenGlyph}" />
+                  </Grid>
+                  <TextBlock Classes="rail-label" Text="设备" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="shell-label" Text="教室设备" />
+              </Grid>
+            </Button>
+            <Button x:Name="OpenStudyWorkspaceButton" Classes="shell-nav" Click="OpenStudyWorkspaceClicked" IsEnabled="False"
+                    AutomationProperties.Name="自习与作业" ToolTip.Tip="自习与作业">
+              <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                <StackPanel>
+                  <Grid Width="29" Height="24">
+                    <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
+                    <Path Classes="shell-glyph" Data="{StaticResource CalendarGlyph}" />
+                  </Grid>
+                  <TextBlock Classes="rail-label" Text="自习" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="shell-label" Text="自习与作业" />
+              </Grid>
+            </Button>
+            <Button x:Name="OpenPeopleWorkspaceButton" Classes="shell-nav" Click="OpenPeopleWorkspaceClicked" IsEnabled="False"
+                    AutomationProperties.Name="人员与权限" ToolTip.Tip="人员与权限">
+              <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                <StackPanel>
+                  <Grid Width="29" Height="24">
+                    <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
+                    <Path Classes="shell-glyph" Data="{StaticResource PeopleGlyph}" />
+                  </Grid>
+                  <TextBlock Classes="rail-label" Text="人员" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="shell-label" Text="人员与权限" />
+              </Grid>
+            </Button>
+            <Button x:Name="OpenSchoolAuditButton" Classes="shell-nav" Click="SchoolAuditClicked" IsEnabled="False"
+                    AutomationProperties.Name="系统与审计" ToolTip.Tip="系统与审计">
+              <Grid Classes="nav-content" ColumnDefinitions="Auto,Auto">
+                <StackPanel>
+                  <Grid Width="29" Height="24">
+                    <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0" />
+                    <Path Classes="shell-glyph" Data="{StaticResource HistoryGlyph}" />
+                  </Grid>
+                  <TextBlock Classes="rail-label" Text="系统" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Classes="shell-label" Text="系统与审计" />
+              </Grid>
+            </Button>
+          </StackPanel>
+          <Button Grid.Row="1" x:Name="OpenSchoolServerStatusButton" Classes="shell-nav" Click="OpenSchoolServerStatusClicked"
+                  IsEnabled="False" AutomationProperties.Name="服务状态">
+            <Grid Classes="nav-content" ColumnDefinitions="Auto,*">
+              <StackPanel>
+                <Grid Width="29" Height="24">
+                  <Border Classes="shell-indicator" HorizontalAlignment="Left" Margin="-4,0,0,0"/>
+                  <Path Classes="shell-glyph" Data="{StaticResource ServerGlyph}"/>
+                </Grid>
+                <TextBlock x:Name="ServerRailLabel" Classes="rail-label" Text="状态"/>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Classes="shell-label" Spacing="2">
+                <TextBlock Text="服务状态" FontSize="{x:Static local:ConsoleType.Secondary}" />
+                <TextBlock x:Name="SchoolServerStatusSummary" Classes="muted" TextTrimming="CharacterEllipsis" MaxWidth="112"
+                           FontSize="{x:Static local:ConsoleType.Caption}" AutomationProperties.LiveSetting="Polite" />
+              </StackPanel>
+            </Grid>
+          </Button>
+        </Grid>
+      </Border>
+      <Grid Grid.Column="1" Grid.Row="1" MinWidth="0">
           <Border x:Name="SchoolSelectionNotice" IsVisible="False" Classes="card" Padding="25" Margin="27,23"
                   VerticalAlignment="Top" MaxWidth="600" HorizontalAlignment="Left">
             <StackPanel Spacing="7">
-              <TextBlock Text="学校总览" FontSize="27" FontWeight="SemiBold" />
+              <TextBlock Text="学校总览" FontSize="{x:Static local:ConsoleType.Display}" FontWeight="SemiBold" />
               <TextBlock x:Name="SchoolSelectionMessage" Text="请在顶部选择有权管理的学校。" Classes="muted" />
             </StackPanel>
           </Border>
           <Grid x:Name="ClassWorkspaceLayout" ColumnDefinitions="230,*" IsVisible="False">
             <Border x:Name="ClassDirectoryPanel" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
-                    BorderThickness="0,0,1,0" Padding="12,16">
-              <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="9">
-                <Grid x:Name="ClassPickerHeading" ColumnDefinitions="*,Auto" ColumnSpacing="3">
-                  <TextBlock Text="班级目录" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-                  <Button x:Name="OpenClassCreationButton" Grid.Column="1" Classes="action" Content="新建行政班"
-                          MinHeight="32" Padding="7,4" FontSize="12"
+                    BorderThickness="0,0,1,0" Padding="10,12">
+              <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*" RowSpacing="7">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="教务管理" FontSize="{x:Static local:ConsoleType.Heading}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <Button x:Name="RefreshClassDirectoryButton" Grid.Column="1" Classes="chrome" Padding="4" MinHeight="30"
+                          ToolTip.Tip="刷新班级目录" AutomationProperties.Name="刷新班级目录" Click="RefreshClicked">
+                    <Path Classes="shell-glyph" Data="M4 5v6h6 M4 11a8 8 0 1 1 1 5"/>
+                  </Button>
+                </Grid>
+                <Grid Grid.Row="1" ColumnDefinitions="1.14*,*" ColumnSpacing="4" Margin="0,0,0,6">
+                  <Button x:Name="OpenGradeStaffingButton" Classes="directory-tab" Content="年级任课表" Click="OpenGradeStaffingClicked"/>
+                  <Button x:Name="OpenSchoolAffairsButton" Grid.Column="1" Classes="directory-tab" Content="全校教务" Click="OpenSchoolAffairsClicked" AutomationProperties.Name="全校教务"/>
+                </Grid>
+                <Grid x:Name="ClassPickerHeading" Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="3">
+                  <TextBlock Text="班级目录" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <Button x:Name="OpenClassCreationButton" Grid.Column="1" Classes="action" Content="新建班级"
+                          MinHeight="32" Padding="7,4" FontSize="{x:Static local:ConsoleType.Caption}"
                           Click="OpenClassCreationClicked" IsEnabled="False" />
                 </Grid>
-                <TextBox x:Name="ClassSearch" Grid.Row="1" Classes="search-field" PlaceholderText="班名、年级或代码" MinHeight="36"
+                <StackPanel Grid.Row="3" Spacing="6">
+                  <ComboBox x:Name="DirectoryGrade" HorizontalAlignment="Stretch" IsVisible="False" MinHeight="34"
+                            AutomationProperties.Name="按年级筛选班级" SelectionChanged="DirectoryGradeChanged"/>
+                  <TextBox x:Name="ClassSearch" Classes="search-field" PlaceholderText="搜索班级" ToolTip.Tip="输入班名、年级或代码" MinHeight="36"
                          Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
                          AutomationProperties.Name="筛选班级目录">
                   <TextBox.InnerRightContent>
@@ -293,57 +404,60 @@
                             Padding="6,1" VerticalAlignment="Center" IsVisible="False"
                             AutomationProperties.Name="清除班级筛选" ToolTip.Tip="清除筛选 (Esc)" Click="ClearClassSearchClicked" />
                   </TextBox.InnerRightContent>
-                </TextBox>
-                <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                  <TextBlock x:Name="ClassDirectoryCount" VerticalAlignment="Center" Classes="muted" FontSize="12" />
-                  <CheckBox x:Name="InactiveClassesFilter" Grid.Column="1" Content="仅已停用" MinHeight="28" FontSize="12"
+                  </TextBox>
+                </StackPanel>
+                <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                  <TextBlock x:Name="ClassDirectoryCount" VerticalAlignment="Center" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap"
+                             AutomationProperties.LiveSetting="Polite"/>
+                  <CheckBox x:Name="InactiveClassesFilter" Grid.Column="1" Content="仅已停用" MinHeight="28" FontSize="{x:Static local:ConsoleType.Caption}"
                             IsEnabled="False" IsCheckedChanged="ClassActivityFilterChanged" />
                 </Grid>
-                <Grid x:Name="ClassPickerPanel" Grid.Row="3">
+                <Grid x:Name="ClassPickerPanel" Grid.Row="5">
                   <ListBox x:Name="ClassPicker" Classes="object-list" Background="Transparent" BorderThickness="0" Tapped="ClassListTapped" KeyDown="ClassListKeyDown"
                            ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectionChanged="ClassChanged" AutomationProperties.Name="班级">
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="core:Classroom">
-                          <Grid ColumnDefinitions="3,*" ColumnSpacing="9">
-                            <Border Classes="class-selection" CornerRadius="2" />
-                            <StackPanel Grid.Column="1" Spacing="2">
-                              <TextBlock Text="{Binding Name}" Classes="label" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                              <TextBlock FontSize="11" Classes="muted" MaxLines="1" TextTrimming="CharacterEllipsis">
-                                <Run Text="{Binding GradeName}" /><Run Text="  " /><Run Text="{Binding Code}" />
-                              </TextBlock>
-                            </StackPanel>
-                          </Grid>
+                        <Grid ColumnDefinitions="3,*" ColumnSpacing="8">
+                          <Border Classes="class-selection" CornerRadius="2"/>
+                          <StackPanel Grid.Column="1" Spacing="3">
+                            <TextBlock Text="{Binding Name}" Classes="label" TextWrapping="Wrap" MaxLines="2"
+                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+                            <TextBlock Text="{Binding Converter={x:Static local:MainWindow.DirectoryCaption}}" FontSize="{x:Static local:ConsoleType.Caption}"
+                                       Classes="muted" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                       ToolTip.Tip="{Binding Converter={x:Static local:MainWindow.DirectoryCaption}}"/>
+                          </StackPanel>
+                        </Grid>
                       </DataTemplate>
                     </ListBox.ItemTemplate>
                   </ListBox>
-                  <TextBlock x:Name="ClassListMessage" Classes="muted" IsHitTestVisible="False" Text="请先选择学校。" Margin="3,8,3,0" />
-                </Grid>
-                <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="4">
-                  <Button x:Name="OpenSchoolAffairsButton" Classes="action affairs-link" Click="OpenSchoolAffairsClicked"
-                          HorizontalAlignment="Stretch" AutomationProperties.Name="全校教务">
-                    <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="shell-glyph" Data="{StaticResource TeachingGlyph}"/><TextBlock VerticalAlignment="Center" Text="全校教务"/></StackPanel>
-                  </Button>
-                  <Button x:Name="RefreshClassDirectoryButton" Grid.Column="1" Classes="action" Content="刷新" Padding="7,4"
-                          ToolTip.Tip="刷新班级目录" AutomationProperties.Name="刷新班级目录" Click="RefreshClicked"/>
+                  <TextBlock x:Name="ClassListMessage" Classes="muted" TextWrapping="Wrap" IsHitTestVisible="False" Text="请先选择学校。" Margin="3,8,3,0" />
                 </Grid>
               </Grid>
             </Border>
       <Grid x:Name="ClassManagementWorkspace" Grid.Column="1" RowDefinitions="Auto,Auto,*">
-        <Border x:Name="ClassHeader" BorderBrush="{DynamicResource LineBrush}" Padding="22,13">
+        <Border x:Name="ClassHeader" BorderBrush="{DynamicResource LineBrush}" Padding="16,12">
         <StackPanel Spacing="6">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-            <Border x:Name="ClassEmblem" Classes="class-emblem" Width="44" Height="44" Background="{DynamicResource SurfaceBrush}"
+            <Border x:Name="ClassEmblem" Classes="class-emblem" Width="42" Height="42" Background="{DynamicResource AccentTintBrush}"
                     BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="12" VerticalAlignment="Center">
               <Path Classes="shell-glyph" Data="{StaticResource ClassGlyph}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
+            <Border x:Name="ScreenEmblem" Classes="screen-emblem" IsVisible="False" VerticalAlignment="Center">
+              <Path Classes="shell-glyph" Data="{StaticResource ScreenGlyph}"/>
+            </Border>
             <StackPanel Grid.Column="1" Spacing="2">
-              <TextBlock x:Name="ClassWorkspaceTitle" Text="班级与教务" FontSize="25" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-              <TextBlock x:Name="ClassContext" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+              <TextBlock x:Name="ClassWorkspaceTitle" Text="教务管理" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+              <TextBlock x:Name="ClassContext" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap"/>
             </StackPanel>
+            <Border x:Name="ScreenClassTag" Grid.Column="2" Background="{DynamicResource AccentSoftBrush}" CornerRadius="10"
+                    Padding="12,6" VerticalAlignment="Center" IsVisible="False">
+              <TextBlock x:Name="ScreenRoomName" MaxWidth="180" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="{DynamicResource AccentStrongBrush}"/>
+            </Border>
             <Button x:Name="OpenClassMaintenanceButton" Grid.Column="2" Classes="action" Content="编辑班级资料"
                     Click="OpenClassMaintenanceClicked" IsVisible="False" VerticalAlignment="Center"/>
           </Grid>
           <WrapPanel x:Name="ClassReturnActions" ItemSpacing="7" LineSpacing="4" IsVisible="False">
+            <Button x:Name="ReturnToClassDirectoryButton" Classes="action" Content="返回班级目录" Click="ReturnToClassDirectoryClicked" IsVisible="False"/>
             <Button x:Name="ReturnToDeviceDirectoryButton" Classes="action" Content="返回设备目录" Click="OpenDeviceDirectoryClicked" IsVisible="False"/>
             <Button x:Name="ReturnToSchoolOverviewButton" Classes="action" Content="返回总览" Click="SchoolOverviewClicked" IsVisible="False"/>
             <Button x:Name="OpenScreenClassButton" Classes="action" Content="查看所属班级" Click="OpenScreenClassClicked" IsVisible="False"/>
@@ -361,32 +475,33 @@
         </Border>
         </StackPanel>
         <ScrollViewer x:Name="ClassWorkspaceScroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-          <StackPanel Margin="20,15,20,24" Spacing="16">
-            <Border x:Name="ClassTeachingActions" Classes="card" Padding="10,7" IsVisible="False">
+          <StackPanel Margin="16,12,16,20" Spacing="12">
+            <Border x:Name="ClassTeachingActions" Classes="card" Padding="8,6" IsVisible="False">
               <Grid RowDefinitions="Auto,1,Auto" RowSpacing="4">
-                <Grid ColumnDefinitions="*,1,*,1,*" ColumnSpacing="4">
+                <Grid ColumnDefinitions="*,1,*,1,*" ColumnSpacing="6">
                   <Button x:Name="OpenClassRosterButton" Classes="class-task" Click="OpenClassRosterClicked" AutomationProperties.Name="学生名单" IsEnabled="False">
                     <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="shell-glyph" Data="{StaticResource RosterGlyph}"/><TextBlock Classes="label" Text="学生名单" VerticalAlignment="Center"/></StackPanel>
                   </Button>
                   <Border Grid.Column="1" Background="{DynamicResource LineBrush}" Margin="0,9"/>
-                  <Button x:Name="OpenTeachingButton" Grid.Column="2" Classes="class-task" Click="OpenTeachingClicked" AutomationProperties.Name="任课分配">
+                  <Button x:Name="OpenTeachingButton" Grid.Column="2" Classes="class-task assign" Click="OpenTeachingClicked" AutomationProperties.Name="任课分配">
                     <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="shell-glyph" Data="{StaticResource TeacherGlyph}"/><TextBlock Classes="label" Text="任课分配" VerticalAlignment="Center"/></StackPanel>
                   </Button>
                   <Border Grid.Column="3" Background="{DynamicResource LineBrush}" Margin="0,9"/>
-                  <Button x:Name="OpenClassStudyButton" Grid.Column="4" Classes="class-task" Click="ClassStudyClicked" AutomationProperties.Name="本班自习">
+                  <Button x:Name="OpenClassStudyButton" Grid.Column="4" Classes="class-task study" Click="ClassStudyClicked" AutomationProperties.Name="本班自习">
                     <StackPanel Orientation="Horizontal" Spacing="8"><Path Classes="shell-glyph" Data="{StaticResource TeachingGlyph}"/><TextBlock Classes="label" Text="本班自习" VerticalAlignment="Center"/></StackPanel>
                   </Button>
                 </Grid>
                 <Border Grid.Row="1" Background="{DynamicResource LineBrush}" Margin="3,0"/>
-                <WrapPanel Grid.Row="2" ItemSpacing="6" LineSpacing="3">
+                <WrapPanel Grid.Row="2" ItemSpacing="3" LineSpacing="3">
                   <Button x:Name="OpenSubjectSetupButton" Classes="class-link" Content="配置授课科目" Click="OpenSubjectSetupClicked"/>
                   <Button x:Name="OpenClassRulesButton" Classes="class-link" Content="整班授课规则" Click="OpenCurrentClassRulesClicked"/>
+                  <Border Width="1" Height="16" VerticalAlignment="Center" Margin="4,0" Background="{DynamicResource LineBrush}"/>
                   <Button x:Name="OpenClassResponsibilityButton" Classes="class-link" Content="班主任" Click="OpenClassResponsibilityClicked"/>
                   <Button x:Name="OpenGradeResponsibilityButton" Classes="class-link" Content="年级组长" Click="OpenGradeResponsibilityClicked" IsVisible="False"/>
                 </WrapPanel>
               </Grid>
             </Border>
-            <StackPanel x:Name="ClassDeviceWorkspace" Spacing="16">
+            <StackPanel x:Name="ClassDeviceWorkspace" Spacing="10">
             <ProgressBar x:Name="WorkspaceProgress" IsVisible="False" IsIndeterminate="True" Height="4" />
             <Border x:Name="WorkspaceNotice" Classes="card" Padding="17,13">
               <TextBlock x:Name="WorkspaceMessage" Classes="muted" Text="请选择学校和班级。" AutomationProperties.LiveSetting="Polite" />
@@ -394,7 +509,7 @@
             <Border x:Name="FirstScreenCard" Classes="card" Padding="17,13" IsVisible="False">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                 <StackPanel Spacing="5" VerticalAlignment="Center">
-                  <TextBlock x:Name="FirstScreenHeading" Text="教室大屏" Classes="label" FontSize="17" />
+                  <TextBlock x:Name="FirstScreenHeading" Text="教室大屏" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" />
                   <TextBlock x:Name="FirstScreenFeedback" Classes="muted" AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
                 <Button x:Name="PrepareFirstScreenButton" Grid.Column="1" Classes="action accent" Content="准备教室大屏"
@@ -403,34 +518,72 @@
                         VerticalAlignment="Center" Click="RefreshFirstScreenClicked" IsVisible="False" />
               </Grid>
             </Border>
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock x:Name="ScreensHeading" Text="教室大屏" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="False"/>
-              <Button x:Name="OpenClassScreenDirectoryButton" Grid.Column="1" Classes="class-link" Content="管理班级大屏" Click="OpenClassScreenDirectoryClicked" IsVisible="False"/>
-            </Grid>
-            <Border x:Name="ScreenEvidenceCard" IsVisible="False" Classes="card" Padding="19,15"
+            <WrapPanel ItemSpacing="8" LineSpacing="4">
+              <TextBlock x:Name="ScreensHeading" Text="教室大屏" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="False"/>
+              <Button x:Name="OpenClassScreenDirectoryButton" Classes="class-link" Content="管理班级大屏" Click="OpenClassScreenDirectoryClicked" IsVisible="False"/>
+              <Button x:Name="ClassSecurityShortcut" Classes="class-link" Content="安全策略" Click="ClassPolicyClicked" IsVisible="False"/>
+              <Button x:Name="ClassWebsiteShortcut" Classes="class-link" Content="网站规则" Click="ClassPolicyClicked" IsVisible="False"/>
+            </WrapPanel>
+            <Border x:Name="ScreenEvidenceCard" IsVisible="False" Classes="card" Padding="16,13"
                     Focusable="True" AutomationProperties.Name="大屏接入记录">
-              <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,*" RowSpacing="13" ColumnSpacing="17">
-                <Grid Grid.ColumnSpan="2" ColumnDefinitions="Auto,*" ColumnSpacing="14">
-                  <TextBlock Text="接入记录" Classes="label" FontSize="18" />
-                  <TextBlock Grid.Column="1" x:Name="ScreenEvidenceTime" Classes="muted" FontSize="12"
+              <StackPanel Spacing="11">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                  <TextBlock Text="连接状态" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" />
+                  <TextBlock Grid.Column="1" x:Name="ScreenEvidenceTime" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}"
                              VerticalAlignment="Center" HorizontalAlignment="Right" TextWrapping="Wrap" />
                 </Grid>
-                <StackPanel Grid.Row="1" Spacing="6">
-                  <TextBlock Text="NPEduTools 接入" Classes="muted" FontSize="13" />
-                  <ContentControl x:Name="ScreenNativeEvidence" ContentTemplate="{StaticResource ScreenEvidenceTemplate}" />
-                </StackPanel>
-                <StackPanel Grid.Row="1" Grid.Column="1" Spacing="6">
-                  <TextBlock Text="网页值守" Classes="muted" FontSize="13" />
-                  <ContentControl x:Name="ScreenBrowserEvidence" ContentTemplate="{StaticResource ScreenEvidenceTemplate}" />
-                </StackPanel>
-                <WrapPanel Grid.Row="2" Grid.ColumnSpan="2" ItemSpacing="7" LineSpacing="5">
-                  <Button x:Name="OpenScreenDutyButton" Classes="action" Content="管理网页账号与值守" Click="OpenScreenDutyClicked" />
-                  <Button x:Name="OpenScreenConnectionsButton" Classes="action" Content="大屏互联" Click="OpenScreenConnectionsClicked" />
-                  <Button x:Name="OpenScreenExamButton" Classes="action" Content="考试与放映" Click="OpenScreenExamClicked" />
-                  <Button x:Name="OpenScreenFieldButton" Classes="action" Content="现场处置" Click="OpenScreenFieldClicked" />
-                  <Button x:Name="OpenScreenReportsButton" Classes="action" Content="运行报告" Click="OpenScreenReportsClicked" />
+                <Border Background="{DynamicResource CanvasBrush}" CornerRadius="11" Padding="14,12">
+                  <Grid ColumnDefinitions="0.92*,1,1.15*,1,1.15*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="6">
+                    <TextBlock Text="设备绑定" Classes="muted" FontSize="{x:Static local:ConsoleType.Secondary}"/>
+                    <TextBlock Grid.Row="1" x:Name="ScreenBindingState" TextWrapping="Wrap" Classes="label"/>
+                    <Border Grid.Column="1" Grid.RowSpan="2" Background="{DynamicResource LineBrush}"/>
+                    <TextBlock Grid.Column="2" Text="NPEduTools 上报" Classes="muted" FontSize="{x:Static local:ConsoleType.Secondary}"/>
+                    <ContentControl Grid.Column="2" Grid.Row="1" x:Name="ScreenNativeEvidence" ContentTemplate="{StaticResource ScreenEvidenceTemplate}"/>
+                    <Border Grid.Column="3" Grid.RowSpan="2" Background="{DynamicResource LineBrush}"/>
+                    <TextBlock Grid.Column="4" Text="网页值守" Classes="muted" FontSize="{x:Static local:ConsoleType.Secondary}"/>
+                    <ContentControl Grid.Row="1" Grid.Column="4" x:Name="ScreenBrowserEvidence" ContentTemplate="{StaticResource ScreenEvidenceTemplate}"/>
+                  </Grid>
+                </Border>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" x:Name="ScreenGuidance">
+                  <TextBlock x:Name="ScreenNextStep" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                  <Button Grid.Column="1" x:Name="OpenScreenApprovalButton" Classes="action accent" Content="核对现场短码" Click="OpenScreenApprovalClicked" IsVisible="False"/>
+                </Grid>
+                <WrapPanel ItemSpacing="6" LineSpacing="4">
+                  <Button x:Name="OpenScreenConnectionsButton" Classes="action" Content="接入与配对" Click="OpenScreenConnectionsClicked" />
+                  <Button x:Name="OpenScreenDutyButton" Classes="action" Content="账号与值守" Click="OpenScreenDutyClicked" />
+                  <Button x:Name="OpenScreenReportsButton" Classes="class-link" Content="运行报告" Click="OpenScreenReportsClicked" />
+                  <Button x:Name="OpenScreenFieldButton" Classes="class-link" Content="现场处置" Click="OpenScreenFieldClicked" />
+                  <Button x:Name="OpenScreenExamButton" Classes="class-link" Content="考试与放映" Click="OpenScreenExamClicked" />
                 </WrapPanel>
-              </Grid>
+              </StackPanel>
+            </Border>
+            <Border x:Name="OtherScreensCard" IsVisible="False" Classes="card" Padding="16,12">
+              <StackPanel Spacing="7">
+                <TextBlock Text="同班其他大屏" FontSize="{x:Static local:ConsoleType.Section}" Classes="label"/>
+                <ItemsControl x:Name="OtherScreens">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:OverviewScreenItem">
+                      <Button Classes="sibling-screen" Click="SwitchScreenClicked" Tag="{Binding}" AutomationProperties.Name="{Binding Title}">
+                        <Grid ColumnDefinitions="Auto,1.15*,*,*,Auto" ColumnSpacing="10">
+                          <Border Classes="screen-emblem" Classes.pending="{Binding Pending}" Classes.attention="{Binding Attention}" VerticalAlignment="Center">
+                            <Path Classes="shell-glyph" Data="{StaticResource ScreenGlyph}"/>
+                          </Border>
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                            <TextBlock Text="{Binding DisplayName}" Classes="label" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding BindingCaption}" ToolTip.Tip="{Binding ScreenId}" TextTrimming="CharacterEllipsis"
+                                       Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}"/>
+                          </StackPanel>
+                          <TextBlock Grid.Column="2" Text="{Binding ToolsSummary}" VerticalAlignment="Center" TextWrapping="Wrap"
+                                     Classes="channel" Classes.pending="{Binding Native.Pending}" Classes.attention="{Binding Native.Attention}"/>
+                          <TextBlock Grid.Column="3" Text="{Binding WebSummary}" VerticalAlignment="Center" TextWrapping="Wrap"
+                                     Classes="channel" Classes.pending="{Binding Browser.Pending}" Classes.attention="{Binding Browser.Attention}"/>
+                          <TextBlock Grid.Column="4" Text="›" Classes="muted" FontSize="{x:Static local:ConsoleType.Section}" VerticalAlignment="Center"/>
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
             </Border>
             <StackPanel x:Name="ScreenCards" Spacing="12" />
             <local:ScreenReplacementView x:Name="ScreenReplacementWorkspace" IsVisible="False" />
@@ -438,7 +591,7 @@
               <StackPanel Spacing="12">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                   <StackPanel Spacing="4">
-                    <TextBlock Text="大屏口令接入" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="大屏口令接入" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold" />
                     <TextBlock x:Name="AdmissionScope" Classes="muted" TextWrapping="Wrap" />
                   </StackPanel>
                   <Button x:Name="CloseAdmissionButton" Grid.Column="1" Classes="action" Content="关闭" Click="CloseAdmissionClicked" VerticalAlignment="Top" />
@@ -467,25 +620,27 @@
               <StackPanel Spacing="14">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                   <StackPanel Spacing="5">
-                    <TextBlock x:Name="EquipmentDevice" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock x:Name="EquipmentDevice" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <TextBlock x:Name="EquipmentStatus" Classes="muted" AutomationProperties.LiveSetting="Polite" />
                   </StackPanel>
                   <Button x:Name="OpenSoftwareMaintenanceButton" Grid.Column="1" Classes="action"
                           VerticalAlignment="Top" Content="软件维护" Click="OpenSoftwareMaintenanceClicked" />
                 </Grid>
-                <Grid x:Name="EquipmentDetails" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="22" RowSpacing="14">
+                <Border IsVisible="{Binding #EquipmentDetails.IsVisible}" Background="{DynamicResource CanvasBrush}" Padding="14" CornerRadius="10">
+                <Grid x:Name="EquipmentDetails" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="20" RowSpacing="12">
                   <StackPanel Spacing="4"><TextBlock Text="学校锁定策略" Classes="muted" /><TextBlock x:Name="SchoolPolicy" Classes="label" /></StackPanel>
                   <StackPanel Grid.Column="1" Spacing="4"><TextBlock Text="学校指定麦克风" Classes="muted" /><TextBlock x:Name="MicrophoneName" Classes="label" /></StackPanel>
                   <StackPanel Grid.Row="1" Spacing="4"><TextBlock Text="已发布版本" Classes="muted" /><TextBlock x:Name="PublishedVersion" Classes="label" /></StackPanel>
                   <StackPanel Grid.Row="1" Grid.Column="1" Spacing="4"><TextBlock Text="设备已应用版本" Classes="muted" /><TextBlock x:Name="AppliedVersion" Classes="label" /></StackPanel>
                   <StackPanel Grid.Row="2" Spacing="4"><TextBlock Text="设备编辑状态" Classes="muted" /><TextBlock x:Name="EquipmentEditingStatus" Classes="label" /></StackPanel>
-                  <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4"><TextBlock Text="设备策略回执时间" Classes="muted" /><TextBlock x:Name="EquipmentReceipt" Classes="label" /></StackPanel>
-                  <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Spacing="4"><TextBlock Text="设备上报的实际选用麦克风" Classes="muted" /><TextBlock x:Name="ReportedMicrophone" Classes="label" /></StackPanel>
+                  <StackPanel Grid.Row="2" Grid.Column="1" Spacing="4"><TextBlock Text="策略回执时间" Classes="muted" /><TextBlock x:Name="EquipmentReceipt" Classes="label" /></StackPanel>
+                  <StackPanel Grid.Row="3" Grid.ColumnSpan="2" Spacing="4"><TextBlock Text="设备实际使用的麦克风" Classes="muted" /><TextBlock x:Name="ReportedMicrophone" Classes="label" /></StackPanel>
                   <StackPanel Grid.Row="4" Grid.ColumnSpan="2" Spacing="4">
                     <TextBlock Text="现场换麦授权" Classes="muted" />
                     <TextBlock x:Name="LocalAuthorizationStatus" Classes="label" AutomationProperties.LiveSetting="Polite" />
                   </StackPanel>
                 </Grid>
+                </Border>
                 <StackPanel x:Name="MicrophoneActions" Spacing="10" IsVisible="False">
                   <TextBlock x:Name="MicrophoneFeedback" Classes="muted" AutomationProperties.LiveSetting="Polite" />
                   <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
@@ -500,7 +655,7 @@
                 <Border x:Name="MicrophoneEditor" Padding="16" CornerRadius="10" IsVisible="False"
                         Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                   <StackPanel Spacing="10">
-                    <TextBlock Text="更换指定麦克风" FontSize="16" Classes="label" />
+                    <TextBlock Text="更换指定麦克风" FontSize="{x:Static local:ConsoleType.Emphasis}" Classes="label" />
                     <TextBlock x:Name="MicrophoneScope" Classes="muted" />
                     <ComboBox x:Name="MicrophonePicker" HorizontalAlignment="Stretch"
                               PlaceholderText="选择设备上报的麦克风" AutomationProperties.Name="新指定麦克风"
@@ -522,7 +677,7 @@
                 <Border x:Name="LocalAuthorizationEditor" Padding="16" CornerRadius="10" IsVisible="False"
                         Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
                   <StackPanel Spacing="10">
-                    <TextBlock x:Name="LocalAuthorizationHeading" FontSize="16" Classes="label" />
+                    <TextBlock x:Name="LocalAuthorizationHeading" FontSize="{x:Static local:ConsoleType.Emphasis}" Classes="label" />
                     <TextBlock x:Name="LocalAuthorizationScope" Classes="muted" />
                     <TextBlock x:Name="LocalAuthorizationDetails" Classes="muted" />
                     <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
@@ -539,7 +694,7 @@
               <StackPanel Spacing="13">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                   <StackPanel Spacing="5">
-                    <TextBlock Text="NPEduTools 软件维护" FontSize="18" Classes="label" />
+                    <TextBlock Text="NPEduTools 软件维护" FontSize="{x:Static local:ConsoleType.Section}" Classes="label" />
                     <TextBlock x:Name="SoftwareMaintenanceScope" Classes="muted" TextWrapping="Wrap" />
                   </StackPanel>
                   <Button Grid.Column="1" Classes="action" Content="关闭" VerticalAlignment="Top" Click="CloseSoftwareMaintenanceClicked" />
@@ -608,56 +763,95 @@
                 </WrapPanel>
               </StackPanel>
             </Border>
+            <Border x:Name="ScreenClassPolicies" IsVisible="False" Classes="card" Padding="19,12">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <StackPanel Spacing="3" VerticalAlignment="Center">
+                  <TextBlock Text="所属班级策略" Classes="label" FontSize="{x:Static local:ConsoleType.Section}"/>
+                  <TextBlock x:Name="ScreenPolicyScope" Classes="muted" TextWrapping="Wrap"/>
+                </StackPanel>
+                <Button x:Name="ScreenSecurityShortcut" Grid.Column="1" Classes="action" Content="安全策略" Click="ClassPolicyClicked"/>
+                <Button x:Name="ScreenWebsiteShortcut" Grid.Column="2" Classes="action" Content="网站规则" Click="ClassPolicyClicked"/>
+              </Grid>
+            </Border>
             </StackPanel>
             <local:ClassStudyView x:Name="StudyWorkspace" IsVisible="False" />
           </StackPanel>
         </ScrollViewer>
       </Grid>
             <Grid Grid.Column="1" x:Name="SchoolAffairsPage" IsVisible="False" RowDefinitions="Auto,*">
-              <Border Background="{DynamicResource SurfaceBrush}" Padding="22,14" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-                <Grid ColumnDefinitions="*,Auto">
-                  <StackPanel Spacing="3"><TextBlock Text="全校教务" FontSize="25" FontWeight="SemiBold"/><TextBlock x:Name="SchoolAffairsScope" Classes="muted"/></StackPanel>
-                  <Button Grid.Column="1" x:Name="ReturnToClassHomeButton" Classes="action" Content="返回所选班级" Click="ReturnToClassHomeClicked" VerticalAlignment="Center"/>
-                </Grid>
-              </Border>
+              <Grid ColumnDefinitions="*,Auto" Margin="18,16,18,0" ColumnSpacing="8">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="全校教务" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
+                  <TextBlock x:Name="SchoolAffairsScope" Classes="muted" FontSize="{x:Static local:ConsoleType.Secondary}" TextWrapping="Wrap"/>
+                </StackPanel>
+                <Button Grid.Column="1" x:Name="ReturnToClassHomeButton" Classes="action" Content="返回所选班级" Click="ReturnToClassHomeClicked" VerticalAlignment="Center"/>
+              </Grid>
               <ScrollViewer Grid.Row="1" x:Name="SchoolAffairsScroll" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel Margin="20,16" Spacing="15">
+                <StackPanel Margin="18,14" Spacing="12">
                   <TextBlock Text="{Binding #ClassCreationNoticeText.Text}" IsVisible="{Binding #ClassCreationNotice.IsVisible}"
                              Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                   <TextBlock Text="{Binding #ClassMaintenanceNoticeText.Text}" IsVisible="{Binding #ClassMaintenanceNotice.IsVisible}"
                              Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                   <TextBlock x:Name="SchoolAffairsNotice" Classes="muted" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
-                  <StackPanel Spacing="6">
-                    <TextBlock Classes="label" FontSize="16" Text="学期与开学准备"/>
-                    <Border Classes="card" Padding="5">
-                      <Grid ColumnDefinitions="*,*" RowDefinitions="Auto" ColumnSpacing="4" RowSpacing="2">
-                        <Button x:Name="OpenTermPreparationButton" Grid.Column="0" Grid.Row="0" Classes="affairs-action" Content="学期管理" Click="OpenTermPreparationClicked"/>
-                        <Button x:Name="OpenOrganizationImportButton" Grid.Column="1" Grid.Row="0" Classes="affairs-action" Content="开学组织导入" Click="OpenOrganizationImportClicked"/>
-                      </Grid>
+                  <Border Classes="card" Padding="14,10" Background="{DynamicResource OverviewBannerBrush}">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <StackPanel VerticalAlignment="Center" Spacing="3">
+                        <TextBlock Classes="label" Text="年级任课表" FontSize="{x:Static local:ConsoleType.Section}"/>
+                        <TextBlock Classes="muted" Text="按班核对班主任和各科任课教师" FontSize="{x:Static local:ConsoleType.Secondary}"/>
+                      </StackPanel>
+                      <Button Grid.Column="1" x:Name="AffairsStaffingButton" Classes="action accent" Click="OpenGradeStaffingClicked" Content="查看任课表" VerticalAlignment="Center"/>
+                    </Grid>
+                  </Border>
+                  <Grid x:Name="AffairsGroups" ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="12" SizeChanged="ArrangeAffairs">
+                    <Border x:Name="CourseAffairs" Classes="card" Padding="10,12">
+                      <StackPanel Spacing="3">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,2,0,6">
+                          <Path Classes="shell-glyph" Data="{StaticResource TeachingGlyph}" Stroke="{DynamicResource TeachingBrush}"/>
+                          <TextBlock Classes="label" FontSize="{x:Static local:ConsoleType.Emphasis}" Text="课程与任课" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border Height="1" Background="{DynamicResource LineBrush}" Margin="8,0,8,4"/>
+                        <Button x:Name="OpenGradeTeachingPlanButton" Classes="affairs-action" Content="年级教学安排" Click="OpenGradeTeachingPlanClicked"/>
+                        <Button x:Name="OpenCourseGroupsButton" Classes="affairs-action" Content="走班教学班" Click="OpenCourseGroupsClicked"/>
+                        <Button x:Name="OpenSchoolSubjectsButton" Classes="affairs-action" Content="学科目录" Click="OpenSchoolSubjectsClicked"/>
+                        <Button x:Name="ChooseTeachingClassButton" Classes="affairs-action" Content="按班分配任课" Click="ChooseTeachingClassClicked"/>
+                      </StackPanel>
                     </Border>
-                  </StackPanel>
-                  <StackPanel Spacing="6">
-                    <TextBlock Classes="label" FontSize="16" Text="教学与师资"/>
-                    <Border Classes="card" Padding="5">
-                      <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="4" RowSpacing="2">
-                        <Button x:Name="OpenGradeTeachingPlanButton" Grid.Column="0" Grid.Row="0" Classes="affairs-action" Content="年级教学安排" Click="OpenGradeTeachingPlanClicked"/>
-                        <Button x:Name="OpenCourseGroupsButton" Grid.Column="1" Grid.Row="0" Classes="affairs-action" Content="走班教学班" Click="OpenCourseGroupsClicked"/>
-                        <Button x:Name="OpenSchoolSubjectsButton" Grid.Column="0" Grid.Row="1" Classes="affairs-action" Content="学科目录" Click="OpenSchoolSubjectsClicked"/>
-                        <Button x:Name="OpenTeacherAccountsButton" Grid.Column="1" Grid.Row="1" Classes="affairs-action" Content="教师账号" Click="OpenTeacherAccountsClicked"/>
-                        <Button x:Name="OpenStaffReviewButton" Grid.Column="0" Grid.Row="2" Classes="affairs-action" Content="师资核对" Click="OpenStaffReviewClicked"/>
-                        <Button x:Name="SchoolGradeStaffButton" Grid.Column="1" Grid.Row="2" Classes="affairs-action" Content="年级组长" Click="OpenGradeResponsibilityClicked"/>
-                      </Grid>
+                    <Border x:Name="StaffAffairs" Classes="card" Padding="10,12">
+                      <StackPanel Spacing="3">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,2,0,6">
+                          <Path Classes="shell-glyph" Data="{StaticResource PeopleGlyph}" Stroke="{DynamicResource EquipmentBrush}"/>
+                          <TextBlock Classes="label" FontSize="{x:Static local:ConsoleType.Emphasis}" Text="人员与岗位" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border Height="1" Background="{DynamicResource LineBrush}" Margin="8,0,8,4"/>
+                        <Button x:Name="OpenTeacherAccountsButton" Classes="affairs-action" Content="教师目录与权限" Click="OpenTeacherAccountsClicked"/>
+                        <Button x:Name="OpenStaffReviewButton" Classes="affairs-action" Content="师资核对" Click="OpenStaffReviewClicked"/>
+                        <Button x:Name="SchoolClassStaffButton" Classes="affairs-action" Content="班主任" Click="ChooseClassStaffClicked"/>
+                        <Button x:Name="SchoolGradeStaffButton" Classes="affairs-action" Content="年级组长" Click="ChooseGradeStaffClicked"/>
+                      </StackPanel>
                     </Border>
-                  </StackPanel>
-                  <StackPanel Spacing="6">
-                    <TextBlock Classes="label" FontSize="16" Text="自习与作业"/>
-                    <Border Classes="card" Padding="5">
-                      <Grid ColumnDefinitions="*,*" RowDefinitions="Auto" ColumnSpacing="4" RowSpacing="2">
-                        <Button x:Name="OpenSchoolStudyButton" Grid.Column="0" Grid.Row="0" Classes="affairs-action" Content="学校自习" Click="SchoolStudyClicked"/>
-                        <Button x:Name="OpenHomeworkSettingsButton" Grid.Column="1" Grid.Row="0" Classes="affairs-action" Content="作业录入设置" Click="OpenHomeworkSettingsClicked"/>
-                      </Grid>
+                    <Border x:Name="TermAffairs" Classes="card" Padding="10,12">
+                      <StackPanel Spacing="3">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,2,0,6">
+                          <Path Classes="shell-glyph" Data="{StaticResource CalendarGlyph}" Stroke="{DynamicResource AccentBrush}"/>
+                          <TextBlock Classes="label" FontSize="{x:Static local:ConsoleType.Emphasis}" Text="学期与开学准备" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border Height="1" Background="{DynamicResource LineBrush}" Margin="8,0,8,4"/>
+                        <Button x:Name="OpenTermPreparationButton" Classes="affairs-action" Content="学期管理" Click="OpenTermPreparationClicked"/>
+                        <Button x:Name="OpenOrganizationImportButton" Classes="affairs-action" Content="开学组织导入" Click="OpenOrganizationImportClicked"/>
+                      </StackPanel>
                     </Border>
-                  </StackPanel>
+                    <Border x:Name="StudyAffairs" Classes="card" Padding="10,12">
+                      <StackPanel Spacing="3">
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="8,2,0,6">
+                          <Path Classes="shell-glyph" Data="{StaticResource RosterGlyph}" Stroke="{DynamicResource AccentBrush}"/>
+                          <TextBlock Classes="label" FontSize="{x:Static local:ConsoleType.Emphasis}" Text="自习与作业" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Border Height="1" Background="{DynamicResource LineBrush}" Margin="8,0,8,4"/>
+                        <Button x:Name="OpenSchoolStudyButton" Classes="affairs-action" Content="学校自习" Click="SchoolStudyClicked"/>
+                        <Button x:Name="OpenHomeworkSettingsButton" Classes="affairs-action" Content="作业录入设置" Click="OpenHomeworkSettingsClicked"/>
+                      </StackPanel>
+                    </Border>
+                  </Grid>
                 </StackPanel>
               </ScrollViewer>
             </Grid>
@@ -675,7 +869,6 @@
           </Grid>
           <local:SchoolDeviceDirectoryView x:Name="DeviceDirectory" IsVisible="False" />
           <Grid x:Name="AcademicWorkspace" IsVisible="False" />
-        </Grid>
       </Grid>
     </Grid>
   </Grid>

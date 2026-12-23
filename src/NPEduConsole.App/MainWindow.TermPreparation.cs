@@ -21,7 +21,11 @@ public sealed partial class MainWindow
         var view = new TermPreparationView(client, school, initialDraftCheck)
         {
             SessionExpired = error => AcademicScopeUnavailable(error, client, school),
-            OpenPlacement = (owner, termId, bindingId) => ShowTermScreenPlacementAsync(owner, client, school, termId, bindingId),
+            ActiveTermRead = active =>
+            {
+                if (_client == client && _school == school) ShellTermName.Text = active?.Name ?? "暂无启用学期";
+            },
+            OpenPlacement = (termId, bindingId, round) => ShowTermScreenPlacementAsync(client, school, termId, bindingId, round, "返回回执"),
             OpenOrganizationImport = initialDraftCheck is null ? term => ShowOrganizationImportAsync(client, school, term.Id, term.Status == "ARCHIVED") : null,
             OpenTermDiagnostics = term => ShowTermDiagnosticsAsync(client, school, term),
             OpenTermClassDirectory = term => ShowTermClassDirectoryAsync(client, school, term),
@@ -33,9 +37,7 @@ public sealed partial class MainWindow
         bool returned;
         try
         {
-            var exit = PushAcademicPage(view, view.CanClose, EndView);
-            await view.StartAsync();
-            returned = await exit;
+            returned = await RunAcademicPageAsync(view, view.CanClose, EndView, view.StartAsync);
         }
         finally
         {
@@ -71,14 +73,12 @@ public sealed partial class MainWindow
         var view = new TermDetailsView(client, school, original, seed)
         { SessionExpired = error => AcademicScopeUnavailable(error, client, school) };
         view.CloseRequested = () => ReturnFromAcademicPage(view);
-        var exit = PushAcademicPage(view, view.CanClose, view.End);
-        await view.StartAsync();
-        return await exit && _client == client && _school == school ? view.Saved : null;
+        return await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync) && _client == client && _school == school ? view.Saved : null;
     }
 
     private void CloseTermPreparation()
     {
-        CloseTermScreenPlacement();
+        _termScreenPlacement = null;
         _termDiagnostics = null;
         _termPreparationView = null;
         CloseAcademicWorkspace();

@@ -26,7 +26,7 @@ public sealed partial class MainWindow : Window
     private bool _allowClose;
     private bool _closeAfterSignOut;
     private bool _showClassStudy;
-    private bool _serverStatusOpen;
+    private bool _serverStatusOpen => LoginDiagnosticsHost.Content is not null;
 
     private sealed record DeviceSelection(string ScreenId, string ScreenName, Device Device);
 
@@ -36,13 +36,11 @@ public sealed partial class MainWindow : Window
     {
         _lastServerFile = lastServerFile;
         InitializeComponent();
+        SyncThemeMenu();
+        ActualThemeVariantChanged += (_, _) => SyncThemeMenu();
+        ThemeButton.Flyout!.Opened += (_, _) => SyncThemeMenu();
         SchoolPicker.ItemTemplate = new FuncDataTemplate<School>((school, _) =>
-            new TextBlock { Text = school?.ManagementRole switch
-            {
-                "OWNER" => $"{school.Name} · 所有者",
-                "ADMIN" => $"{school.Name} · 管理员",
-                _ => school?.Name,
-            }});
+            new TextBlock { Text = SchoolLabel(school), TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis });
         ConnectBrowserLogin();
         ClassSearch.TextChanged += ClassSearchChanged;
         ClassSearch.KeyDown += ClassSearchKeyDown;
@@ -60,6 +58,8 @@ public sealed partial class MainWindow : Window
         ScreenReplacementWorkspace.SessionExpired += error => ReturnToLoginIfExpired(error);
         ScreenReplacementWorkspace.CloseRequested += () => CloseScreenReplacement(restoreFocus: true);
         ScreenReplacementWorkspace.HandoverObserved += RetireReplacedDevice;
+        SchoolAuditWorkspace.ServerStatusButton.Click += OpenSchoolServerStatusClicked;
+        SchoolAuditWorkspace.OpenSchoolTransferButton.Click += OpenSchoolTransferClicked;
         SchoolAuditWorkspace.SessionExpired += error => ReturnToLoginIfExpired(error);
         SchoolAuditWorkspace.BackRequested += async () =>
         {
@@ -75,6 +75,7 @@ public sealed partial class MainWindow : Window
         SchoolOverviewWorkspace.TaskRequested += async (overview, task) => await OpenSchoolOverviewTaskAsync(overview, task);
         SchoolOverviewWorkspace.SnapshotChanged += OverviewSnapshotChanged;
         SchoolOverviewWorkspace.OpeningRequested += async () => await OpenSchoolOpeningAsync();
+        SchoolOverviewWorkspace.DeviceDirectoryRequested += async () => await OpenDeviceDirectoryAsync();
         SchoolOverviewWorkspace.ClassDirectoryRequested += async () => await OpenClassDirectoryAsync();
         SchoolOverviewWorkspace.ClassRequested += async room =>
         {
@@ -106,16 +107,29 @@ public sealed partial class MainWindow : Window
 
     private async void LoginClicked(object? sender, RoutedEventArgs args) => await LoginAsync();
 
-    private async void OpenServerStatusClicked(object? sender, RoutedEventArgs args)
+    private void OpenServerStatusClicked(object? sender, RoutedEventArgs args)
     {
-        if (_serverStatusOpen || _request is not null || _signingOut || _client is not null || !LoginView.IsVisible) return;
-        _serverStatusOpen = true;
-        try { await new ServerStatusWindow(ServerAddress.Text).ShowDialog(this); }
-        finally
-        {
-            _serverStatusOpen = false;
-            if (LoginView.IsVisible) OpenServerStatusButton.Focus();
-        }
+        if (_serverStatusOpen || _request is not null || _signingOut || _desktopLogin is not null ||
+            _client is not null || !LoginView.IsVisible) return;
+        StopBrowserDiscovery();
+        Password.Clear();
+        var view = new ServerStatusView(ServerAddress.Text);
+        view.ReturnRequested += () => CloseLoginDiagnostics(restore: true);
+        LoginView.IsVisible = OpenFirstSchoolSetup.IsVisible = OpenServerStatusButton.IsVisible = false;
+        LoginDiagnosticsHost.Content = view;
+        LoginDiagnosticsHost.IsVisible = true;
+    }
+
+    private void CloseLoginDiagnostics(bool restore)
+    {
+        if (LoginDiagnosticsHost.Content is not ServerStatusView page) return;
+        page.End();
+        page.IsVisible = LoginDiagnosticsHost.IsVisible = false;
+        LoginDiagnosticsHost.Content = null;
+        if (!restore) return;
+        LoginView.IsVisible = OpenFirstSchoolSetup.IsVisible = OpenServerStatusButton.IsVisible = true;
+        _ = DiscoverBrowserLoginAsync();
+        OpenServerStatusButton.Focus();
     }
 
     private async void OnLoginKeyDown(object? sender, KeyEventArgs args)
@@ -241,20 +255,14 @@ public sealed partial class MainWindow : Window
         _showClassStudy = false;
         _page = ShellPage.Overview;
         _openingDeviceReturn = null;
-        CloseSchoolSubjects();
-        CloseStaffResponsibilities();
-        CloseStaffReview();
         CloseSchoolProfile();
-        CloseSchoolManagementAccounts();
-        CloseTeacherAccounts();
         CloseScreenDuty();
         CloseScreenExam();
         CloseDeviceRunReports();
-        CloseSchoolStudy();
         CloseTermPreparation();
-        CloseTeaching();
-        _subjectSetup.Close();
-        _detailScreenId = _directoryReturnScreenId = null;
+        _classOrigin = null;
+        _deviceOrigin = null;
+        _detailScreenId = null;
         SetInactiveClassesFilter(false);
         DeviceDirectory.ResetSearch();
         SetSearchRooms([], school is null ? "请先选择学校。" : "正在读取该学校的班级和大屏。");
@@ -264,7 +272,8 @@ public sealed partial class MainWindow : Window
         return LoadSchoolAsync(school);
     }
 
-    private async Task<bool> LoadSchoolAsync(School? school, string? restoredClass = null, DeviceSelection? restoredDevice = null, bool selectDefaultDevice = true)
+    private async Task<bool> LoadSchoolAsync(School? school, string? restoredClass = null, DeviceSelection? restoredDevice = null,
+        bool selectDefaultDevice = true, IReadOnlyList<Classroom>? verifiedRooms = null)
     {
         if (_client is not { } client) return false;
         using var request = StartRequest();
@@ -272,7 +281,6 @@ public sealed partial class MainWindow : Window
             preparation.School != school || preparation.ClassId != restoredClass)) ResetFirstScreen();
         if (_school != school)
         {
-            CloseTransferForScopeChange();
             _schoolAffairsSelected = false;
             _overviewTerm = null;
             SchoolAffairsNotice.IsVisible = false;
@@ -285,6 +293,7 @@ public sealed partial class MainWindow : Window
         _school = school;
         InactiveClassesFilter.IsEnabled = school is not null;
         ClassSearch.IsEnabled = school is not null;
+        var originalGrade = DirectoryGrade.SelectedItem;
         string? originalSearch = ClassSearch.Text;
         bool inactiveOnly = InactiveClassesFilter.IsChecked == true;
         OpenClassCreationButton.IsEnabled = school is not null;
@@ -302,7 +311,7 @@ public sealed partial class MainWindow : Window
             return false;
         }
 
-        if (!inactiveOnly) SetSearchRooms([], "正在读取该学校的班级和大屏。");
+        if (!inactiveOnly && verifiedRooms is null) SetSearchRooms([], "正在读取该学校的班级和大屏。");
         WorkspaceProgress.IsVisible = true;
         SetWorkspaceMessage("正在读取该学校的班级…");
         Classroom? selected = null;
@@ -312,15 +321,18 @@ public sealed partial class MainWindow : Window
             IReadOnlyList<Classroom> rooms = inactiveOnly
                 ? (await client.GetInactiveCurrentClassesAsync(school.Id, request.Token)).Select(row =>
                     new Classroom(row.Id, row.Name, row.GradeName, []) { TermId = row.TermId, Code = row.Code, IsActive = false }).ToArray()
-                : await client.GetClassroomsAsync(school.Id, request.Token);
+                : verifiedRooms ?? await client.GetClassroomsAsync(school.Id, request.Token);
             if (!IsCurrent(request)) return false;
+            bool termChanged = _directoryTermId != rooms.FirstOrDefault()?.TermId;
             if (rooms.FirstOrDefault()?.TermId is { } termId)
             {
                 if (_directoryTermId is not null && _directoryTermId != termId) ClassSearch.Clear();
                 _directoryTermId = termId;
             }
+            bool reveal = originalSearch == ClassSearch.Text && originalGrade == DirectoryGrade.SelectedItem;
+            BindDirectoryGrades(rooms, termChanged || _directoryTermId is null);
             _directoryClasses = rooms;
-            selected = FilterClassDirectory(restoredClass, revealTarget: originalSearch == ClassSearch.Text);
+            selected = FilterClassDirectory(restoredClass, revealTarget: reveal);
             SetWorkspaceMessage(rooms.Count == 0 ? ClassListMessage.Text : "请选择班级。");
             if (!inactiveOnly) SetSearchRooms(rooms, rooms.Count == 0 ? "当前学期没有可检索的行政班。" : "");
             loaded = true;
@@ -387,7 +399,8 @@ public sealed partial class MainWindow : Window
         var available = _page == ShellPage.Screen
             ? _deviceButtons.Values.Where(device => device.ScreenId == _detailScreenId)
             : _deviceButtons.Values;
-        var candidates = selectDefaultDevice ? available.Take(2).ToArray() : [];
+        var candidates = selectDefaultDevice && (room.Screens.Count == 1 || _page == ShellPage.Screen)
+            ? available.Take(2).ToArray() : [];
         var selected = previous ?? (candidates is [var only] ? only : null);
         if (selected is not null) await LoadDeviceAsync(selected, userRefresh: userRefresh);
     }
@@ -399,9 +412,9 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetAutomationId(card, "SchoolScreen-" + screen.Id);
         _overviewScreenCards[screen.Id] = card;
         var summary = new Grid { ColumnDefinitions = new("*,Auto,Auto"), ColumnSpacing = 8 };
-        summary.Children.Add(new TextBlock { Text = ScreenDisplayName(screen), Classes = { "class-screen-name" }, FontSize = 16, FontWeight = FontWeight.SemiBold,
+        summary.Children.Add(new TextBlock { Text = ScreenDisplayName(screen), Classes = { "class-screen-name" }, FontSize = ConsoleType.Emphasis, FontWeight = FontWeight.SemiBold,
             TextWrapping = TextWrapping.Wrap, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
-        summary.Children.Add(new TextBlock { Text = "绑定设备", Classes = { "screen-devices-heading", "label" }, FontSize = 18,
+        summary.Children.Add(new TextBlock { Text = "绑定设备", Classes = { "screen-devices-heading", "label" }, FontSize = ConsoleType.Section,
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center });
         var details = new Button { Content = "查看大屏", Classes = { "action", "class-screen-entry" } };
         AutomationProperties.SetAutomationId(details, "ClassScreenDetails-" + screen.Id);
@@ -417,16 +430,16 @@ public sealed partial class MainWindow : Window
         Grid.SetColumn(replacement, 2);
         summary.Children.Add(replacement);
         list.Children.Add(summary);
-        var web = new Button { Content = "网页账号与值守", Classes = { "action" } };
+        var web = new Button { Content = "网页账号与值守", Classes = { "class-link" } };
         AutomationProperties.SetAutomationId(web, "ClassScreenDuty-" + screen.Id);
         web.Click += async (_, _) =>
         {
             if (_client is { } client && _school is { } school && _classroom is { } room && room.Screens.Contains(screen))
                 await ShowScreenDutyAsync(client, school, screen.Id, room.Id, web, scopeTermId: room.TermId);
         };
-        var screenActions = new WrapPanel { ItemSpacing = 7, LineSpacing = 5 };
+        var screenActions = new WrapPanel { ItemSpacing = 7, LineSpacing = 5, Classes = { "class-screen-actions" } };
         screenActions.Children.Add(web);
-        var exam = new Button { Content = "考试与放映", Classes = { "action" } };
+        var exam = new Button { Content = "考试与放映", Classes = { "class-link" } };
         AutomationProperties.SetAutomationId(exam, "ClassScreenExam-" + screen.Id);
         AutomationProperties.SetName(exam, $"考试与放映 · {ScreenDisplayName(screen)}");
         exam.Click += async (_, _) =>
@@ -436,7 +449,7 @@ public sealed partial class MainWindow : Window
         screenActions.Children.Add(exam);
         if (screen.Devices.Count > 0)
         {
-            var action = new Button { Content = "现场处置", Classes = { "action", "class-screen-entry" } };
+            var action = new Button { Content = "现场处置", Classes = { "class-link", "class-screen-entry" } };
             AutomationProperties.SetAutomationId(action, "ClassScreenField-" + screen.Id);
             action.Click += async (_, _) =>
             {
@@ -463,12 +476,17 @@ public sealed partial class MainWindow : Window
         foreach (var device in screen.Devices)
         {
             var row = new StackPanel { Spacing = 4 };
-            row.Children.Add(new TextBlock { Text = device.Name, Classes = { "label" } });
+            var heading = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 12 };
+            heading.Children.Add(new TextBlock { Text = device.Name, TextWrapping = TextWrapping.Wrap, Classes = { "label" } });
+            var link = new TextBlock { Text = "设备详情  ›", Classes = { "muted" }, FontSize = ConsoleType.Secondary };
+            Grid.SetColumn(link, 1);
+            heading.Children.Add(link);
+            row.Children.Add(heading);
             row.Children.Add(new TextBlock
             {
                 Text = $"{ConnectivityText(device.Connectivity)}  ·  最后上报 {FormatTime(device.LastSeenAt)}",
                 Classes = { "muted" },
-                FontSize = 12
+                FontSize = ConsoleType.Caption
             });
             var button = new Button
             {
@@ -477,6 +495,8 @@ public sealed partial class MainWindow : Window
                 Classes = { "action", "device" }
             };
             AutomationProperties.SetName(button, $"查看设备 {device.Name}");
+            AutomationProperties.SetAutomationId(button, $"Equipment-{screen.Id}-{device.Id}");
+            ToolTip.SetTip(button, $"设备编号  {device.Id}");
             _deviceButtons.Add(button, new(screen.Id, screen.Name, device));
             button.Click += DeviceClicked;
             list.Children.Add(button);
@@ -514,11 +534,6 @@ public sealed partial class MainWindow : Window
         EquipmentCard.IsVisible = true;
         EquipmentDevice.Text = selection.Device.Name;
         RenderMicrophoneActions();
-        if (scrollIntoView)
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (_device == selection && EquipmentCard.IsVisible) EquipmentCard.BringIntoView();
-            }, DispatcherPriority.Loaded);
         try
         {
             var equipment = await client.GetEquipmentAsync(school.Id, selection.Device.Id, request.Token);
@@ -550,6 +565,11 @@ public sealed partial class MainWindow : Window
             {
                 WorkspaceProgress.IsVisible = false;
                 RenderMicrophoneActions();
+                if (scrollIntoView)
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        if (_device == selection && EquipmentCard.IsVisible) EquipmentCard.BringIntoView();
+                    }, DispatcherPriority.Loaded);
             }
         }
     }
@@ -589,6 +609,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         StopBrowserDiscovery();
+        CloseLoginDiagnostics(restore: false);
         OwnerRecovery.Deactivate();
         SchoolConnectionSetup.ClearCheck();
         CloseSchoolSetupView();
@@ -651,18 +672,10 @@ public sealed partial class MainWindow : Window
         CancelRequest();
         ResetSchoolServerStatus();
         CloseClassRoster();
-        CloseTeaching();
-        _subjectSetup.Close();
-        CloseSchoolSubjects();
-        CloseStaffResponsibilities();
-        CloseStaffReview();
         CloseSchoolProfile();
-        CloseTeacherAccounts();
-        CloseSchoolManagementAccounts();
         CloseScreenDuty();
         CloseScreenExam();
         CloseDeviceRunReports();
-        CloseSchoolStudy();
         CloseTermPreparation();
         ResetClassCreation();
         ResetClassMaintenance();
@@ -671,14 +684,15 @@ public sealed partial class MainWindow : Window
         _showClassStudy = false;
         _page = ShellPage.Overview;
         _overviewJourney = false;
-        _detailScreenId = _directoryReturnScreenId = null;
+        _classOrigin = null;
+        _deviceOrigin = null;
+        _detailScreenId = null;
         DeviceDirectory.ResetSearch();
         SetSearchRooms([], "");
         _overviewWebReturn = null;
         _overviewNavigation = null;
         CancelMicrophoneChanges();
         CancelSoftwareSession();
-        CloseTransferForScopeChange();
         _firstClassSetup = null;
         _openingWebsite = null;
         _openingDeviceReturn = null;
@@ -702,8 +716,6 @@ public sealed partial class MainWindow : Window
     private void SetClassroom(Classroom? room)
     {
         if (_classroom?.Id != room?.Id || _classroom?.TermId != room?.TermId) CloseClassRoster();
-        if (_teachingWindow is not null && !_showSchoolOverview &&
-            (_classroom?.Id != room?.Id || _classroom?.TermId != room?.TermId)) CloseTeaching();
         OpenTeachingButton.IsVisible = _page != ShellPage.Screen && room?.IsActive == true && room.TermId is not null;
         OpenSubjectSetupButton.IsVisible = OpenTeachingButton.IsVisible;
         OpenClassRosterButton.IsEnabled = room?.IsActive == true;
@@ -717,7 +729,7 @@ public sealed partial class MainWindow : Window
         _classroom = room;
         OpenScreenFieldButton.IsEnabled = false;
         OpenScreenReportsButton.IsEnabled = false;
-        ScreenEvidenceCard.IsVisible = false;
+        ScreenClassPolicies.IsVisible = ScreenEvidenceCard.IsVisible = false;
         _device = null;
         _deviceButtons.Clear();
         _admissionButtons.Clear();
@@ -739,13 +751,7 @@ public sealed partial class MainWindow : Window
     private void SchoolAuditClicked(object? sender, RoutedEventArgs args)
     {
         if (!LeaveAcademicWorkspace()) return;
-        if (_showSchoolAudit)
-        {
-            _page = _pageBeforeAudit;
-            UpdateShellPage();
-            if (_showSchoolOverview) _ = SchoolOverviewWorkspace.RefreshAsync();
-            return;
-        }
+        if (_showSchoolAudit) return;
         _pageBeforeAudit = _page;
         if (_overviewNavigation is not null)
         {
@@ -767,15 +773,18 @@ public sealed partial class MainWindow : Window
         bool classHome = _page == ShellPage.Classes;
         OpenGradeResponsibilityButton.IsVisible = classHome && !show && _school is not null;
         ClassEmblem.IsVisible = classHome;
+        ScreenEmblem.IsVisible = ScreenClassTag.IsVisible = screen is not null;
+        ScreenRoomName.Text = screen is null ? "" : ClassroomName(_classroom);
+        ToolTip.SetTip(ScreenRoomName, ScreenRoomName.Text);
         ClassHeader.Classes.Set("class-home", classHome && _classroom is not null && !show);
         ClassHeader.Classes.Set("active-class", classHome && _classroom?.IsActive == true);
         ClassTeachingActions.IsVisible = classHome && !show && _classroom?.IsActive == true;
         if (classHome && !show) UpdateClassContext();
         else ClassContext.Text = _classroom is null ? _school?.Name : $"{_school?.Name} / {ClassroomName(_classroom)}";
-        if (screen is not null && _classroom!.Screens.Any(item => item.Id != screen.Id && item.Name == screen.Name))
-            ClassContext.Text += $" / 绑定 {screen.Id}";
+        if (screen is not null)
+            ClassContext.Text = $"{_school?.Name} / {_classroom?.Code ?? _classroom?.Id} / 绑定 {screen.Id}";
         ClassWorkspaceTitle.Text = show ? "本班学校自习" : _page == ShellPage.Screen
-            ? screen?.Name ?? "大屏详情" : _classroom?.Name ?? "班级与教务";
+            ? screen?.Name ?? "大屏详情" : _classroom?.Name ?? "教务管理";
         ToolTip.SetTip(ClassWorkspaceTitle, ClassWorkspaceTitle.Text);
         ClassDeviceWorkspace.IsVisible = !show;
         StudyWorkspace.IsVisible = show;

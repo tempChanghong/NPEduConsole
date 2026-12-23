@@ -43,24 +43,24 @@ internal static partial class Program
             schools.SelectedItem = schools.Items.OfType<School>().Single(row => row.Id == access.SchoolId);
             await PressScoped(main, "OpenClassWorkspaceButton");
             await PressScoped(main, "OpenSchoolStudyButton");
-            var calendar = await WindowOf<SchoolStudyWindow>();
+            var calendar = await AcademicPageAsync<SchoolStudyView>(main);
             var rooms = Find<ListBox>(calendar, "StudyRooms");
             await Until(() => rooms.Items.OfType<SchoolStudyRoomRow>().Any(row => row.Room.ClassId == access.SevenId), "高二七班");
             Find<CalendarDatePicker>(calendar, "StudyJumpDate").SelectedDate = access.Date.ToDateTime(TimeOnly.MinValue);
             await OpenDisplay(access.NineId);
-            var closed = await WindowOf<SchoolStudyDisplayWindow>();
+            var closed = await AcademicPageAsync<SchoolStudyDisplayView>(main);
             await Until(() => Read(closed, "DisplayHomeworkState").Contains("暂无生效"), "九班已关闭");
             Check(!Find<Button>(closed, "DisplayPlan").IsEffectivelyEnabled && Find<Button>(closed, "DisplayOpenSchedule").IsEffectivelyVisible,
                 "仅展示不能启用已关闭自习");
             await PressScoped(closed, "DisplayClose");
 
             await OpenDisplay(access.EightId);
-            var uncalibrated = await WindowOf<SchoolStudyDisplayWindow>();
+            var uncalibrated = await AcademicPageAsync<SchoolStudyDisplayView>(main);
             await Until(() => Read(uncalibrated, "DisplayNoiseSample").Contains("dBFS"), "原始单位样例使用 dBFS");
             await PressScoped(uncalibrated, "DisplayClose");
 
             await OpenDisplay(access.SevenId);
-            var waiting = await WindowOf<SchoolStudyDisplayWindow>();
+            var waiting = await AcademicPageAsync<SchoolStudyDisplayView>(main);
             await Signal("display-read-held");
             Check(Ready(waiting, "DisplayClose"), "查看展示期间返回仍可用，即使服务器尚未返回");
             await PressScoped(waiting, "DisplayClose");
@@ -68,7 +68,7 @@ internal static partial class Program
             await Signal("display-read-cancelled");
 
             await OpenDisplay(access.SevenId);
-            var editor = await WindowOf<SchoolStudyDisplayWindow>();
+            var editor = await AcademicPageAsync<SchoolStudyDisplayView>(main);
             var scope = Find<ComboBox>(editor, "DisplayScopeChoice");
             await Until(() => Read(editor, "DisplayHomeworkState").Contains("暂无可展示"), "各班默认使用本班，七班无作业");
             Check(scope.SelectedItem?.ToString()?.StartsWith("年级", StringComparison.Ordinal) == true &&
@@ -109,9 +109,9 @@ internal static partial class Program
             await Capture(editor, output, "01-wide-grade-and-homework");
             await Signal("legacy");
 
-            editor.Width = 840;
-            editor.Height = 480;
-            await Until(() => editor.ClientSize is { Width: <= 845, Height: <= 485 }, "840×480 实际窗口");
+            main.Width = 840;
+            main.Height = 480;
+            await Until(() => main.ClientSize is { Width: <= 845, Height: <= 485 }, "840×480 实际窗口");
             await PressScoped(editor, "DisplaySave");
             await Until(() => Read(editor, "DisplayNotice").Contains("本次未保存") && !Ready(editor, "DisplaySave"), "旧网页变更使旧预览零写入");
             Check(Find<TextBox>(editor, "DisplayRotation").Text == "30", "轮播草稿保留");
@@ -131,19 +131,19 @@ internal static partial class Program
             await PressScoped(editor, "DisplaySave");
             await Signal("display-write-held");
             Check(!Ready(editor, "DisplayClose"), "写请求等待结果期间仍保护返回");
-            editor.Close();
+            Click(Find<Button>(editor, "DisplayClose"));
             Check(editor.IsVisible, "窗口关闭同样保护正在提交的写请求");
             await Signal("display-lose-save-reply");
             await Signal("display-receipt-held");
             Check(Ready(editor, "DisplayClose"), "由写入转为只读核对后允许返回");
-            await CaptureWithFrame(editor, output, "03a-slow-receipt-can-close");
-            editor.Close();
+            await CaptureWithFrame(main, output, "03a-slow-receipt-can-close");
+            Click(Find<Button>(editor, "DisplayClose"));
             await Until(() => !editor.IsVisible && Find<Button>(calendar, "StudyClassDisplay").IsFocused, "只读回执可取消并返回原班");
             await Signal("display-receipt-cancelled");
             await OpenDisplay(access.SevenId);
-            editor = await WindowOf<SchoolStudyDisplayWindow>();
-            editor.Width = 840;
-            editor.Height = 480;
+            editor = await AcademicPageAsync<SchoolStudyDisplayView>(main);
+            main.Width = 840;
+            main.Height = 480;
             scope = Find<ComboBox>(editor, "DisplayScopeChoice");
             sourceControl = (StudyDisplaySourcesView)Find<ContentControl>(editor, "DisplaySourceControl").Content!;
             search = Find<TextBox>(sourceControl, "SourceSearchBox");
@@ -153,6 +153,8 @@ internal static partial class Program
             var screens = Find<ItemsControl>(editor, "DisplayScreenRows");
             await Until(() => screens.Items.OfType<StudyDisplayLine>().Any(row => row.Title == "七班前屏" && row.Detail.Contains("近期观测")) &&
                 screens.Items.OfType<StudyDisplayLine>().Any(row => row.Title == "七班后屏" && row.Detail.Contains("待核对")), "前后两屏证据分开");
+            Check(screens.IsEffectivelyVisible && Find<Border>(editor, "DisplayPreviewPane").IsEffectivelyVisible,
+                "the narrow screen check opens the preview and exposes both results");
             await Signal("checked");
             await Capture(editor, output, "04-narrow-two-screens");
             await PressScoped(editor, "ShowDisplaySettings");
@@ -202,11 +204,6 @@ internal static partial class Program
         {
             using var response = await control.PostAsync("/__display/console/" + step, null);
             if (!response.IsSuccessStatusCode) throw new InvalidOperationException(step + " → " + await response.Content.ReadAsStringAsync());
-        }
-        async Task<T> WindowOf<T>() where T : Window
-        {
-            await Until(() => desktop.Windows.OfType<T>().Any(window => window.IsVisible), "打开 " + typeof(T).Name);
-            return desktop.Windows.OfType<T>().Single(window => window.IsVisible);
         }
         static bool Ready(Control window, string name) => Find<Button>(window, name) is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true };
     }

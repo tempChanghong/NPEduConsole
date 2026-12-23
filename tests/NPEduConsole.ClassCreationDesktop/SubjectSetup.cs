@@ -47,25 +47,35 @@ internal static partial class Program
             await Until(() => rooms.IsEffectivelyVisible && rooms.Items.Cast<Classroom>().Any(item => item.Id == access.SevenId), "school classes");
             rooms.SelectedItem = rooms.Items.Cast<Classroom>().Single(item => item.Id == access.SevenId);
             await Until(() => Find<Button>(main, "OpenSubjectSetupButton").IsEffectivelyVisible, "class details setup entry");
-            VerifyBatchPlacementMath();
+            Check(desktop.Windows.Count(window => window.IsVisible) == 1, "single subject workspace host");
             var initialPosition = main.Position;
-            if (main.Screens.ScreenFromWindow(main) is { } currentScreen)
-                main.Position = new PixelPoint(currentScreen.WorkingArea.Right - 390, currentScreen.WorkingArea.Bottom - 260);
             main.Width = 840;
             main.Height = 480;
             await Until(() => main.ClientSize.Width <= 850 && main.ClientSize.Height <= 490, "short school window");
             Click(Find<Button>(main, "OpenSubjectSetupButton"));
             var setup = await FindSetup();
-            await AssertBatchWindowOnScreenAsync(setup);
+            Check(main.Position == initialPosition && desktop.Windows.Count(w => w.IsVisible) == 1,
+                "opening subject setup preserves main window position and count");
+            Check(FitsBatchWindow(main, Find<Border>(setup, "SubjectSetupActions")), "actions fit the original window");
             Check(Choice(setup, "Class", access.SevenId).IsChecked == true &&
                 Choice(setup, "Class", access.EightId).IsChecked == false, "class details defaults to the selected class");
             Choice(setup, "Subject", access.MathId).IsChecked = true;
+            var filterSubject = Find<TextBox>(setup, "SetupSubjectSearch");
+            filterSubject.Text = "long-01";
+            await Until(() => !Choice(setup, "Subject", access.MathId).IsVisible &&
+                Find<StackPanel>(setup, "SubjectSetupSubjects").Children.Count(c => c.IsVisible) == 1, "filter by subject code");
+            Check(Choice(setup, "Subject", access.MathId).IsChecked == true, "filter leaves checked subjects selected");
+            Check(Find<TextBlock>(setup, "SubjectSetupCount").Text?.Contains("1 门已选学科未显示") == true,
+                "the summary includes hidden checked subjects");
+            await Capture(main, output, "00-filter-by-code");
+            filterSubject.Clear();
+            await Until(() => Choice(setup, "Subject", access.MathId).IsVisible, "show all subjects");
             var directoryLink = Find<Button>(setup, "SubjectSetupWebButton");
             Check(Equals(directoryLink.Content, "打开学科目录"), "supported KV routes to the desktop directory");
             Click(directoryLink);
-            await Until(() => desktop.Windows.OfType<SchoolSubjectCatalogWindow>().Any(window => window.IsVisible &&
-                Find<ListBox>(window, "SubjectDirectoryRows").ItemCount > 0), "desktop school subject directory reads real entries");
-            var subjectDirectory = desktop.Windows.OfType<SchoolSubjectCatalogWindow>().Single(window => window.IsVisible);
+            var subjectDirectory = await AcademicPageAsync<SchoolSubjectCatalogView>(main);
+            await Until(() => Find<ListBox>(subjectDirectory, "SubjectDirectoryRows").ItemCount > 0, "school subject directory reads real entries");
+            Check(desktop.Windows.Count(w => w.IsVisible) == 1, "directory stays in the original window");
             subjectDirectory.Close();
             await Until(() => directoryLink.IsEffectivelyEnabled && directoryLink.IsFocused, "opening the directory returns focus to setup");
             Check(Choice(setup, "Class", access.SevenId).IsChecked == true &&
@@ -78,12 +88,14 @@ internal static partial class Program
             longList.SelectedItem = last;
             longList.ScrollIntoView(last);
             await Until(() => longList.GetVisualDescendants().OfType<CheckBox>().Any(control =>
-                AutomationProperties.GetAutomationId(control) == last.ToggleId && FitsBatchWindow(setup, control)),
+                AutomationProperties.GetAutomationId(control) == last.ToggleId && FitsBatchWindow(main, control)),
                 "the last row is reachable after scrolling");
-            Check(FitsBatchWindow(setup, Find<Grid>(setup, "SubjectSetupColumnLabels")) &&
-                FitsBatchWindow(setup, Find<Border>(setup, "SubjectSetupActions")), "subject headers and actions stay visible while browsing 100 pairs");
+            Check(FitsBatchWindow(main, Find<Grid>(setup, "SubjectSetupColumnLabels")) &&
+                FitsBatchWindow(main, Find<Border>(setup, "SubjectSetupActions")), "subject headers and actions stay visible while browsing 100 pairs");
             await Capture(setup, output, "00-narrow-100-pairs");
             setup.Close();
+            Check(Find<Grid>(setup, "SetupExit").IsEffectivelyVisible, "leaving a changed setup requires an explicit choice");
+            Click(Find<Button>(setup, "SetupDiscard"));
             await Until(() => !setup.IsVisible, "close setup without writing");
             Click(Find<Button>(main, "OpenSubjectSetupButton"));
             setup = await FindSetup();
@@ -106,8 +118,9 @@ internal static partial class Program
                 !Find<Button>(setup, "SubjectSetupApplyButton").IsEnabled, "the stale attempt keeps explicit exclusion and requires a new preview");
             await Capture(setup, output, "00-stale-now-present");
             setup.Close();
+            Check(Find<Grid>(setup, "SetupExit").IsEffectivelyVisible, "leaving a changed setup requires an explicit choice");
+            Click(Find<Button>(setup, "SetupDiscard"));
             await Until(() => !setup.IsVisible && main.IsEnabled, "close the stale review");
-            main.Position = initialPosition;
             main.Width = 1160;
             main.Height = 780;
 
@@ -129,7 +142,7 @@ internal static partial class Program
                 cells.Single(cell => cell.Row.ClassId == access.NineId).Row.State == "WALKING_CONFLICT", "three precise preview states");
             var save = Find<Button>(setup, "SubjectSetupApplyButton");
             Check(!save.IsEnabled, "the walking conflict disables save");
-            Check(setup.Width >= 1100 && setup.Height >= 730, "setup uses the school window size even from teaching");
+            Check(TopLevel.GetTopLevel(setup) == main && !empty.IsVisible, "setup replaces empty teaching inside the shell");
             Check(Find<TextBlock>(setup, "SubjectSetupScope").Text?.Contains("当前学期 · 从高一（7）班进入") == true,
                 "scope labels class 7 as the entry rather than the batch scope");
             Check(Find<TextBlock>(setup, "SubjectSetupCount").Text?.Contains("纳入 3 个班级（已选 3 个）") == true,
@@ -196,7 +209,7 @@ internal static partial class Program
             using (var receipt = await fixture.PostAsync("/__subject-setup/check-pending", null))
                 Check(receipt.IsSuccessStatusCode, "only class 7 is missing a math teacher after adding rules");
             Click(Find<Button>(setup, "SubjectSetupTeachingButton"));
-            var teaching = await FindTeaching();
+            var teaching = await AcademicPageAsync<TeachingView>(main);
             var subject = Find<ComboBox>(teaching, "TeachingSubjectPicker");
             await Until(() => subject.SelectedItem is TeachingSubject item && item.Id == access.MathId, "continue directly to exact class and subject");
             Check(Find<TextBlock>(teaching, "TeachingContext").Text?.Contains("（7）") == true, "the teaching anchor remains class 7");
@@ -207,7 +220,7 @@ internal static partial class Program
             await Until(() => apply.IsEnabled, "real teaching preview is ready");
             Click(apply);
             await Until(() => Find<TextBlock>(teaching, "TeachingFeedback").Text?.Contains("已保存 1 个班") == true, "teacher is assigned");
-            teaching.Close();
+            Click(Find<Button>(teaching, "CloseTeachingButton"));
             Click(Find<Button>(main, "OpenSchoolOverviewButton"));
             var overview = Find<SchoolOverviewView>(main, "SchoolOverviewWorkspace");
             await ExpandTaskQueue(overview);
@@ -219,8 +232,8 @@ internal static partial class Program
 
             Click(Find<Button>(main, "OpenClassWorkspaceButton"));
             Click(Find<Button>(main, "OpenClassCreationButton"));
-            await Until(() => desktop.Windows.OfType<ClassCreationWindow>().Any(window => window.IsVisible), "class creation form");
-            var creation = desktop.Windows.OfType<ClassCreationWindow>().Single(window => window.IsVisible);
+            var creation = await AcademicPageAsync<ClassCreationView>(main);
+            Check(desktop.Windows.Count(w => w.IsVisible) == 1, "creation stays in the main window");
             var grades = Find<ComboBox>(creation, "CreationGrade");
             await Until(() => grades.Items.Cast<ClassCreationGrade>().Any(item => item.Id == access.GradeId), "current grade directory");
             grades.SelectedItem = grades.Items.Cast<ClassCreationGrade>().Single(item => item.Id == access.GradeId);
@@ -236,11 +249,14 @@ internal static partial class Program
             await Until(() => batchSetup.IsEnabled, "batch result setup entry");
             Click(batchSetup);
             setup = await FindSetup();
+            Check(desktop.Windows.Count(w => w.IsVisible) == 1, "batch receipt does not open another window");
             var checks = Find<StackPanel>(setup, "SubjectSetupClasses").Children.OfType<CheckBox>().Where(item => item.IsChecked == true).ToArray();
             Check(checks.Length == 2 && checks.All(check => check.Content?.ToString()?.Contains("10班") == true ||
                 check.Content?.ToString()?.Contains("11班") == true), "batch defaults to only the two newly created classes");
             await Capture(setup, output, "04-batch-preselection");
             setup.Close();
+            await Until(() => batchSetup.IsFocused && results.IsEffectivelyVisible && results.SelectedIndex == 0,
+                "subject setup restores the original receipt and selected class");
             creation.Close();
             schools.SelectedItem = schools.Items.Cast<School>().Single(item => item.Id == access.EmptySchoolId);
             Click(Find<Button>(main, "OpenClassWorkspaceButton"));
@@ -295,7 +311,7 @@ internal static partial class Program
                 Click(Find<Button>(otherMain, "LoginButton"));
                 await ChooseClass(otherMain, access.SchoolId, access.SevenId);
                 Click(Find<Button>(otherMain, "OpenSubjectSetupButton"));
-                var otherSetup = await FindSetup();
+                var otherSetup = await FindSetup(otherMain);
                 Check(Find<ListBox>(otherSetup, "SubjectSetupRows").ItemCount == 0 &&
                     Find<Button>(otherSetup, "SubjectSetupReadButton").Content?.ToString() == "刷新目录",
                     "an independent authorized account cannot see the previous account's draft");
@@ -316,16 +332,12 @@ internal static partial class Program
             return result!;
         }
 
-        async Task<SubjectSetupWindow> FindSetup()
+        async Task<SubjectSetupView> FindSetup(Window? owner = null)
         {
-            await Until(() => desktop.Windows.OfType<SubjectSetupWindow>().Any(window => window.IsVisible &&
-                Find<StackPanel>(window, "SubjectSetupClasses").Children.Count > 0), "valid subject setup directory");
-            return desktop.Windows.OfType<SubjectSetupWindow>().Single(window => window.IsVisible);
-        }
-        async Task<TeachingWindow> FindTeaching()
-        {
-            await Until(() => desktop.Windows.OfType<TeachingWindow>().Any(window => window.IsVisible), "teaching window");
-            return desktop.Windows.OfType<TeachingWindow>().Single(window => window.IsVisible);
+            owner ??= main;
+            await Until(() => owner.GetVisualDescendants().OfType<SubjectSetupView>().Any(view => view.IsEffectivelyVisible &&
+                Find<StackPanel>(view, "SubjectSetupClasses").Children.Count > 0), "valid subject setup directory");
+            return owner.GetVisualDescendants().OfType<SubjectSetupView>().Single(view => view.IsEffectivelyVisible);
         }
         void Finish(string message, int code)
         {
@@ -334,7 +346,7 @@ internal static partial class Program
         }
     }
 
-    private static CheckBox Choice(SubjectSetupWindow window, string kind, string id) =>
+    private static CheckBox Choice(SubjectSetupView window, string kind, string id) =>
         Find<StackPanel>(window, "SubjectSetup" + (kind == "Class" ? "Classes" : "Subjects")).Children.OfType<CheckBox>()
             .Single(check => AutomationProperties.GetAutomationId(check) == "SubjectSetup" + kind + "-" + id);
 }

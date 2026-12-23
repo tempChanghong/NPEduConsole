@@ -34,7 +34,6 @@ public sealed partial class TeacherAllocationView
     private readonly List<TeacherRow> _teachers = [];
     private readonly Dictionary<string, Control> _allocationFields = new();
     private bool _buildingRows;
-    private Window? _pasteDialog;
     private TeacherRow? SelectedTeacher => AllocationTeachers.SelectedIndex is var index && index >= 0 && index < _teachers.Count ?
         _teachers[index] : null;
     private static readonly string[] RoleValues = ["TEACHER", "ASSISTANT", "VIEWER"];
@@ -68,6 +67,9 @@ public sealed partial class TeacherAllocationView
 
     private void RebuildEditors()
     {
+        AllocationTableEmpty.IsVisible = _teachers.Count == 0;
+        AllocationTableEmpty.Text = _archivedCorrection ? "从目录选择已有教师，核对历史班级访问。" :
+            "从目录选择已有教师，或添加教师行。多人分配可从 Excel 粘贴。";
         var previous = AllocationTeachers.SelectedIndex;
         _buildingRows = true;
         try
@@ -84,12 +86,25 @@ public sealed partial class TeacherAllocationView
                     {
                         row.Identity = changed;
                         row.AccountId = null;
-                        if (SelectedTeacher == row) UpdateAllocationEditorTitle(row);
+                        row.ConfirmSameName = false;
+                        for (int j = 0; j < row.Access.Count; j++)
+                            row.Access[j] = row.Access[j] with { ConfirmReduction = false };
+                        if (SelectedTeacher == row)
+                        {
+                            ClearReview();
+                            RebuildAccessEditor();
+                        }
                     });
                 var name = Input(path + ".name", row.Name, "姓名", 64, changed =>
                 {
                     row.Name = changed;
-                    if (SelectedTeacher == row) UpdateAllocationEditorTitle(row);
+                    row.ConfirmSameName = false;
+                    if (SelectedTeacher == row)
+                    {
+                        UpdateAllocationEditorTitle(row);
+                        AllocationConfirmName.IsChecked = false;
+                        AllocationConfirmName.IsVisible = false;
+                    }
                 });
                 if (_archivedCorrection)
                 {
@@ -101,8 +116,8 @@ public sealed partial class TeacherAllocationView
                 var pin = PinMode ? Input(path + ".pin", row.Pin, known ? "沿用原凭据" : "初始 PIN", 8, value => row.Pin = value, secret: true) :
                     new TextBlock { IsVisible = false } as Control;
                 if (known) pin.IsEnabled = false;
-                var line = Columns(PinMode ? "1.3*,1*,1*,Auto" : "1.3*,1*,0,Auto",
-                    person, name, pin, RemoveButton("移出教师表", () => { row.Pin = ""; _teachers.Remove(row); RebuildEditors(); Edited(); }));
+                var line = Columns(PinMode ? "1.3*,1*,1*,100" : "1.3*,1*,0,100",
+                    person, name, pin, RemoveButton("移出此行", () => { row.Pin = ""; _teachers.Remove(row); RebuildEditors(); Edited(); }));
                 line.GotFocus += (_, _) => { if (AllocationTeachers.SelectedIndex != i) AllocationTeachers.SelectedIndex = i; };
                 _allocationFields[path] = person;
                 return line;
@@ -113,8 +128,18 @@ public sealed partial class TeacherAllocationView
         RebuildAccessEditor();
     }
 
-    private void UpdateAllocationEditorTitle(TeacherRow? teacher) => AllocationEditorHeading.Text = teacher is null ? "选择一行教师" :
-        $"{(string.IsNullOrWhiteSpace(teacher.Name) ? teacher.Identity : teacher.Name)} · 班级访问";
+    private void UpdateAllocationEditorTitle(TeacherRow? teacher)
+    {
+        if (teacher is null) { AllocationEditorHeading.Text = "班级访问"; return; }
+        var identity = string.IsNullOrWhiteSpace(teacher.Identity) ? teacher.Name :
+            string.IsNullOrWhiteSpace(teacher.Name) ? teacher.Identity : $"{teacher.Name}（{teacher.Identity}）";
+        if (string.IsNullOrWhiteSpace(identity)) identity = $"第 {AllocationTeachers.SelectedIndex + 1} 行";
+        AllocationEditorHeading.Text = $"{identity} · 班级访问 {teacher.Access.Count} 项";
+    }
+
+    // Confirmations belong to the exact teacher and access row flagged by the server preview.
+    private bool RequiresConfirmation(string path) =>
+        _reviewRows.Any(row => row.Action == "BLOCK" && row.Path == path);
 
     private void RebuildAccessEditor()
     {
@@ -124,12 +149,23 @@ public sealed partial class TeacherAllocationView
         try
         {
             UpdateAllocationEditorTitle(teacher);
-            AllocationConfirmName.IsVisible = teacher is not null && !EmailMode && !_archivedCorrection;
+            var path = $"teachers[{AllocationTeachers.SelectedIndex}]";
+            AllocationConfirmName.IsVisible = teacher is not null && !EmailMode && !_archivedCorrection &&
+                (teacher.ConfirmSameName || RequiresConfirmation(path + ".confirmSameName"));
             AllocationConfirmName.IsChecked = teacher?.ConfirmSameName ?? false;
             AllocationAddAccess.IsVisible = teacher is not null && Term is not null;
             AllocationAccessRows.Children.Clear();
-            if (teacher is null) return;
-            var path = $"teachers[{AllocationTeachers.SelectedIndex}]";
+            if (teacher is null)
+            {
+                AllocationAccessRows.Children.Add(new TextBlock
+                {
+                    Text = _archivedCorrection ? "从目录加入教师，核对原学期的班级访问。" :
+                        EmailMode ? "加入教师邮箱后，选择行政班或走班教学班。" :
+                        "选中教师后，在这里分配行政班或走班教学班。只创建账号时可留空。",
+                    Classes = { "muted" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap
+                });
+                return;
+            }
             _allocationFields[path + ".confirmSameName"] = AllocationConfirmName;
             if (teacher.Access.Count == 0)
                 AllocationAccessRows.Children.Add(new TextBlock
@@ -153,13 +189,20 @@ public sealed partial class TeacherAllocationView
                 }
                 var workspace = new ComboBox { ItemsSource = options, SelectedItem = selected,
                     HorizontalAlignment = HorizontalAlignment.Stretch, PlaceholderText = "选择行政班或走班教学班", MinWidth = 0 };
+                var confirm = new CheckBox
+                {
+                    Content = "确认降低该教学空间的角色", IsChecked = row.ConfirmReduction,
+                    IsVisible = row.Operation == "SET" && (row.ConfirmReduction || RequiresConfirmation(at + ".confirmReduction"))
+                };
                 AutomationProperties.SetName(workspace, "目标教学空间");
                 workspace.IsEnabled = row.Operation != "REVOKE";
                 workspace.SelectionChanged += (_, _) =>
                 {
                     if (workspace.SelectedItem is WorkspaceOption { Room: { } room } && teacher.Access[index].WorkspaceId != room.Id)
                     {
-                        teacher.Access[index] = teacher.Access[index] with { WorkspaceId = room.Id, WorkspaceCode = room.Code };
+                        teacher.Access[index] = teacher.Access[index] with { WorkspaceId = room.Id, WorkspaceCode = room.Code, ConfirmReduction = false };
+                        confirm.IsChecked = false;
+                        confirm.IsVisible = false;
                         Edited();
                     }
                 };
@@ -189,7 +232,6 @@ public sealed partial class TeacherAllocationView
                 AutomationProperties.SetName(operation, "访问操作");
                 var role = new ComboBox { ItemsSource = Roles, SelectedIndex = Array.IndexOf(RoleValues, row.Role),
                     PlaceholderText = "角色", IsVisible = row.Operation == "SET", MinWidth = 0 };
-                var confirm = new CheckBox {Content = "明确同意降低此项角色", IsChecked = row.ConfirmReduction, IsVisible = row.Operation == "SET"};
                 AutomationProperties.SetName(role, "空间角色");
                 role.SelectionChanged += (_, _) =>
                 {
@@ -197,6 +239,7 @@ public sealed partial class TeacherAllocationView
                     {
                         teacher.Access[index] = teacher.Access[index] with { Role = RoleValues[role.SelectedIndex], ConfirmReduction = false };
                         confirm.IsChecked = false;
+                        confirm.IsVisible = false;
                         Edited();
                     }
                 };
@@ -373,43 +416,44 @@ public sealed partial class TeacherAllocationView
         }, DispatcherPriority.Loaded);
     }
 
-    private async void OpenPasteClicked(object? sender, RoutedEventArgs args)
+    internal Func<Task<string?>>? ReadClipboardText { get; set; }
+
+    private void OpenPasteClicked(object? sender, RoutedEventArgs args)
     {
-        if (!CanEdit) return;
+        if (_closed || _inline is not null || _archivedCorrection || !CanEdit || _stage != Stage.Edit || _discard) return;
         var columns = Mode switch
         {
-            "LOCAL_PIN" => "短账号、姓名、初始 PIN、班级代码、角色。已有教师可留空 PIN。",
-            "SHARED_PASSWORD" => "短账号、姓名、班级代码、角色。无需填写学校通用口令。",
-            _ => "邮箱、姓名（可空）、班级代码、角色。未登录邮箱可等待认领。"
+            "LOCAL_PIN" => "短账号　姓名　初始 PIN　班级代码　角色",
+            "SHARED_PASSWORD" => "短账号　姓名　班级代码　角色",
+            _ => "邮箱　姓名（可空）　班级代码　角色"
         };
-        var error = new TextBlock {TextWrapping = Avalonia.Media.TextWrapping.Wrap};
-        var read = new Button {Content = "读取 Excel 剪贴板并载入", Classes = { "action", "accent" }};
-        var cancel = new Button {Content = "取消", Classes = { "action" }};
-        var dialog = new Window { Title = "从 Excel 粘贴教师", Width = 560, Height = 240, WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel {Margin = new Thickness(16), Spacing = 9,
-                Children = {new TextBlock {Text = "从 Excel 复制以下顺序的列。班级代码可用逗号分隔；角色可填教师、助教或只读。",
-                        TextWrapping = Avalonia.Media.TextWrapping.Wrap},
-                    new TextBlock {Text = columns, TextWrapping = Avalonia.Media.TextWrapping.Wrap}, error,
-                    new StackPanel {Orientation = Orientation.Horizontal, Spacing = 7, Children = {cancel, read}}}}};
-        cancel.Click += (_, _) => dialog.Close();
-        read.Click += async (_, _) =>
+        OpenInline(AllocationPaste, "从 Excel 粘贴教师", "按以下顺序复制各列。多个班级代码用逗号分隔，角色可填教师、助教或只读。",
+            _teachers.Count > 0 ? "粘贴并替换教师表" : "粘贴到教师表", PasteAsync);
+        AllocationInlineFields.Children.Add(new TextBlock { Text = columns, Classes = { "label" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        if (PinMode) AllocationInlineFields.Children.Add(Description("已有教师的初始 PIN 可留空。"));
+        if (_teachers.Count > 0) AllocationInlineFields.Children.Add(Description($"粘贴成功后会替换表中的 {_teachers.Count} 行。预览并确认保存后才会更新学校数据。"));
+    }
+
+    private async Task PasteAsync()
+    {
+        var step = _inline;
+        var catalog = _catalog;
+        bool Current() => !_closed && step is not null && ReferenceEquals(_inline, step) && ReferenceEquals(_catalog, catalog)
+            && _stage == Stage.Edit && CanEdit && !_discard && IsEffectivelyVisible;
+        AllocationInlineIssue.Text = "正在读取剪贴板…";
+        try
         {
-            read.IsEnabled = false;
-            try
-            {
-                var text = dialog.Clipboard is { } clipboard ? await clipboard.TryGetTextAsync() : null;
-                if (_closed) return;
-                if (text is null) throw new ArgumentException("剪贴板中没有可读取的 Excel 列。");
-                LoadAllocationText(text, legacy: false);
-                dialog.Close();
-            }
-            catch (ArgumentException input) { error.Text = input.Message; }
-            catch (InvalidOperationException) { error.Text = "暂时无法读取剪贴板，请重新复制。"; }
-            finally { read.IsEnabled = true; }
-        };
-        _pasteDialog = dialog;
-        try { await dialog.ShowDialog(HostWindow); }
-        finally { _pasteDialog = null; }
-        if (!_closed) AllocationPaste.Focus(NavigationMethod.Tab);
+            var text = ReadClipboardText is { } read ? await read() :
+                HostWindow.Clipboard is { } clipboard ? await clipboard.TryGetTextAsync() : null;
+            if (!Current()) return;
+            if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("请先在 Excel 中复制教师数据。");
+            LoadAllocationText(text, legacy: false);
+            DismissInline();
+        }
+        catch (ArgumentException error) { if (Current()) AllocationInlineIssue.Text = error.Message; }
+        catch (Exception error) when (error is InvalidOperationException or IOException or System.Runtime.InteropServices.ExternalException or OperationCanceledException)
+        {
+            if (Current()) AllocationInlineIssue.Text = "暂时无法读取剪贴板，请重新复制后再试。";
+        }
     }
 }

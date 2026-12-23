@@ -2,39 +2,125 @@
              xmlns:core="using:NPEduConsole.Core" xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.SchoolOverviewView">
   <UserControl.Resources>
     <DataTemplate x:Key="TaskRowTemplate" x:DataType="local:OverviewTaskItem">
-      <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}" Padding="2,8">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="18">
-          <StackPanel Spacing="4" VerticalAlignment="Center">
-            <TextBlock Text="{Binding Message}" FontSize="15" Classes="label" TextWrapping="Wrap" />
-            <TextBlock Text="{Binding Evidence}" Classes="muted" FontSize="12" />
+      <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}" Padding="1,9">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+          <Border Classes="severity" Classes.error="{Binding IsError}" Classes.warning="{Binding IsWarning}"
+                  VerticalAlignment="Top" Padding="6,4" CornerRadius="6">
+            <TextBlock Text="{Binding SeverityLabel}" FontSize="{x:Static local:ConsoleType.Caption}" FontWeight="SemiBold" />
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Message}" FontSize="{x:Static local:ConsoleType.CompactBody}" Classes="label" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Evidence}" TextWrapping="Wrap" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" />
           </StackPanel>
-          <Button Grid.Column="1" Tag="{Binding}" Content="{Binding ActionLabel}" Classes="action"
-                  AutomationProperties.AutomationId="{Binding AutomationId}" IsVisible="{Binding CanOpen}" Click="TaskClicked" VerticalAlignment="Center" />
+          <Button Grid.Column="2" Tag="{Binding}" Classes="task-open" AutomationProperties.Name="{Binding ActionLabel}"
+                  AutomationProperties.AutomationId="{Binding AutomationId}" IsVisible="{Binding CanOpen}" Click="TaskClicked" VerticalAlignment="Center">
+            <TextBlock Text="{Binding ActionLabel}" TextWrapping="Wrap" MaxWidth="92" FontSize="{x:Static local:ConsoleType.Secondary}"/>
+          </Button>
         </Grid>
       </Border>
     </DataTemplate>
   </UserControl.Resources>
   <UserControl.Styles>
+    <Style Selector="Border.severity">
+      <Setter Property="Background" Value="{DynamicResource AccentTintBrush}"/>
+    </Style>
+    <Style Selector="Border.severity.error">
+      <Setter Property="Background" Value="{DynamicResource ErrorTintBrush}"/>
+    </Style>
+    <Style Selector="Border.severity.error TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/>
+    </Style>
+    <Style Selector="Border.severity.warning">
+      <Setter Property="Background" Value="{DynamicResource WarningTintBrush}"/>
+    </Style>
+    <Style Selector="Border.severity.warning TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+    </Style>
+    <Style Selector="Button.directory">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalAlignment" Value="Stretch"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="Padding" Value="0,5"/>
+    </Style>
+    <Style Selector="Button.directory:pointerover /template/ ContentPresenter, Button.directory:focus-visible /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+    </Style>
     <Style Selector="ListBox#OverviewTasksList > ListBoxItem">
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
       <Setter Property="Padding" Value="8,0"/>
     </Style>
-    <Style Selector="Button.class-link">
-      <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="12" />
-      <Setter Property="Padding" Value="10,8" />
+    <Style Selector="ListBox#OverviewTasksList > ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
     </Style>
-    <Style Selector="Button.class-link:pointerover /template/ ContentPresenter, Button.class-link:focus-visible /template/ ContentPresenter">
-      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
-      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    <Style Selector="Button.task-open">
+      <Setter Property="Foreground" Value="{DynamicResource AccentStrongBrush}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Padding" Value="6,4"/>
+      <Setter Property="MinHeight" Value="36"/>
+    </Style>
+    <Style Selector="Button.task-open:focus-visible /template/ ContentPresenter, Button.room-link:focus-visible /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+      <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+    <Style Selector="Button.room-link">
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="Margin" Value="3"/>
+    </Style>
+    <Style Selector="Button.room-link.pending">
+      <Setter Property="Background" Value="{DynamicResource WarningTintBrush}"/>
+    </Style>
+    <Style Selector="Button.room-link.pending TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+    </Style>
+    <Style Selector="Button.room-link.error">
+      <Setter Property="Background" Value="{DynamicResource ErrorTintBrush}"/>
+    </Style>
+    <Style Selector="Button.room-link.error TextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/>
+    </Style>
+    <Style Selector="Button.room-link:pointerover /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.stat">
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.PageTitle}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Grid.tight TextBlock.stat">
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Heading}"/>
+    </Style>
+    <Style Selector="Grid.tight TextBlock.note">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="Grid.tight Border.metric">
+      <Setter Property="Padding" Value="8,0"/>
+    </Style>
+    <Style Selector="Border.metric">
+      <Setter Property="Padding" Value="16,2"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}"/>
+    </Style>
+    <Style Selector="TextBlock.note">
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Secondary}"/>
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
   </UserControl.Styles>
   <ScrollViewer x:Name="OverviewScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel x:Name="OverviewContent" Margin="25,20,25,24" Spacing="13">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-        <TextBlock x:Name="OverviewTitle" Text="学校总览" FontSize="29" FontWeight="SemiBold" VerticalAlignment="Center" />
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+        <TextBlock x:Name="OverviewTitle" Text="学校总览" FontSize="{x:Static local:ConsoleType.Display}" FontWeight="SemiBold" VerticalAlignment="Center" />
         <WrapPanel Grid.Column="1" ItemSpacing="7" LineSpacing="4" VerticalAlignment="Center">
           <Button x:Name="OpenSchoolOpeningButton" Content="开学配置" Classes="action"
                   Click="OpeningClicked" />
@@ -42,60 +128,161 @@
                   Click="RefreshClicked" />
         </WrapPanel>
       </Grid>
-      <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
-              BorderThickness="1" CornerRadius="9" Padding="12,8">
-        <StackPanel Spacing="3">
-          <WrapPanel ItemSpacing="14" LineSpacing="3" VerticalAlignment="Center">
-            <TextBlock x:Name="OverviewHeadline" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap"/>
-            <TextBlock x:Name="OverviewCounts" Classes="muted" FontSize="13" VerticalAlignment="Center"/>
-            <TextBlock x:Name="OverviewFeedback" Classes="muted" FontSize="13" VerticalAlignment="Center"
-                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-          </WrapPanel>
-          <TextBlock x:Name="OverviewMetrics" Classes="muted" FontSize="13" TextWrapping="Wrap" IsVisible="False"/>
-          <ProgressBar x:Name="OverviewProgress" IsVisible="False" Height="3" IsIndeterminate="True"/>
-        </StackPanel>
-      </Border>
-      <TextBlock x:Name="OverviewNavigationFeedback" Classes="muted" IsVisible="False" AutomationProperties.LiveSetting="Polite" />
-      <StackPanel x:Name="OverviewResults" Spacing="14" IsVisible="False">
-        <Border x:Name="OverviewQueue" Classes="card" Padding="11" IsVisible="False">
-          <StackPanel Spacing="7">
-            <Grid ColumnDefinitions="*,175" Margin="9,2">
-              <TextBlock Text="待办理" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center" />
-              <ComboBox x:Name="OverviewTaskFilter" Grid.Column="1" SelectedIndex="0" SelectionChanged="FilterChanged"
-                        HorizontalAlignment="Stretch" AutomationProperties.Name="待办筛选">
-                <ComboBoxItem Content="全部类别" />
-                <ComboBoxItem Content="学期与教务" />
-                <ComboBoxItem Content="教室设备" />
-                <ComboBoxItem Content="教师与学校管理" />
-              </ComboBox>
-            </Grid>
-            <TextBlock x:Name="OverviewNoTasks" Text="此分类暂无待办。" Classes="muted" Margin="9" IsVisible="False" />
-            <ListBox x:Name="OverviewTasksList" Background="Transparent" MaxHeight="420"
-                     ItemTemplate="{StaticResource TaskRowTemplate}" AutomationProperties.Name="学校待办" />
-          </StackPanel>
-        </Border>
-        <Border x:Name="OverviewClassLink" Classes="card" Padding="18,13">
-          <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" ColumnSpacing="13">
-            <TextBlock x:Name="OverviewClassSummary" FontSize="18" Classes="label" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="前往班级与教务" Classes="action" Click="ClassDirectoryClicked" />
-            <ItemsControl x:Name="OverviewClassLinks" Grid.Row="1" Grid.ColumnSpan="2">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="6" /></ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="core:Classroom">
-                  <Button Classes="class-link" Tag="{Binding}" Margin="0,4,0,0" Click="ClassClicked"
-                          AutomationProperties.Name="{Binding Name}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Viewbox Width="19" Height="19"><Path Classes="shell-glyph" Data="{StaticResource TeachingGlyph}" /></Viewbox>
-                      <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+      <StackPanel Spacing="4">
+        <WrapPanel ItemSpacing="14" LineSpacing="3">
+          <TextBlock x:Name="OverviewHeadline" Classes="label" TextWrapping="Wrap"/>
+          <TextBlock x:Name="OverviewFeedback" Classes="muted" FontSize="{x:Static local:ConsoleType.Secondary}" VerticalAlignment="Center"
+                     TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        </WrapPanel>
+        <TextBlock x:Name="DiagnosticSummary" Classes="muted" FontSize="{x:Static local:ConsoleType.Secondary}" TextWrapping="Wrap" IsVisible="False"/>
+        <Button x:Name="OverviewFallbackButton" Content="查看已授权班级" Click="ClassDirectoryClicked" Classes="action" IsVisible="False"/>
+        <ProgressBar x:Name="OverviewProgress" IsVisible="False" Height="3" IsIndeterminate="True"/>
+      </StackPanel>
+      <TextBlock x:Name="OverviewNavigationFeedback" Classes="muted" IsVisible="False" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      <StackPanel x:Name="OverviewResults" Spacing="12" IsVisible="False">
+        <Border x:Name="OverviewDirectories" Classes="card" Padding="4,6">
+          <Grid x:Name="OverviewMetrics" ColumnDefinitions="*,*">
+            <Button x:Name="OverviewAcademicButton" Grid.Column="0" Classes="directory" Click="ClassDirectoryClicked" AutomationProperties.Name="前往教务管理" ToolTip.Tip="前往教务管理">
+              <Grid ColumnDefinitions="*,*">
+                <Border Classes="metric" Grid.Column="0" BorderThickness="0">
+                  <StackPanel Spacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Viewbox Width="18" Height="18"><Path Classes="shell-glyph" Data="{StaticResource TeachingGlyph}" Stroke="{DynamicResource AccentBrush}"/></Viewbox>
+                      <TextBlock Text="行政班" FontSize="{x:Static local:ConsoleType.Secondary}" VerticalAlignment="Center"/>
                     </StackPanel>
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
+                    <TextBlock x:Name="ClassesValue" Classes="stat"/>
+                    <TextBlock x:Name="ClassesNote" Classes="note"/>
+                  </StackPanel>
+                </Border>
+                <Border Classes="metric" Grid.Column="1" BorderThickness="1,0,0,0">
+                  <StackPanel Spacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Viewbox Width="18" Height="18"><Path Classes="shell-glyph" Data="{StaticResource PeopleGlyph}" Stroke="{DynamicResource TeachingBrush}"/></Viewbox>
+                      <TextBlock Text="任课教师" FontSize="{x:Static local:ConsoleType.Secondary}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TeachersValue" Classes="stat"/>
+                    <TextBlock x:Name="TeachersNote" Classes="note"/>
+                  </StackPanel>
+                </Border>
+              </Grid>
+            </Button>
+            <Button x:Name="OverviewDeviceButton" Grid.Column="1" Classes="directory" Click="DeviceDirectoryClicked" AutomationProperties.Name="前往教室设备" ToolTip.Tip="前往教室设备">
+              <Grid ColumnDefinitions="*,*">
+                <Border Classes="metric" Grid.Column="0" BorderThickness="1,0,0,0">
+                  <StackPanel Spacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Viewbox Width="18" Height="18"><Path Classes="shell-glyph" Data="{StaticResource ScreenGlyph}" Stroke="{DynamicResource EquipmentBrush}"/></Viewbox>
+                      <TextBlock Text="教室大屏" FontSize="{x:Static local:ConsoleType.Secondary}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock x:Name="ScreensValue" Classes="stat"/>
+                    <TextBlock x:Name="ScreensNote" Classes="note"/>
+                  </StackPanel>
+                </Border>
+                <Border Classes="metric" Grid.Column="1" BorderThickness="1,0,0,0">
+                  <StackPanel Spacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Viewbox Width="18" Height="18"><Path Classes="shell-glyph" Data="{StaticResource ServerGlyph}" Stroke="{DynamicResource AccentBrush}"/></Viewbox>
+                      <TextBlock Text="网页值守在线" FontSize="{x:Static local:ConsoleType.Secondary}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock x:Name="DutyValue" Classes="stat"/>
+                    <TextBlock x:Name="DutyNote" Classes="note"/>
+                  </StackPanel>
+                </Border>
+              </Grid>
+            </Button>
           </Grid>
         </Border>
+        <Grid x:Name="OverviewBody" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+          <Border x:Name="OverviewQueue" Classes="card" Padding="10,12" VerticalAlignment="Top" IsVisible="False">
+            <StackPanel Spacing="7">
+              <Grid ColumnDefinitions="*,145" Margin="6,1">
+                <TextBlock x:Name="QueueHeading" Text="待办事项" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <ComboBox x:Name="OverviewTaskFilter" Grid.Column="1" MinHeight="34" FontSize="{x:Static local:ConsoleType.Secondary}" SelectedIndex="0" SelectionChanged="FilterChanged"
+                          HorizontalAlignment="Stretch" AutomationProperties.Name="待办筛选">
+                  <ComboBoxItem Content="全部类别" />
+                  <ComboBoxItem Content="学期与教务" />
+                  <ComboBoxItem Content="教室设备" />
+                  <ComboBoxItem Content="教师与学校管理" />
+                </ComboBox>
+              </Grid>
+              <TextBlock x:Name="OverviewNoTasks" Text="此分类暂无待办。" Classes="muted" Margin="9" IsVisible="False" />
+              <ListBox x:Name="OverviewTasksList" Background="Transparent" MaxHeight="420"
+                       ItemTemplate="{StaticResource TaskRowTemplate}" AutomationProperties.Name="学校待办" />
+            </StackPanel>
+          </Border>
+          <StackPanel x:Name="CampusPanel" Spacing="14">
+            <Border x:Name="OverviewClassLink" Classes="card" Padding="16,12">
+              <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock x:Name="OverviewClassSummary" FontSize="{x:Static local:ConsoleType.Section}" Classes="label" VerticalAlignment="Center"/>
+                  <ComboBox Grid.Column="1" x:Name="GradeScope" MinHeight="34" MinWidth="125" MaxWidth="170" FontSize="{x:Static local:ConsoleType.Secondary}"
+                            AutomationProperties.Name="按年级查看班级" SelectionChanged="GradeChanged"/>
+                </Grid>
+                <Grid Grid.Row="1" ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                  <Viewbox x:Name="CampusArt" Width="148" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <!-- Decorative school emblem adapted from C². Windows do not encode device state. -->
+                    <Canvas Width="224" Height="232">
+                      <Path Data="M-25 165l112 -51 M-8 193l145 50 M-7 171l112 -51 M5 187l145 50 M11 177l112 -51 M18 181l145 50 M29 183l112 -51 M31 175l145 50 M47 189l112 -51 M44 169l145 50 M65 195l112 -51 M57 163l145 50 M83 201l112 -51 M70 157l145 50 M101 207l112 -51 M83 151l145 50 M119 213l112 -51 M96 145l145 50 M137 219l112 -51 M109 139l145 50" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9" Opacity="0.24"/>
+                      <Path Data="M10 188 87 155 216 199 138 230Z" Fill="{DynamicResource AccentBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9" Opacity="0.2"/>
+                      <Path Data="M20 144l66 -28 116 40 -65 29Z" Fill="{DynamicResource AccentTintBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M20 144v29l117 41v-29Z" Fill="{DynamicResource AccentTintBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M137 185v29l65 -29v-29Z" Fill="{DynamicResource AccentSoftBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M24 150.00l14 4.9v16l-14 -4.9Z M43 156.65l14 4.9v16l-14 -4.9Z M62 163.30l14 4.9v16l-14 -4.9Z M81 169.95l14 4.9v16l-14 -4.9Z M100 176.60l14 4.9v16l-14 -4.9Z M119 183.25l14 4.9v16l-14 -4.9Z" Fill="{DynamicResource AccentBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9" Opacity="0.78"/>
+                      <Path Data="M31 152.00v16m-7 -13l14 4.9 M50 158.65v16m-7 -13l14 4.9 M69 165.30v16m-7 -13l14 4.9 M88 171.95v16m-7 -13l14 4.9 M107 178.60v16m-7 -13l14 4.9 M126 185.25v16m-7 -13l14 4.9" Stroke="{DynamicResource AccentTintBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M142 189.00l8 -3.55v15l-8 3.55Z M154 183.65l8 -3.55v15l-8 3.55Z M166 178.30l8 -3.55v15l-8 3.55Z M178 172.95l8 -3.55v15l-8 3.55Z M190 167.60l8 -3.55v15l-8 3.55Z" Fill="{DynamicResource AccentStrongBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9" Opacity="0.5"/>
+                      <Path Data="M16 172l121 42 69 -31v4l-69 31 -121 -42Z" Fill="{DynamicResource AccentStrongBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M20 104l66 -28 116 40 -65 29Z" Fill="{DynamicResource AccentTintBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M20 104v29l117 41v-29Z" Fill="{DynamicResource AccentTintBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M137 145v29l65 -29v-29Z" Fill="{DynamicResource AccentSoftBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M24 110.00l14 4.9v16l-14 -4.9Z M43 116.65l14 4.9v16l-14 -4.9Z M62 123.30l14 4.9v16l-14 -4.9Z M81 129.95l14 4.9v16l-14 -4.9Z M100 136.60l14 4.9v16l-14 -4.9Z M119 143.25l14 4.9v16l-14 -4.9Z" Fill="{DynamicResource AccentBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9" Opacity="0.78"/>
+                      <Path Data="M31 112.00v16m-7 -13l14 4.9 M50 118.65v16m-7 -13l14 4.9 M69 125.30v16m-7 -13l14 4.9 M88 131.95v16m-7 -13l14 4.9 M107 138.60v16m-7 -13l14 4.9 M126 145.25v16m-7 -13l14 4.9" Stroke="{DynamicResource AccentTintBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M142 149.00l8 -3.55v15l-8 3.55Z M154 143.65l8 -3.55v15l-8 3.55Z M166 138.30l8 -3.55v15l-8 3.55Z M178 132.95l8 -3.55v15l-8 3.55Z M190 127.60l8 -3.55v15l-8 3.55Z" Fill="{DynamicResource AccentStrongBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9" Opacity="0.5"/>
+                      <Path Data="M16 132l121 42 69 -31v4l-69 31 -121 -42Z" Fill="{DynamicResource AccentStrongBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M20 64l66 -28 116 40 -65 29Z" Fill="{DynamicResource AccentTintBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M20 64v29l117 41v-29Z" Fill="{DynamicResource AccentTintBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M137 105v29l65 -29v-29Z" Fill="{DynamicResource AccentSoftBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M24 70.00l14 4.9v16l-14 -4.9Z M43 76.65l14 4.9v16l-14 -4.9Z M62 83.30l14 4.9v16l-14 -4.9Z M81 89.95l14 4.9v16l-14 -4.9Z M100 96.60l14 4.9v16l-14 -4.9Z M119 103.25l14 4.9v16l-14 -4.9Z" Fill="{DynamicResource AccentBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9" Opacity="0.78"/>
+                      <Path Data="M31 72.00v16m-7 -13l14 4.9 M50 78.65v16m-7 -13l14 4.9 M69 85.30v16m-7 -13l14 4.9 M88 91.95v16m-7 -13l14 4.9 M107 98.60v16m-7 -13l14 4.9 M126 105.25v16m-7 -13l14 4.9" Stroke="{DynamicResource AccentTintBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M142 109.00l8 -3.55v15l-8 3.55Z M154 103.65l8 -3.55v15l-8 3.55Z M166 98.30l8 -3.55v15l-8 3.55Z M178 92.95l8 -3.55v15l-8 3.55Z M190 87.60l8 -3.55v15l-8 3.55Z" Fill="{DynamicResource AccentStrongBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9" Opacity="0.5"/>
+                      <Path Data="M16 92l121 42 69 -31v4l-69 31 -121 -42Z" Fill="{DynamicResource AccentStrongBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M20 64 86 36 202 76 137 105Z" Fill="{DynamicResource AccentTintBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M30 64 86 41 191 77 137 100Z" Fill="{DynamicResource AccentSoftBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M55 57v-9l32 -14 33 11v10L88 69Z" Fill="{DynamicResource AccentTintBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M55 48 87 34 120 45 88 59Z" Fill="{DynamicResource AccentBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9" Opacity="0.65"/>
+                      <Path Data="M78 48V15m0 2 17 5 -17 4Z" Fill="{DynamicResource AccentBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                      <Path Data="M109 72l17 -7 10 4 -17 7Z M123 77l17 -7 10 4 -17 7Z M137 82l17 -7 10 4 -17 7Z" Fill="{DynamicResource AccentStrongBrush}" Stroke="{DynamicResource AccentBrush}" StrokeThickness="0.9"/>
+                    </Canvas>
+                  </Viewbox>
+                  <Grid Grid.Column="1" VerticalAlignment="Center">
+                    <ItemsControl x:Name="OverviewClassLinks">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <TextBlock x:Name="NoClassLinks" Classes="muted" TextWrapping="Wrap"/>
+                  </Grid>
+                </Grid>
+                <Border Grid.Row="2" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                  <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="5">
+                    <TextBlock x:Name="GradeSummary" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" FontSize="{x:Static local:ConsoleType.Secondary}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" x:Name="PreviousRooms" Classes="task-open" Content="←" Click="PageRooms" AutomationProperties.Name="上一页班级"/>
+                    <Button Grid.Column="2" x:Name="NextRooms" Classes="task-open" Content="→" Click="PageRooms" AutomationProperties.Name="下一页班级"/>
+                    <Button Grid.Column="3" Content="全部班级  ›" Classes="task-open" Click="ClassDirectoryClicked"/>
+                  </Grid>
+                </Border>
+              </Grid>
+            </Border>
+            <Border x:Name="EvidencePanel" Classes="card" Padding="16,12">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="全校大屏状态" FontSize="{x:Static local:ConsoleType.Section}" Classes="label" VerticalAlignment="Center"/>
+                  <Button Grid.Column="1" Content="查看设备  ›" Classes="task-open" Click="DeviceDirectoryClicked"/>
+                </Grid>
+                <StackPanel x:Name="EvidenceRows" Spacing="16"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Grid>
       </StackPanel>
     </StackPanel>
   </ScrollViewer>

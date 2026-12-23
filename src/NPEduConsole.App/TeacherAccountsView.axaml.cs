@@ -1,6 +1,8 @@
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Data.Converters;
+using Avalonia.Layout;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -14,6 +16,11 @@ internal sealed record TeacherAccountDestination(string Kind, string TermId, str
 
 public sealed partial class TeacherAccountsView : UserControl
 {
+    internal static void ForgetPending(ConsoleClient client, string school)
+    {
+        if (!PendingBySession.TryGetValue(client, out var pending)) return;
+        pending.Remove(school);
+    }
     private sealed record StatusIntent(string AccountId, string Display, string Action, Guid RequestId);
     private static readonly ConditionalWeakTable<ConsoleClient, Dictionary<string, StatusIntent>> PendingBySession = new();
     private readonly ConsoleClient _client = null!;
@@ -21,11 +28,21 @@ public sealed partial class TeacherAccountsView : UserControl
     private readonly CancellationTokenSource _lifetime = new();
     private readonly string? _entryAccountId;
     private TeacherAccountDirectory? _directory;
-    private TeacherAccountForm? _form;
     private string? _selectedId;
     private string? _confirmation;
     private Vector _listOffset;
     private bool _busy, _writing, _closed, _showDetails, _binding;
+
+    private Button? _filter;
+    public static FuncValueConverter<ManagedTeacherAccount, string> RowSummary { get; } = new(account =>
+    {
+        if (account is null) return "";
+        var labels = account.Assignments.Select(a => a.SubjectName).Distinct().ToList();
+        if (account.Duties.Count > 0) labels.Add($"{account.Duties.Count} 项岗位");
+        if (!account.Disabled && account.LastLoginAt is null) labels.Add("从未登录");
+        return labels.Count > 0 ? string.Join(" · ", labels) :
+            account.LastLoginAt is { } last ? $"最近登录 {last.ToLocalTime():yyyy-MM-dd}" : "从未登录";
+    });
 
     public TeacherAccountsView() => InitializeComponent();
 
@@ -46,15 +63,16 @@ public sealed partial class TeacherAccountsView : UserControl
     internal Action? CloseRequested { get; set; }
     internal Func<TeacherAccountEditor, Task<bool>>? OpenEditor { get; init; }
     internal Func<TeacherAccountDestination, Task>? OpenDestination { get; init; }
-    internal Func<Window, Task<bool>>? OpenBulkAllocation { get; init; }
+    internal Func<Task>? OpenRoles { get; init; }
+    internal Func<Task>? OpenReview { get; init; }
+    internal Func<Task<bool>>? OpenBulkAllocation { get; init; }
     internal Uri? AllocationLegacyWebLink => SchoolAdminBrowser.Link(_directory?.AdminUrl, _school.Id, _directory?.ActiveTermId, "teachers");
-    internal Func<Window, string, Task>? OpenSchoolAccount { get; init; }
-    internal Func<Window, Task<bool>>? OpenSchoolProfile { get; init; }
-    private Window HostWindow => (Window)TopLevel.GetTopLevel(this)!;
+    internal Func<string?, Task>? OpenSchoolAccount { get; init; }
+    internal Func<Task<bool>>? OpenSchoolProfile { get; init; }
 
     internal async Task StartAsync()
     {
-        if (OpenEditor is not null) CloseTeacherAccountsButton.Content = "返回";
+        CloseTeacherAccountsButton.Content = "返回";
         TeacherAccountsSchoolProfile.IsVisible = OpenSchoolProfile is not null;
         await RunAsync(() => PendingForSelection is { } pending ? ReadReceiptAsync(pending, keepSelection: false) : LoadAsync());
         if (!_closed) Focus(_entryAccountId is null ? TeacherAccountSearch : Narrow ? BackToTeacherList : TeacherAccountRows);
@@ -66,7 +84,6 @@ public sealed partial class TeacherAccountsView : UserControl
     {
         if (_closed) return;
         _closed = true;
-        _form?.CloseForScopeChange();
         _lifetime.Cancel();
         _lifetime.Dispose();
     }
@@ -74,25 +91,41 @@ public sealed partial class TeacherAccountsView : UserControl
     private async void OpenSchoolProfileClicked(object? sender, RoutedEventArgs e)
     {
         if (OpenSchoolProfile is not { } open || Pending is not null) return;
-        await RunAsync(async () => { if (await open(HostWindow) && !_closed) await LoadAsync(); });
+        await RunAsync(async () => { if (await open() && !_closed) await LoadAsync(); });
         if (!_closed) Focus(TeacherAccountsSchoolProfile);
     }
 
     private async void OpenSchoolAccountClicked(object? sender, RoutedEventArgs e)
     {
-        if (OpenSchoolAccount is not { } open || Current is not { } account) return;
+        if (OpenSchoolAccount is not { } open || sender is not Button entry) return;
+        RememberListPosition();
+        string? accountId = entry == SchoolPermissionsButton ? null : Current?.Id;
+        if (entry != SchoolPermissionsButton && accountId is null) return;
         await RunAsync(async () =>
         {
-            await open(HostWindow, account.Id);
+            await open(accountId);
             if (!_closed) await LoadAsync();
         });
-        if (!_closed) TeacherSchoolAccount.Focus();
+        if (!_closed) { RestoreListPosition(); Focus(entry); }
+    }
+
+    private async void OpenStaffClicked(object? sender, RoutedEventArgs args)
+    {
+        if (sender is not Button entry || !entry.IsEnabled ||
+            (entry == PeopleRolesButton ? OpenRoles : OpenReview) is not { } open) return;
+        RememberListPosition();
+        await RunAsync(async () =>
+        {
+            await open();
+            if (!_closed) await LoadAsync();
+        });
+        if (!_closed) { RestoreListPosition(); Focus(entry); }
     }
 
     private async void OpenBulkClicked(object? sender, RoutedEventArgs args)
     {
         if (OpenBulkAllocation is not { } open) return;
-        await RunAsync(async () => { if (await open(HostWindow) && !_closed) await LoadAsync(); });
+        await RunAsync(async () => { if (await open() && !_closed) await LoadAsync(); });
         if (!_closed) TeacherAccountBulk.Focus();
     }
     private Dictionary<string, StatusIntent> Operations => PendingBySession.GetOrCreateValue(_client);
@@ -107,7 +140,8 @@ public sealed partial class TeacherAccountsView : UserControl
         if (_closed) return;
         _confirmation = null;
         _directory = directory;
-        TeacherAccountsScope.Text = $"{_school.Name} · 全校共用 · " + (directory.Mode switch
+        if (directory.ActiveTermId is null && _filter == TeacherWithDuties) _filter = null;
+        TeacherAccountsScope.Text = $"{_school.Name} · 教师登录 · " + (directory.Mode switch
         {
             "LOCAL_PIN" => "个人 PIN", "SHARED_PASSWORD" => "学校通用口令", _ => "OAuth 邮箱"
         });
@@ -121,18 +155,92 @@ public sealed partial class TeacherAccountsView : UserControl
         Filter();
     }
 
-    private void Filter()
+    private static bool FirstLogin(ManagedTeacherAccount row) => !row.Disabled && row.LastLoginAt is null;
+
+    private static bool Matches(ManagedTeacherAccount account, string[] words) => words.All(word =>
+        account.Display.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+        account.Assignments.Any(a => a.Label.Contains(word, StringComparison.OrdinalIgnoreCase)) ||
+        account.Duties.Any(d => d.Label.Contains(word, StringComparison.OrdinalIgnoreCase)));
+
+    private void ChooseFilter(object? sender, RoutedEventArgs args)
+    {
+        if (_busy || sender is not Button button) return;
+        _filter = button == ReviewFirstLogin ? TeacherFirstLogin : button == ReviewDisabled ? TeacherDisabled :
+            button == ReviewDuties ? TeacherWithDuties : button == TeacherAll ? null : button;
+        Filter(userChange: true);
+        if (button == ReviewFirstLogin || button == ReviewDisabled || button == ReviewDuties) Focus(TeacherAccountSearch);
+    }
+
+    private void ClearSearchClicked(object? sender, RoutedEventArgs args)
+    {
+        _filter = null;
+        TeacherAccountSearch.Clear();
+        Filter(userChange: true);
+        Focus(TeacherAccountSearch);
+    }
+
+    private void SearchKeyDown(object? sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Enter || _busy) return;
+        Filter(userChange: true);
+        if (TeacherAccountRows.ItemCount != 1) return;
+        args.Handled = true;
+        TeacherAccountRows.SelectedIndex = 0;
+        if (Narrow) OpenDetailsClicked(sender, args);
+        else Focus(TeacherAccountRows);
+    }
+
+    private void Filter(bool userChange = false)
     {
         if (TeacherAccountRows is null || _client is null) return;
-        string query = (TeacherAccountSearch.Text ?? "").Trim();
-        var rows = _directory?.Accounts.Where(account => account.Display.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray() ?? [];
+        var words = (TeacherAccountSearch.Text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var candidates = _directory?.Accounts.Where(a => Matches(a, words)).ToArray() ?? [];
+        var rows = _filter == TeacherFirstLogin ? candidates.Where(FirstLogin).ToArray() :
+            _filter == TeacherDisabled ? candidates.Where(a => a.Disabled).ToArray() :
+            _filter == TeacherWithDuties ? candidates.Where(a => a.Duties.Count > 0).ToArray() : candidates;
+        if (_selectedId is not null && rows.All(a => a.Id != _selectedId))
+        {
+            if (!userChange && Current is not null)
+            {
+                // A confirmed action can change the account's filter membership. Keep its identity visible.
+                _filter = null;
+                TeacherAccountSearch.Clear();
+                Filter();
+                return;
+            }
+            if (userChange && Current is not null)
+            {
+                _selectedId = _confirmation = null;
+                _showDetails = false;
+            }
+        }
         _binding = true;
         TeacherAccountRows.ItemsSource = rows;
         TeacherAccountRows.SelectedItem = rows.FirstOrDefault(account => account.Id == _selectedId);
         _binding = false;
+        bool filtered = words.Length > 0 || _filter is not null;
+        int first = candidates.Count(FirstLogin), disabled = candidates.Count(a => a.Disabled);
+        int duties = candidates.Count(a => a.Duties.Count > 0);
+        TeacherFilters.IsVisible = _directory?.Accounts.Count > 0;
+        TeacherAll.Content = $"全部 {candidates.Length}";
+        TeacherFirstLogin.Content = $"从未登录 {first}";
+        TeacherDisabled.Content = $"停用 {disabled}";
+        TeacherWithDuties.Content = $"有岗位 {duties}";
+        TeacherWithDuties.IsVisible = _directory?.ActiveTermId is not null;
+        foreach (var button in TeacherFilters.Children.OfType<Button>())
+            button.Classes.Set("current", button == (_filter ?? TeacherAll));
+        ClearTeacherSearch.IsVisible = filtered;
+        TeacherCount.Text = _directory is null ? "教师目录" : filtered
+            ? $"找到 {rows.Length} 位教师" : $"教师目录 · {rows.Length} 人";
         TeacherListMessage.Text = _directory?.Mode == "OAUTH_EMAIL" ? "本校教师通过 OAuth 邮箱登录，可在「按邮箱分配」查看账号和待认领邀请。" :
-            rows.Length > 0 ? null : _directory is null ? "暂无可显示的本校目录。" : query.Length > 0 ? "没有匹配的账号。" : "本校暂无普通本地教师账号。";
+            rows.Length > 0 ? null : _directory is null ? "暂无可显示的本校目录。" : filtered ? "没有匹配的账号。" : "本校暂无普通本地教师账号。";
         TeacherListMessage.IsVisible = TeacherListMessage.Text is not null;
+        ReviewFirstLogin.Content = $"从未登录的启用账号　{first} 人　›";
+        ReviewDisabled.Content = $"已停用的账号　{disabled} 人　›";
+        ReviewDuties.Content = $"本学期承担岗位　{duties} 人　›";
+        ReviewFirstLogin.IsEnabled = first > 0;
+        ReviewDisabled.IsEnabled = disabled > 0;
+        ReviewDuties.IsEnabled = duties > 0;
         ShowDetails();
     }
 
@@ -141,9 +249,10 @@ public sealed partial class TeacherAccountsView : UserControl
     private void LayoutPanes()
     {
         bool narrow = Narrow;
+        if (narrow && TeacherAccountsWorkspace.ColumnDefinitions.Count == 2 && (_confirmation is not null || TeacherDetailsPane.IsKeyboardFocusWithin && Current is not null)) _showDetails = true;
         bool details = _showDetails;
         if (TeacherAccountsWorkspace.ColumnDefinitions.Count != (narrow ? 1 : 2))
-            TeacherAccountsWorkspace.ColumnDefinitions = new(narrow ? "*" : "1*,1.55*");
+            TeacherAccountsWorkspace.ColumnDefinitions = new(narrow ? "*" : "1*,1.35*");
         TeacherListPane.IsVisible = !narrow || !details;
         TeacherDetailsPane.IsVisible = !narrow || details;
         Grid.SetColumn(TeacherDetailsPane, narrow ? 0 : 1);
@@ -157,20 +266,36 @@ public sealed partial class TeacherAccountsView : UserControl
     {
         var account = Current;
         TeacherDetailName.Text = account?.Display ?? (_directory is null ? "教师目录待读取" :
-            _selectedId is null ? "选择一个教师账号" : "该账号暂不在本校目录");
+            _selectedId is null ? "教师概况" : "该账号暂不在本校目录");
         TeacherDetailData.IsVisible = account is not null;
+        TeacherOverview.IsVisible = _directory is not null && _selectedId is null;
+        bool empty = _directory?.Accounts.Count == 0;
+        ReviewDisabled.IsVisible = ReviewFirstLogin.IsVisible = !empty;
+        ReviewDuties.IsVisible = !empty && TeacherWithDuties.IsVisible;
+        TeacherOverviewHint.Text = empty ? _directory?.Mode == "OAUTH_EMAIL" ? "在「管理账号与权限」中查看本校账号的角色和登录状态。" :
+            "新建教师或批量导入后，可在这里查看账号、任课和岗位。" :
+            string.IsNullOrWhiteSpace(TeacherAccountSearch.Text)
+            ? "选择教师，查看登录状态、任课和岗位。" : "以下人数按当前搜索结果统计。";
+        TeacherTeachingCount.Text = $"本学期任课 · {account?.Assignments.Count ?? 0}";
+        TeacherDutyCount.Text = $"本学期岗位 · {account?.Duties.Count ?? 0}";
+        TeacherDetailsScroll.Offset = default;
         TeacherDetailState.Text = account?.StateLabel;
         TeacherDetailLogin.Text = account is null ? null : account.LastLoginAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") ?? "从未登录";
-        TeacherDetailAccess.Text = account?.Disabled == true ? "教师当前无法登录。恢复后可用原账号重新登录，仍保留原任课和岗位。" :
-            account?.LastLoginAt is null ? "请让教师用学校代码和短账号登录。首次登录后，学校总览会更新提醒。" : null;
+        TeacherDetailAccess.Text = account is null ? null : account.Disabled ? "教师当前无法登录。恢复后可用原账号重新登录，仍保留原任课和岗位。" :
+            account.LastLoginAt is null ? "请让教师用学校代码和短账号登录。首次登录后，学校总览会更新提醒。" : null;
         TeacherDetailAccess.IsVisible = TeacherDetailAccess.Text is not null;
         TeacherDetailAssignments.Children.Clear();
         TeacherDetailDuties.Children.Clear();
         if (account is not null && _directory is { } directory)
         {
             foreach (var row in account.Assignments)
-                AddReference(TeacherDetailAssignments, row.Label, row.WorkspaceType == "ADMIN_CLASS"
-                    ? new("teaching", row.TermId, row.WorkspaceId, row.SubjectId, account.Id) : null);
+                AddReference(TeacherDetailAssignments, row.WorkspaceType == "COURSE_GROUP" ? $"走班 · {row.Label}" : row.Label,
+                    row.WorkspaceType switch
+                    {
+                        "ADMIN_CLASS" => new("teaching", row.TermId, row.WorkspaceId, row.SubjectId, account.Id),
+                        "COURSE_GROUP" => new("group", row.TermId, row.WorkspaceId, row.SubjectId, account.Id),
+                        _ => null
+                    });
             if (directory.ActiveTermId is { } term)
                 foreach (var row in account.Duties)
                     AddReference(TeacherDetailDuties, row.Label, new(row.Kind, term, row.TargetId, null, account.Id));
@@ -187,14 +312,20 @@ public sealed partial class TeacherAccountsView : UserControl
             panel.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, Classes = { "muted" } });
             return;
         }
+        var link = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 8 };
+        link.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+        var arrow = new TextBlock { Text = "›", FontSize = ConsoleType.Section, Classes = { "muted" } };
+        Grid.SetColumn(arrow, 1);
+        link.Children.Add(arrow);
         var button = new Button
         {
-            Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap }, Classes = { "action" }, Tag = destination,
+            Content = link, Classes = { "action", "account-reference" }, Tag = destination,
             IsEnabled = !_busy && Pending is null
         };
+        AutomationProperties.SetName(button, label);
         button.Click += async (_, _) =>
         {
-            if (_busy || Pending is not null || Current?.Id != destination.AccountId) return;
+            if (_busy || _confirmation is not null || Pending is not null || Current?.Id != destination.AccountId) return;
             RememberListPosition();
             await RunAsync(async () =>
             {
@@ -213,10 +344,16 @@ public sealed partial class TeacherAccountsView : UserControl
         var account = Current;
         bool writable = !_busy && _directory?.SupportsLocalWrites == true && Pending is null;
         NewTeacherAccountButton.IsVisible = _directory?.SupportsLocalWrites == true;
-        NewTeacherAccountButton.IsEnabled = writable;
+        NewTeacherAccountButton.IsEnabled = writable && _confirmation is null;
         TeacherAccountBulk.Content = _directory?.Mode == "OAUTH_EMAIL" ? "按邮箱分配" : "批量导入与分配";
-        TeacherAccountBulk.IsEnabled = !_busy && _directory is not null && OpenBulkAllocation is not null;
-        TeacherAccountRefresh.IsEnabled = !_busy;
+        TeacherAccountBulk.IsEnabled = !_busy && _confirmation is null && Pending is null && _directory is not null && OpenBulkAllocation is not null;
+        TeacherSchoolAccount.IsVisible = SchoolPermissionsButton.IsVisible = OpenSchoolAccount is not null;
+        PeopleRolesButton.IsVisible = OpenRoles is not null;
+        PeopleReviewButton.IsVisible = OpenReview is not null;
+        PeopleRolesButton.IsEnabled = PeopleReviewButton.IsEnabled = _directory is not null &&
+            !_busy && _confirmation is null && Pending is null;
+        TeacherSchoolAccount.IsEnabled = SchoolPermissionsButton.IsEnabled = !_busy && _confirmation is null && Pending is null;
+        TeacherAccountRefresh.IsEnabled = !_busy && _confirmation is null;
         TeacherAccountRefresh.Content = PendingForSelection is null ? "刷新目录" : "核对操作回执";
         TeacherAccountRefresh.Classes.Set("accent", PendingForSelection is not null);
         TeacherOtherReceipt.IsVisible = Pending is not null && PendingForSelection is null;
@@ -227,6 +364,7 @@ public sealed partial class TeacherAccountsView : UserControl
             ToolTip.SetTip(TeacherOtherReceipt, label);
             AutomationProperties.SetName(TeacherOtherReceipt, label);
         }
+        TeacherFilters.IsEnabled = ClearTeacherSearch.IsEnabled = TeacherOverview.IsEnabled = !_busy;
         TeacherAccountRows.IsEnabled = TeacherAccountSearch.IsEnabled = !_busy;
         CloseTeacherAccountsButton.IsEnabled = !_writing;
         TeacherDetailActions.IsVisible = account is not null && _confirmation is null;
@@ -235,20 +373,12 @@ public sealed partial class TeacherAccountsView : UserControl
         ChangeTeacherStatus.Content = account?.Disabled == true ? "恢复账号" : "停用账号";
         ResetTeacherPin.IsVisible = _directory?.UsesPin == true;
         ResetTeacherPin.IsEnabled = writable && account is not null;
+        TeacherDetailAssignments.IsEnabled = TeacherDetailDuties.IsEnabled = _confirmation is null;
         TeacherStatusConfirmation.IsVisible = account is not null && _confirmation is not null;
         LayoutPanes();
     }
 
-    private void SearchChanged(object? sender, TextChangedEventArgs args)
-    {
-        string query = (TeacherAccountSearch.Text ?? "").Trim();
-        if (Current is { } account && !account.Display.Contains(query, StringComparison.OrdinalIgnoreCase))
-        {
-            _selectedId = _confirmation = null;
-            _showDetails = false;
-        }
-        Filter();
-    }
+    private void SearchChanged(object? sender, TextChangedEventArgs args) => Filter(userChange: true);
 
     private void Selected(object? sender, SelectionChangedEventArgs args)
     {
@@ -312,19 +442,9 @@ public sealed partial class TeacherAccountsView : UserControl
         await RunAsync(async () =>
         {
             var editor = new TeacherAccountEditor(_client, _school, resetId) { SessionExpired = SessionExpired };
-            if (OpenEditor is { } open)
-            {
-                if (!await open(editor)) return;
-            }
-            else
-            {
-                var window = new TeacherAccountForm(editor);
-                _form = window;
-                try { await window.ShowDialog(HostWindow); }
-                finally { _form = null; }
-            }
+            if (OpenEditor is not { } open || !await open(editor)) return;
             if (_closed || editor.Receipt is not { } receipt) return;
-            if (resetId is null) TeacherAccountSearch.Clear();
+            if (resetId is null) { _filter = null; TeacherAccountSearch.Clear(); }
             await RefreshAfterConfirmedAsync(receipt, resetId is null ? $"已创建 {receipt.Account.Display}。" : "PIN 已重置，教师需重新登录。");
         });
         if (_closed) return;

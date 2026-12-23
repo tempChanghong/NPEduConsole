@@ -79,6 +79,7 @@ public sealed partial class TermPreparationView : UserControl
         });
     }
 
+    internal Action<ManagedAcademicTerm?>? ActiveTermRead { get; init; }
     internal Action<ConsoleApiException>? SessionExpired { get; init; }
     internal Func<ManagedAcademicTerm, Task<bool>>? OpenOrganizationImport { get; init; }
     internal Func<ManagedAcademicTerm?, Task<ManagedAcademicTerm?>>? OpenTermDetails { get; init; }
@@ -86,7 +87,6 @@ public sealed partial class TermPreparationView : UserControl
         PendingByClient.TryGetValue(client, out var drafts) && drafts.ContainsKey(schoolId) ||
         ActivationsByClient.TryGetValue(client, out var activations) && activations.ContainsKey(schoolId);
     internal Action? CloseRequested { get; set; }
-    private Window HostWindow => (Window)TopLevel.GetTopLevel(this)!;
     private Dictionary<string, Operation> Operations => PendingByClient.GetOrCreateValue(_client);
     private Operation? Pending => Operations.GetValueOrDefault(_school.Id);
     private ManagedAcademicTerm? SelectedTerm => PreparedTerms.SelectedItem as ManagedAcademicTerm;
@@ -99,6 +99,7 @@ public sealed partial class TermPreparationView : UserControl
         _catalog = catalog;
         _latestActivationId = catalog.LatestActivationRequestId;
         _activeTerm = catalog.ActiveTerm;
+        ActiveTermRead?.Invoke(_activeTerm);
         ApplyTermFilter();
         ActiveTermName.Text = _activeTerm?.Name ?? "暂无启用学期";
         ActiveTermDates.Text = _activeTerm is { } term ? $"{term.Period} · {term.Dates}" :
@@ -787,7 +788,7 @@ public sealed partial class TermPreparationView : UserControl
         TermPrimary.IsVisible = pending ? _canRetry : _page == Page.Create || _page == Page.Directory && (SelectedTerm ?? _activeTerm) is not null;
         TermPrimary.Content = pending ? "按原编号重试" : _page == Page.Create ? "建立草稿" : SelectedTerm is not null ? "以此建立新学期" : "新建草稿";
         TermPrimary.IsEnabled = !_busy && (pending ? _canRetry : _page == Page.Directory || _reviewed && !_sourceUnavailable);
-        TermBack.Content = pending ? "关闭，稍后核对" : _page == Page.Directory ? "关闭" : "返回";
+        TermBack.Content = pending ? "返回，稍后核对" : _page == Page.Directory ? "返回教务" : "返回";
         TermRefresh.Content = pending ? "核对回执" : _page == Page.Check ? "刷新检查" : "刷新";
         TermDiscard.Content = pending ? "结束本次核对" : "放弃输入";
         TermBack.IsEnabled = TermRefresh.IsEnabled = TermDiscard.IsEnabled = !_busy;
@@ -829,7 +830,6 @@ public sealed partial class TermPreparationView : UserControl
         if (_closed) return;
         _closed = true;
         _lifetime.Cancel();
-        _termStatusWindow?.CloseForScopeChange();
         _lifetime.Dispose();
     }
 }

@@ -66,7 +66,7 @@
     <Border Grid.Row="0" Padding="16,8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
       <StackPanel Spacing="6">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-          <TextBlock Text="教室网站访问规则" FontSize="20" FontWeight="SemiBold" />
+          <TextBlock Text="教室网站访问规则" FontSize="{x:Static local:ConsoleType.Heading}" FontWeight="SemiBold" />
           <TextBlock x:Name="ContextText" Grid.Column="1" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
         </Grid>
         <TextBlock x:Name="WorkingScope" IsVisible="False" FontWeight="SemiBold" TextWrapping="Wrap" />
@@ -76,7 +76,7 @@
           </ComboBox>
           <ComboBox x:Name="ScopeChoice" Grid.Column="1" HorizontalAlignment="Stretch" PlaceholderText="选择年级或行政班"
                     AutomationProperties.Name="选择规则范围" />
-          <Button x:Name="ReadScopeButton" Grid.Column="2" Classes="action" Content="读取并设置禁止域名" Click="ReadScopeClicked" />
+          <Button x:Name="ReadScopeButton" Grid.Column="2" Classes="action" Content="读取网站规则" Click="ReadScopeClicked" />
         </Grid>
       </StackPanel>
     </Border>
@@ -95,11 +95,11 @@
     <Grid x:Name="WorkspaceGrid" Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="16" Margin="16,10">
       <ScrollViewer x:Name="WebsiteDetailsScroll" HorizontalScrollBarVisibility="Disabled">
         <StackPanel x:Name="DetailsBody" Spacing="10">
-          <TextBlock x:Name="EditorEmpty" Text="请先在上方选择年级或班级，并点击「读取并设置禁止域名」，即可开始设置禁止访问的域名。" Classes="muted" TextWrapping="Wrap" />
+          <TextBlock x:Name="EditorEmpty" Text="选择年级或班级，查看当前网站规则。" Classes="muted" TextWrapping="Wrap" />
           <Border x:Name="Editor" Classes="card" Padding="12" IsVisible="False">
             <StackPanel Spacing="8">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBlock x:Name="EditorHeading" Text="禁止访问的域名" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock x:Name="EditorHeading" Text="禁止访问的域名" FontSize="{x:Static local:ConsoleType.Body}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
                 <Button x:Name="AddDomainButton" Grid.Column="1" Classes="action accent" MinHeight="44" Padding="14,0"
                         Content="+ 添加禁止域名" Click="AddDomainClicked" VerticalAlignment="Center"
                         AutomationProperties.Name="添加禁止域名" AutomationProperties.AutomationId="AddDomainButton" />
@@ -113,14 +113,14 @@
                              AutomationProperties.AutomationId="NoRestrictionRuleMode" />
               </WrapPanel>
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBlock x:Name="RuleModeSummary" Classes="muted" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock x:Name="RuleModeSummary" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap" VerticalAlignment="Center" />
                 <Button x:Name="CopyGradeDomainsButton" Grid.Column="1" Classes="action" MinHeight="32" Padding="10,4"
                         Content="从年级清单复制后编辑" Click="CopyGradeDomainsClicked" IsVisible="False" VerticalAlignment="Center"
                         AutomationProperties.AutomationId="CopyGradeDomainsButton" />
               </Grid>
               <TextBox x:Name="Hosts" AcceptsReturn="True" MinHeight="84" MaxHeight="168" MaxLength="6200" TextWrapping="Wrap"
                        PlaceholderText="每行一个完整域名，例如 douyin.com（支持批量粘贴）" AutomationProperties.Name="禁止访问的域名" />
-              <TextBlock x:Name="HostTips" TextWrapping="Wrap" Classes="muted" FontSize="12"
+              <TextBlock x:Name="HostTips" TextWrapping="Wrap" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}"
                          Text="不填协议和路径，按完整域名匹配，每行一个，最多 24 个（如 douyin.com 与 www.douyin.com 分开填写）。" />
               <TextBlock x:Name="TimingNotice" TextWrapping="Wrap" Classes="muted" IsVisible="False" />
               <StackPanel x:Name="TimingSection" Spacing="6" IsVisible="False">
@@ -143,7 +143,7 @@
                                       AutomationProperties.Name="{Binding AfterSchoolAutomationName}" AutomationProperties.AutomationId="{Binding AfterSchoolAutomationId}" />
                           </WrapPanel>
                           <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="请至少勾选一个时段，或勾回「全天」。"
-                                     Foreground="{DynamicResource ErrorBrush}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding IsIncomplete}" />
+                                     Foreground="{DynamicResource ErrorBrush}" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap" IsVisible="{Binding IsIncomplete}" />
                         </Grid>
                       </Border>
                     </DataTemplate>
@@ -177,11 +177,11 @@
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                       <Border Grid.Column="1" Classes="policy-badge" Classes.changed="{Binding HasChanges}">
-                        <TextBlock Text="{Binding StatusBadge}" FontSize="12" />
+                        <TextBlock Text="{Binding StatusBadge}" FontSize="{x:Static local:ConsoleType.Caption}" />
                       </Border>
                     </Grid>
-                    <TextBlock Text="{Binding PublishedSummary}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
-                    <TextBlock Text="{Binding PendingSummary}" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasPending}" />
+                    <TextBlock Text="{Binding PublishedSummary}" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding PendingSummary}" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap" IsVisible="{Binding HasPending}" />
                   </StackPanel>
                 </Border>
               </DataTemplate>
@@ -196,10 +196,10 @@
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                       <Border Grid.Column="1" Classes="policy-badge" Classes.unreported="{Binding IsUnreported}">
-                        <TextBlock Text="{Binding StatusBadge}" FontSize="12" />
+                        <TextBlock Text="{Binding StatusBadge}" FontSize="{x:Static local:ConsoleType.Caption}" />
                       </Border>
                     </Grid>
-                    <TextBlock Text="{Binding Evidence}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Evidence}" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap" />
                   </StackPanel>
                 </Border>
               </DataTemplate>

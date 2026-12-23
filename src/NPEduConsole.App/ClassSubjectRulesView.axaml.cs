@@ -37,8 +37,7 @@ public sealed partial class ClassSubjectRulesView : UserControl
     private ClassRuleSnapshot? _baseline;
     private ClassRulePreview? _preview;
     private ClassRuleSourceReview? _sourceReview;
-    private GradeTeachingPlanWindow? _resolver;
-    private Window? _presetWindow;
+    private bool _openingConflict;
     private bool _working, _checkingReceipt, _closed, _filling, _archiveEditable, _scopeLost, _recoveryRead;
     private bool _closeRequested, _discardDraft, _reviewListHint;
 
@@ -48,7 +47,6 @@ public sealed partial class ClassSubjectRulesView : UserControl
     internal bool WorkspaceChanged { get; private set; }
     internal bool ReturningWithDraft => Pending is null && ChangeCount > 0 && !_scopeLost;
     private bool MayLeave => !_working || _checkingReceipt;
-    private Window OwnerWindow => (Window)TopLevel.GetTopLevel(this)!;
     private Dictionary<(string, string, string), Submission> PendingOperations => Submissions.GetOrCreateValue(_client);
     private (string, string, string) PendingKey => (_school.Id, _termId, _classId);
     private Submission? Pending => PendingOperations.GetValueOrDefault(PendingKey);
@@ -90,8 +88,6 @@ public sealed partial class ClassSubjectRulesView : UserControl
     {
         if (_closed) return;
         _closed = true;
-        _resolver?.CloseForScopeChange();
-        _presetWindow?.Close();
         _lifetime.Cancel();
         _lifetime.Dispose();
     }
@@ -99,6 +95,11 @@ public sealed partial class ClassSubjectRulesView : UserControl
     internal bool CanClose()
     {
         if (!MayLeave) return false;
+        if (PresetPane.IsVisible)
+        {
+            ClosePreset();
+            return false;
+        }
         if (!ReturningWithDraft || _discardDraft) return true;
         _closeRequested = true;
         Render();

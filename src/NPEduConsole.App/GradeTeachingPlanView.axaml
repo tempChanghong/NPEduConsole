@@ -5,6 +5,9 @@
     <Style Selector="Panel.plan-row.conflict"><Setter Property="Background" Value="{DynamicResource ErrorTintBrush}"/></Style>
     <Style Selector="Panel.plan-row.conflict TextBlock.plan-action-label"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/></Style>
     <Style Selector="StackPanel.plan-compact-only"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector=":is(UserControl).compact-plan Border.plan-wide-only"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector=":is(UserControl).compact-plan Border.plan-frame"><Setter Property="Padding" Value="4,0"/></Style>
+    <Style Selector="Border.plan-frame"><Setter Property="Padding" Value="12,8"/></Style>
     <Style Selector=":is(UserControl).compact-plan Grid.plan-wide-only"><Setter Property="IsVisible" Value="False"/></Style>
     <Style Selector=":is(UserControl).compact-plan StackPanel.plan-compact-only"><Setter Property="IsVisible" Value="True"/></Style>
     <Style Selector="UserControl.compact-plan ListBoxItem TextBlock.plan-cell">
@@ -17,23 +20,42 @@
     </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
-    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,9">
+    <Border Padding="18,12,18,3">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
         <StackPanel Spacing="2">
-          <TextBlock x:Name="PlanHeading" Text="年级教学安排" FontSize="24" FontWeight="SemiBold"/>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock x:Name="PlanHeading" Text="年级教学安排" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
+            <Border Classes="plan-wide-only" Background="{DynamicResource AccentSoftBrush}" CornerRadius="9" VerticalAlignment="Center" Padding="10,4">
+              <TextBlock x:Name="PlanPhase" Foreground="{DynamicResource AccentStrongBrush}" FontWeight="SemiBold"/>
+            </Border>
+          </StackPanel>
           <TextBlock x:Name="PlanScope" Classes="muted" TextWrapping="Wrap"/>
         </StackPanel>
         <WrapPanel Grid.Column="1" ItemSpacing="7" VerticalAlignment="Center">
-          <ComboBox x:Name="PlanGrade" MinWidth="128" PlaceholderText="选择年级" SelectionChanged="ScopeChanged" AutomationProperties.Name="选择年级"/>
-          <ComboBox x:Name="PlanSubject" MinWidth="154" PlaceholderText="选择学科" SelectionChanged="ScopeChanged" AutomationProperties.Name="选择学科"/>
+          <ComboBox x:Name="PlanGrade" MinWidth="124" MaxWidth="185" PlaceholderText="选择年级" SelectionChanged="ScopeChanged" AutomationProperties.Name="选择年级"/>
+          <ComboBox x:Name="PlanSubject" MinWidth="136" MaxWidth="185" PlaceholderText="选择学科" SelectionChanged="ScopeChanged" AutomationProperties.Name="选择学科"/>
           <Button x:Name="PlanEditArchive" Classes="action" Click="EditArchiveClicked" Content="更正安排" IsVisible="False"/>
         </WrapPanel>
       </Grid>
     </Border>
     <Grid Grid.Row="1" Margin="18,8" RowDefinitions="Auto,Auto,*" RowSpacing="6">
-      <TextBlock x:Name="PlanNotice" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
+      <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="9" Padding="12,7" IsVisible="{Binding #PlanNotice.IsVisible}">
+        <TextBlock x:Name="PlanNotice" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
+      </Border>
       <TextBlock x:Name="PlanWorkspaceStep" Grid.Row="1" Classes="muted" TextWrapping="Wrap" IsVisible="False"/>
+      <ScrollViewer x:Name="PlanHistory" Grid.Row="2" IsVisible="False" HorizontalScrollBarVisibility="Disabled">
+        <Border Classes="card" Padding="22,18" MaxWidth="780" VerticalAlignment="Top">
+          <StackPanel Spacing="12">
+            <TextBlock x:Name="PlanHistoryTeacher" FontSize="{x:Static local:ConsoleType.Heading}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="PlanHistorySpace" Classes="muted" TextWrapping="Wrap"/>
+            <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}" Padding="0,12,0,0">
+              <TextBlock x:Name="PlanHistoryRole" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            </Border>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
       <Grid x:Name="PlanColumns" Grid.Row="2" ColumnSpacing="10" RowSpacing="6">
+        <Border Classes="card plan-frame">
         <TabControl x:Name="PlanTabs" SelectionChanged="TermPlanTabChanged">
           <TabItem Header="逐班对照">
             <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
@@ -41,8 +63,7 @@
                 <ComboBox x:Name="PlanRuleSubject" MinWidth="125" SelectionChanged="RuleSubjectChanged" AutomationProperties.Name="本次编辑的科目"/>
                 <ComboBox x:Name="PlanRuleMode" MinWidth="100" AutomationProperties.Name="授课方式"/>
                 <ComboBox x:Name="PlanCompulsory" MinWidth="105" AutomationProperties.Name="必修设置"/>
-                <Button x:Name="PlanStageRules" Classes="action" Click="StageRules" Content="加入所选班级"/>
-                <Button x:Name="PlanInlineChanges" Classes="action" Click="ShowPlanChanges" Content="核对本次变更"/>
+                <Button x:Name="PlanStageRules" Classes="action" Click="StageRules" Content="加入草稿"/>
               </WrapPanel>
               <Grid Grid.Row="1" Classes="plan-wide-only" ColumnDefinitions="0.7*,1.35*,1.35*,0.65*" ColumnSpacing="6" Margin="8,0,16,0">
                 <TextBlock Text="行政班" Classes="label"/><TextBlock Grid.Column="1" Text="当前" Classes="label"/>
@@ -80,8 +101,10 @@
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-              <TextBlock x:Name="PlanRowDetail" Grid.Row="3" TextWrapping="Wrap" Classes="muted"
-                         AutomationProperties.LiveSetting="Polite"/>
+              <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="3,0">
+                <TextBlock x:Name="PlanRowDetail" TextWrapping="Wrap" Classes="muted" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+                <Button x:Name="PlanNextIssue" Grid.Column="1" Content="定位待处理班级" Classes="class-link" Click="NextIssue" IsVisible="False"/>
+              </Grid>
             </Grid>
           </TabItem>
           <TabItem Header="走班与来源">
@@ -125,7 +148,7 @@
                 <Grid x:Name="PlanAddTeaching" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="7">
                   <ComboBox x:Name="PlanTeacher" SelectionChanged="TeacherChoiceChanged" HorizontalAlignment="Stretch" PlaceholderText="选择教师" AutomationProperties.Name="选择教师"/>
                   <ComboBox x:Name="PlanTeacherRole" Grid.Column="1" Width="86" AutomationProperties.Name="任课角色"/>
-                  <Button x:Name="PlanStageTeacher" Grid.Column="2" Classes="action" Click="StageTeacher" Content="加入任课"/>
+                  <Button x:Name="PlanStageTeacher" Grid.Column="2" Classes="action" Click="StageTeacher" Content="加入草稿"/>
                 </Grid>
                 <Button x:Name="PlanOpenMixedTeaching" Classes="action" Click="OpenMixedTeaching" Content="批量选择随班与走班"/>
                 <StackPanel x:Name="PlanMixedTeaching" Spacing="6" IsVisible="False">
@@ -140,7 +163,6 @@
                 </Grid>
                 <TextBlock x:Name="PlanTeachingAccessHint" Text="新增任课沿用现有成员授权规则。移除任课保留独立成员权限。也可保存后再补任课。"
                            TextWrapping="Wrap" Classes="muted"/>
-                <Border x:Name="PlanNarrowChanges" Classes="card" Padding="10" IsVisible="False"/>
               </StackPanel>
             </ScrollViewer>
           </TabItem>
@@ -199,9 +221,15 @@
             </Grid>
           </TabItem>
         </TabControl>
+        </Border>
         <Border x:Name="PlanWideChanges" Grid.Column="1" Classes="card" Padding="10">
           <Grid x:Name="PlanChangeCard" RowDefinitions="Auto,Auto,*" RowSpacing="6">
-            <TextBlock Text="本次变更" FontSize="17" Classes="label"/>
+            <Grid ColumnDefinitions="*,Auto" Margin="3,3,3,1">
+              <TextBlock Text="方案草稿" FontSize="{x:Static local:ConsoleType.Section}" Classes="label" VerticalAlignment="Center"/>
+              <Border Grid.Column="1" Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="10,5">
+                <TextBlock x:Name="PlanDraftTotal" Foreground="{DynamicResource AccentStrongBrush}" FontWeight="SemiBold"/>
+              </Border>
+            </Grid>
             <TextBlock x:Name="PlanChangeCount" Grid.Row="1" TextWrapping="Wrap" Classes="muted"
                        AutomationProperties.LiveSetting="Polite"/>
             <ListBox x:Name="PlanChangeRows" Grid.Row="2" Classes="object-list" Background="Transparent" BorderThickness="0"
@@ -209,7 +237,7 @@
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="local:GradeTeachingPlanChangeView">
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                     <Button Grid.Column="1" Classes="action" Content="{Binding Action}" IsVisible="{Binding HasAction}"
                             Tag="{Binding}" Click="ChangeAction"/>
                   </Grid>

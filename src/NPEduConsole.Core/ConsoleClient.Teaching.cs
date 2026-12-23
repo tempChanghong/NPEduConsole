@@ -32,11 +32,13 @@ public sealed partial class ConsoleClient
         $"{(courseGroup ? CourseGroupsPath(school) : CurrentClassesPath(school))}/{Segment(classroom)}/teaching-assignments";
 
     private static bool IsCurrentTeachingPath(string path) =>
+        path.Contains(BatchSuffix, StringComparison.Ordinal) ||
         (path.Contains(CurrentClassesSuffix + "/", StringComparison.Ordinal) || path.Contains(CourseGroupsSuffix + "/", StringComparison.Ordinal)) &&
         path.Contains("/teaching-assignments", StringComparison.Ordinal);
 
     private static ConsoleApiException CurrentTeachingError(int status, string? code) => new(status, code switch
     {
+        "TEACHING_BATCH_MISMATCH" => "回执与本次草稿不一致，请核对原提交。",
         "TEACHING_TERM_CHANGED" => "当前启用学期已切换，请关闭后刷新学校总览。",
         "TEACHING_CLASS_CHANGED" => "原班级已停用或不在当前学期，请刷新学校总览。",
         "TEACHING_SUBJECT_CHANGED" => "目标学科已变化，请关闭后核对当前授课规则。",

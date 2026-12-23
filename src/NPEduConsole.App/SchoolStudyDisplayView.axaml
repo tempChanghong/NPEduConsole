@@ -1,0 +1,140 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:NPEduConsole.App"
+        x:Class="NPEduConsole.App.SchoolStudyDisplayView">
+  <Border Background="{DynamicResource CanvasBrush}" Padding="16,10">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="7">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <StackPanel Spacing="3">
+          <TextBlock Text="自习大屏放映" Classes="label" FontSize="{x:Static local:ConsoleType.PageTitle}"/>
+          <TextBlock x:Name="DisplayHeading" TextWrapping="Wrap" Classes="muted"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+          <TextBlock Classes="muted" Text="修改范围" VerticalAlignment="Center"/>
+          <ComboBox x:Name="DisplayScopeChoice" SelectionChanged="ScopeChanged"
+                    AutomationProperties.Name="放映设置作用范围" MinWidth="150" MaxWidth="240"/>
+        </StackPanel>
+      </Grid>
+      <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="6">
+        <Button x:Name="ShowDisplaySettings" Content="放映设置" Classes="action" Click="ShowSettings" IsVisible="False"/>
+        <Button x:Name="ShowDisplayPreview" Grid.Column="1" Content="学生页预览" Classes="action" Click="ShowPreview" IsVisible="False"/>
+        <TextBlock x:Name="DisplayNotice" Grid.Column="2" Classes="muted" TextWrapping="Wrap"
+                   VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+        <Button x:Name="DisplayRefreshScreens" Grid.Column="3" Content="逐屏核对" Classes="action" Click="RefreshScreens" AutomationProperties.Name="核对本班各块大屏"/>
+      </Grid>
+      <Grid x:Name="DisplayColumns" Grid.Row="2" ColumnDefinitions="0.95*,1.05*" ColumnSpacing="12">
+        <Border x:Name="DisplaySettingsPane" Classes="card" Padding="15,12">
+          <Grid RowDefinitions="Auto,*" RowSpacing="8">
+            <TextBlock Text="放映设置" Classes="label" FontSize="{x:Static local:ConsoleType.Section}"/>
+            <ScrollViewer x:Name="DisplaySettingsScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="7" Margin="0,0,7,0">
+                <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="9" Padding="12,9">
+                  <TextBlock x:Name="DisplayInheritance" TextWrapping="Wrap"/>
+                </Border>
+                <Button x:Name="DisplayOpenSchedule" Content="打开本班安排" Classes="action" HorizontalAlignment="Left"
+                        Click="OpenScheduleClicked" IsVisible="False"/>
+                <Expander x:Name="DisplayImpactPanel" Header="逐班影响" IsVisible="False">
+                  <ItemsControl x:Name="DisplayImpacts">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="local:StudyDisplayLine">
+                        <StackPanel Margin="0,4">
+                          <TextBlock Text="{Binding Title}" Classes="label" TextWrapping="Wrap"/>
+                          <TextBlock Text="{Binding Detail}" FontSize="{x:Static local:ConsoleType.Secondary}" Classes="muted" TextWrapping="Wrap"/>
+                        </StackPanel>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Expander>
+                <StackPanel x:Name="DisplayFields" Spacing="7">
+                  <TextBlock Text="噪音显示" Margin="0,5,0,0" Classes="label"/>
+                  <ComboBox x:Name="DisplayNoiseStyle" HorizontalAlignment="Stretch" SelectionChanged="FieldSelectionChanged"
+                            AutomationProperties.Name="噪音呈现方式"/>
+                  <TextBlock Text="显示单位取决于教室校准结果和实际信号。" Classes="muted" TextWrapping="Wrap"/>
+                  <Border Height="1" Margin="0,6" Background="{DynamicResource LineBrush}"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <TextBlock Classes="label" Text="当天作业" VerticalAlignment="Center"/>
+                    <CheckBox Grid.Column="1" x:Name="DisplayHomeworkEnabled" Content="在大屏显示" IsCheckedChanged="FieldToggled"/>
+                  </Grid>
+                  <ComboBox x:Name="DisplaySourceMode" HorizontalAlignment="Stretch" SelectionChanged="FieldSelectionChanged"
+                            AutomationProperties.Name="当天作业来源方式"/>
+                  <Border x:Name="DisplaySourcePane" Classes="card" Padding="7" IsVisible="False">
+                    <ContentControl x:Name="DisplaySourceControl" HorizontalContentAlignment="Stretch"/>
+                  </Border>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <TextBlock Text="每页停留时间（秒）" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <TextBox x:Name="DisplayRotation" Grid.Column="1" Width="86" MaxLength="3" TextChanged="FieldChanged"
+                             AutomationProperties.Name="轮播间隔秒数"/>
+                  </Grid>
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+        <Border x:Name="DisplayPreviewPane" Grid.Column="1" Classes="card" Padding="15,12">
+          <ScrollViewer x:Name="DisplayPreviewScroll" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="7">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                <TextBlock Text="学生页预览" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="DisplayPreviewContext" Grid.Column="1" Classes="muted" TextWrapping="Wrap" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+              </Grid>
+              <Border Background="{DynamicResource AccentTintBrush}" Padding="15,12" CornerRadius="11">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
+                  <StackPanel Spacing="5" VerticalAlignment="Center">
+                    <TextBlock x:Name="DisplayNoiseSample" Classes="label" FontSize="{x:Static local:ConsoleType.Emphasis}" Foreground="{DynamicResource AccentStrongBrush}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="DisplaySampleTrend" Foreground="{DynamicResource AccentStrongBrush}" Text="▂ ▃ ▅ ▃ ▂ ▅ ▆ ▄ ▃ ▂" IsVisible="False"/>
+                  </StackPanel>
+                  <Button Grid.Column="1" x:Name="DisplayToggleSignal" Content="试看无信号" Classes="action" VerticalAlignment="Center" Click="ToggleSignal"/>
+                </Grid>
+              </Border>
+              <TextBlock x:Name="DisplayHomeworkState" Classes="label" TextWrapping="Wrap" Margin="0,5,0,0"/>
+              <Expander x:Name="DisplayExpandedSources" Header="实际覆盖的班级与走班" IsVisible="False">
+                <TextBlock x:Name="DisplaySourceLabels" TextWrapping="Wrap"/>
+              </Expander>
+              <Expander x:Name="DisplayDevicePanel" Header="大屏回执与窗口状态" HorizontalAlignment="Stretch">
+                <StackPanel Spacing="6">
+                  <TextBlock Text="按学校时间核对设备应用情况与自习窗口可见性。" Classes="muted" TextWrapping="Wrap"/>
+                  <ItemsControl x:Name="DisplayScreenRows">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="local:StudyDisplayLine">
+                        <Border Background="{DynamicResource CanvasBrush}" Margin="0,3" CornerRadius="9" Padding="11,6">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <StackPanel Spacing="4">
+                              <TextBlock Text="{Binding Title}" Classes="label" TextWrapping="Wrap"/>
+                              <TextBlock Text="{Binding Detail}" FontSize="{x:Static local:ConsoleType.Secondary}" Classes="muted" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="现场处置" Classes="action" VerticalAlignment="Center" IsVisible="{Binding CanOpenField}" Click="OpenFieldAction"/>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Expander>
+              <Grid x:Name="DisplayPaging" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6" IsVisible="False">
+                <Button x:Name="DisplayPrevious" Content="上一页" Classes="action" Click="PreviousPage"/>
+                <TextBlock x:Name="DisplayPageNumber" Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Button x:Name="DisplayNext" Grid.Column="2" Content="下一页" Classes="action" Click="NextPage"/>
+              </Grid>
+              <Border x:Name="AssignmentCard" Padding="14" Background="{DynamicResource CanvasBrush}" CornerRadius="10" IsVisible="False">
+                <StackPanel Spacing="8">
+                  <TextBlock x:Name="DisplayAssignmentTitle" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="DisplayAssignmentSources" Classes="muted" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="DisplayAssignmentText" TextWrapping="Wrap"/>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+      </Grid>
+      <WrapPanel Grid.Row="3" HorizontalAlignment="Right" ItemSpacing="6">
+        <Button x:Name="DisplayClose" Content="返回" Classes="action" Click="BackClicked"/>
+        <Button x:Name="DisplayReload" Content="重新读取" Classes="action" Click="ReloadClicked"/>
+        <Button x:Name="DisplayDiscard" Content="放弃草稿" Classes="action" Click="DiscardDraft" IsVisible="False"/>
+        <Button x:Name="DisplayCheckReceipt" Content="核对本人回执" Classes="action" Click="CheckReceipt" IsVisible="False"/>
+        <Button x:Name="DisplayRetry" Content="按原编号重试" Classes="action" Click="Retry" IsVisible="False"/>
+        <Button x:Name="DisplayPlan" Content="预览放映效果" Classes="action accent" Click="PlanClicked"/>
+        <Button x:Name="DisplaySave" Content="确认保存" Classes="action accent" Click="SaveClicked" IsVisible="False"/>
+      </WrapPanel>
+    </Grid>
+  </Border>
+</UserControl>

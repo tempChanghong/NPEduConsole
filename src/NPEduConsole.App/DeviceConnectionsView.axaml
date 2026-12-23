@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="NPEduConsole.App.DeviceConnectionsView">
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.DeviceConnectionsView">
   <UserControl.Styles>
     <Style Selector="Button.action.approval-step">
       <Setter Property="MinHeight" Value="30" />
@@ -10,7 +10,7 @@
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
       <Style Selector="TabControl#ConnectionTabs.approval-active TabItem">
-        <Setter Property="FontSize" Value="17" />
+        <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Section}" />
         <Setter Property="Padding" Value="10,5" />
       </Style>
     <Style Selector="Button.action.subtle">
@@ -41,7 +41,7 @@
     <Border Padding="16,9" Background="{DynamicResource SurfaceBrush}"
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
       <StackPanel Spacing="3">
-        <TextBlock Text="大屏互联" FontSize="20" FontWeight="SemiBold" />
+        <TextBlock Text="大屏互联" FontSize="{x:Static local:ConsoleType.Heading}" FontWeight="SemiBold" />
         <TextBlock x:Name="ConnectionScope" Classes="muted" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
@@ -144,7 +144,7 @@
                     <TextBlock x:Name="ConnectionApprovalTarget" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <CheckBox x:Name="ConnectionApprovalConfirmed" Content="已与现场核对设备与这台大屏" />
                     <TextBlock Text="批准后，请现场在 NPEduTools 确认学校、班级和大屏；可在原申请中继续查核确认与首报结果。"
-                               Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                               Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap" />
                   </StackPanel>
                 </Border>
               </StackPanel>
@@ -176,7 +176,7 @@
                               Classes="action subtle" Click="FinishApprovalClicked" />
                     </WrapPanel>
                     <Expander x:Name="ApprovalResultDetails" Classes="approval-id" Header="申请编号与设备标识" IsExpanded="False">
-                      <TextBlock x:Name="ApprovalResultIdentity" Classes="muted" FontSize="12"
+                      <TextBlock x:Name="ApprovalResultIdentity" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}"
                                  TextWrapping="Wrap" Margin="0,4,0,0" />
                     </Expander>
                   </StackPanel>

@@ -128,9 +128,9 @@ internal static partial class Program
             staffClass.SelectedItem = staffClass.Items.Cast<object>().Single(item => item.ToString()!.Contains("SCOPED-8"));
             await Until(() => Read(planner, "PlanClassStaffText").Contains("卸任王老师"), "按八班 ID 找到现任");
             await PressScoped(planner, "PlanOpenClassStaff");
-            var staff = await WindowOf<StaffResponsibilitiesWindow>();
-            staff.Width = 840;
-            staff.Height = 480;
+            var staff = await AcademicPageAsync<StaffResponsibilitiesView>(main);
+            main.Width = 840;
+            main.Height = 480;
             await AddTeacher(staff, access.IncomingId);
             await ChangeRole(staff, access.IncomingId, 0);
             await ChangeRole(staff, access.OutgoingId, 2);
@@ -175,11 +175,11 @@ internal static partial class Program
 
             SelectTerm(access.SpringId);
             await PressScoped(terms, "TermStatusActivate");
-            var status = await WindowOf<TermStatusWindow>();
+            var status = await AcademicPageAsync<TermStatusView>(main);
             await PressScoped(status, "StatusCommit");
             await Until(() => Read(status, "StatusAfterLabel") == "服务器确认的结果", "正常启用春季");
             await Signal("active-spring");
-            await Capture(status, output, "06-spring-activated");
+            await CaptureWithFrame(main, output, "06-spring-activated");
             Console.WriteLine("PASS: Windows and Edge with isolated KV/PostgreSQL, specified teaching, responsibilities, legacy concurrency and spring student/teacher access.");
             Environment.ExitCode = 0;
 
@@ -188,11 +188,6 @@ internal static partial class Program
             {
                 using var response = await control.PostAsync("/fixture/teaching/" + step, null);
                 if (!response.IsSuccessStatusCode) throw new InvalidOperationException(step + " → " + await response.Content.ReadAsStringAsync());
-            }
-            async Task<T> WindowOf<T>() where T : Window
-            {
-                await Until(() => desktop.Windows.OfType<T>().Any(window => window.IsVisible), "打开 " + typeof(T).Name);
-                return desktop.Windows.OfType<T>().Single(window => window.IsVisible);
             }
         }
         catch (Exception error)

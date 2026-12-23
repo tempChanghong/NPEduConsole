@@ -17,12 +17,12 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
         <Style Selector="TextBlock.staff-title">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Secondary}" />
             <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="TextBlock.staff-detail">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Caption}" />
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
@@ -33,9 +33,15 @@
             <Setter Property="VerticalAlignment" Value="Top" />
         </Style>
         <Style Selector="Border.staff-chip > TextBlock">
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.CompactCaption}" />
             <Setter Property="Foreground" Value="{DynamicResource AccentStrongBrush}" />
             <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+        <Style Selector="Border.staff-chip.urgent">
+            <Setter Property="Background" Value="{DynamicResource ErrorTintBrush}" />
+        </Style>
+        <Style Selector="Border.staff-chip.urgent > TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
         </Style>
         <Style Selector="ListBox#StaffReviewListBox">
             <Setter Property="Background" Value="Transparent" />
@@ -55,7 +61,7 @@
 
     <Grid RowDefinitions="*">
         <TextBlock x:Name="StaffReviewEmpty" Classes="staff-detail"
-                   Text="这个学期暂时没有需要核对的师资问题。"
+                   Text="当前列表为空。"
                    IsVisible="False" TextWrapping="Wrap" Margin="2,6,2,0" />
 
         <ListBox x:Name="StaffReviewListBox" SelectionMode="Single"
@@ -70,10 +76,10 @@
                             ToolTip.Tip="{Binding ToolTipText}">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                             <StackPanel Spacing="2">
-                                <TextBlock Text="{Binding Title}" Classes="staff-title" />
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Classes="staff-title" />
                                 <TextBlock Text="{Binding Detail}" Classes="staff-detail" />
                             </StackPanel>
-                            <Border Grid.Column="1" Classes="staff-chip">
+                            <Border Grid.Column="1" Classes="staff-chip" Classes.urgent="{Binding NeedsAction}">
                                 <TextBlock Text="{Binding Status}" />
                             </Border>
                         </Grid>

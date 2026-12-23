@@ -96,13 +96,21 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         UpdateActions();
     }
 
-    internal Task StartAsync() => RunAsync(LoadCatalogAsync);
+    internal Task StartAsync(ClassroomActionTarget? initial = null, bool fromScreen = false) => RunAsync(async ct =>
+    {
+        await LoadCatalogAsync(ct);
+        if (_closed || initial is not { ScopeKind: "CLASS" } || _pending.Write is not null) return;
+        ActionPolicyClose.Content = fromScreen ? "返回大屏详情" : "返回班级";
+        ActionPolicyKind.SelectedIndex = 1;
+        UpdateTargets(_catalog?.Term?.Id == initial.TermId ? initial.ScopeId : null);
+        if (SelectedTarget != initial) ActionPolicyStatus.Text = "学期或班级已变化，请返回班级目录刷新。";
+    });
 
     internal bool CanClose()
     {
         if (_closed || !_posting && (!HasRuleDraft || _pending.Write is not null)) return true;
         ActionPolicyStatus.Text = _posting ? "正在提交原申请，请等回执或进入待核对。" :
-            "已保留当前草稿。请先发布或放弃本次修改，再返回教室设备。";
+            "已保留当前草稿。请先发布或放弃本次修改，再返回。";
         return false;
     }
 

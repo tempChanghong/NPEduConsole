@@ -8,8 +8,6 @@ namespace NPEduConsole.App;
 
 public sealed partial class MainWindow
 {
-    private TeacherAllocationWindow? _teacherAllocationWindow;
-
     private async void OpenTeacherAccountsClicked(object? sender, RoutedEventArgs args)
     {
         if (_client is not { } client || _school is not { } school || _page != ShellPage.Classes || _academicPages.Count != 0) return;
@@ -25,95 +23,49 @@ public sealed partial class MainWindow
         }, DispatcherPriority.Loaded);
     }
 
-    private async Task ShowTeacherAccountsAsync(ConsoleClient client, School school, string? accountId)
+    private async Task<bool> ShowTeacherAccountsAsync(ConsoleClient client, School school, string? accountId)
     {
-        if (_client != client || _school != school || _academicPages.Any(page => page.Content is TeacherAccountsView)) return;
+        bool fromProfile = accountId is not null && _academicPages.TryPeek(out var parent) && parent.Content is SchoolProfileView;
+        if (_client != client || _school != school || !fromProfile && _academicPages.Any(page => page.Content is TeacherAccountsView)) return false;
         TeacherAccountsView view = null!;
         view = new TeacherAccountsView(client, school, accountId)
         {
             SessionExpired = error => AcademicScopeUnavailable(error, client, school),
             AuthorizationLost = error => AcademicScopeUnavailable(error, client, school),
-            OpenBulkAllocation = owner => ShowTeacherAllocationAsync(owner, client, school, view.AllocationLegacyWebLink),
-            OpenSchoolAccount = (owner, id) => ShowSchoolManagementAccountsAsync(owner, client, school, id),
-            OpenSchoolProfile = owner => ShowSchoolProfileAsync(owner, client, school),
+            OpenRoles = fromProfile ? null : () => ShowAcademicTargetsAsync(client, school, AcademicTargetKind.ClassStaff),
+            OpenReview = fromProfile ? null : () => ShowStaffReviewAsync(client, school),
+            OpenBulkAllocation = () => ShowTeacherAllocationPageAsync(client, school, null, null, false, null,
+                fixedScope: false, legacyWebLink: view.AllocationLegacyWebLink),
+            OpenSchoolAccount = fromProfile ? null : id => ShowSchoolManagementAccountsAsync(client, school, id),
+            OpenSchoolProfile = fromProfile ? null : () => ShowSchoolProfileAsync(client, school),
             OpenEditor = OpenEditorAsync,
             OpenDestination = OpenDestinationAsync
         };
         view.CloseRequested = () => ReturnFromAcademicPage(view);
-        var exit = PushAcademicPage(view, view.CanClose, view.End);
-        await view.StartAsync();
-        if (await exit && _client == client && _school == school) ApplyPendingSchoolLabel();
+        bool returned = await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync);
+        if (_client != client || _school != school) return false;
+        ApplyPendingSchoolLabel();
+        return returned;
 
-        async Task<bool> OpenEditorAsync(TeacherAccountEditor editor)
-        {
-            if (!ShowsAcademicPage(view) || _client != client || _school != school) return false;
-            editor.AuthorizationLost = error => AcademicScopeUnavailable(error, client, school);
-            editor.CloseRequested = () => ReturnFromAcademicPage(editor);
-            var returned = PushAcademicPage(editor, editor.CanClose, editor.End);
-            await editor.StartAsync();
-            return await returned;
-        }
+        Task<bool> OpenEditorAsync(TeacherAccountEditor editor) => ShowsAcademicPage(view)
+            ? ShowTeacherEditorAsync(editor, client, school) : Task.FromResult(false);
 
         async Task OpenDestinationAsync(TeacherAccountDestination next)
         {
             if (!ShowsAcademicPage(view) || _client != client || _school != school) return;
-            if (next.Kind == "teaching")
-                await ShowTeachingPageAsync(client, school, next.TermId, next.TargetId, next.SubjectId, next.AccountId);
+            if (next.Kind is "teaching" or "group")
+                await ShowTeachingPageAsync(client, school, next.TermId, next.TargetId, next.SubjectId, next.AccountId,
+                    courseGroup: next.Kind == "group");
             else if (next.Kind is "grades" or "classes")
                 await ShowStaffResponsibilitiesAsync(client, school, next.TermId, next.Kind, next.TargetId, next.AccountId);
         }
     }
 
-    private void CloseTeacherAccounts()
+    internal async Task<bool> ShowTeacherEditorAsync(TeacherAccountEditor editor, ConsoleClient client, School school)
     {
-        var allocation = _teacherAllocationWindow;
-        _teacherAllocationWindow = null;
-        allocation?.CloseForScopeChange();
-    }
-
-    private async Task<bool> ShowTeacherAllocationAsync(Window owner, ConsoleClient client, School school, Uri? legacyWebLink,
-        string? termId = null, string? gradeId = null, bool archivedCorrection = false, string? workspaceId = null,
-        Action<ConsoleApiException>? scopeUnavailable = null)
-    {
-        if (_teacherAllocationWindow is not null || _client != client || _school != school) return false;
-        var window = new TeacherAllocationWindow(client, school, termId, gradeId, archivedCorrection, workspaceId)
-        {
-            SessionExpired = error =>
-            {
-                if (_client != client || _school != school) return;
-                if (scopeUnavailable is not null && error.StatusCode == 403)
-                {
-                    CloseTeacherAccounts();
-                    scopeUnavailable(error);
-                }
-                else ReturnToLoginIfExpired(error);
-            },
-            OpenSchoolProfile = archivedCorrection ? null : popup => ShowSchoolProfileAsync(popup, client, school),
-            LegacyWebLink = legacyWebLink
-        };
-        if (!archivedCorrection)
-            window.View.OpenStaffConfiguration = (file, term) =>
-            {
-                if (_teacherAllocationWindow != window || _client != client || _school != school) return Task.FromResult(false);
-                var staff = CreateStaffConfigurationView(client, school, term, file,
-                    () => _teacherAllocationWindow == window && window.IsVisible, window);
-                staff.AccessLost = error =>
-                {
-                    CloseTeacherAccounts();
-                    AcademicScopeUnavailable(error, client, school);
-                };
-                return window.ShowStaffConfigurationAsync(staff);
-            };
-        _teacherAllocationWindow = window;
-        try { await window.ShowDialog(owner); }
-        finally { if (_teacherAllocationWindow == window) _teacherAllocationWindow = null; }
         if (_client != client || _school != school) return false;
-        if (window.TeachingTarget is { } next)
-            await ShowTeachingAsync(client, school, next.TermId, next.WorkspaceId, next.SubjectId, next.AccountId, next.IsGroup, owner);
-        if (window.AccessChanged && !archivedCorrection && _client == client && _school == school)
-            await SchoolOverviewWorkspace.RefreshAsync(restoreTask: _showSchoolOverview);
-        bool changed = window.AccessChanged && _client == client && _school == school;
-        ApplyPendingSchoolLabel();
-        return changed;
+        editor.AuthorizationLost = error => AcademicScopeUnavailable(error, client, school);
+        editor.CloseRequested = () => ReturnFromAcademicPage(editor);
+        return await RunAcademicPageAsync(editor, editor.CanClose, editor.End, editor.StartAsync);
     }
 }

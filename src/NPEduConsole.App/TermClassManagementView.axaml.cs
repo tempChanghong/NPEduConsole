@@ -18,9 +18,14 @@ public sealed partial class TermClassManagementView : UserControl
     private TermClassStructure? _structure;
     private bool _closed, _loading, _changingGrade, _showDetail;
     private CancellationTokenSource? _rosterRead;
-    private Action? _closeChild;
     private PendingCreations? _creations;
     private static readonly ConditionalWeakTable<ConsoleClient, Dictionary<(string SchoolId, string TermId), PendingCreations>> Pending = new();
+
+    internal static void ForgetPending(ConsoleClient client, string schoolId)
+    {
+        if (!Pending.TryGetValue(client, out var pending)) return;
+        foreach (var key in pending.Keys.Where(key => key.SchoolId == schoolId).ToArray()) pending.Remove(key);
+    }
 
     private sealed record GradeChoice(string? Id, string Label)
     {
@@ -63,8 +68,7 @@ public sealed partial class TermClassManagementView : UserControl
     internal Action? CloseRequested { get; set; }
     internal Func<ClassMaintenanceView, Task<bool>> OpenMaintenance { get; init; } = null!;
     internal Func<ClassRosterView, Task<bool>> OpenRoster { get; init; } = null!;
-    internal bool CanClose() => _closeChild is null;
-    private Window HostWindow => (Window)TopLevel.GetTopLevel(this)!;
+    internal bool CanClose() => true;
     private bool Narrow => Bounds.Width < 920;
     private string? SelectedGradeId => (StructureGrade.SelectedItem as GradeChoice)?.Id;
     private TermAdministrativeClass? CurrentClass => _structure?.Classes.FirstOrDefault(room => room.Id == StructureDirectory.Selected?.Id);
@@ -80,7 +84,6 @@ public sealed partial class TermClassManagementView : UserControl
     {
         if (_closed) return;
         _closed = true;
-        _closeChild?.Invoke();
         CancelRosterRead();
         _lifetime.Cancel();
         _lifetime.Dispose();
@@ -265,22 +268,25 @@ public sealed partial class TermClassManagementView : UserControl
     private async Task OpenCreationAsync(bool grade)
     {
         if (_client is not { } client || _school is not { } school || _structure is not { } directory || _creations is not { } pending) return;
-        var window = new ClassCreationWindow(client, school, pending.Single, pending.Grade, pending.Batch,
-            grade ? directory.Term.Id : null, directory.Creation, SelectedGradeId);
-        window.PendingChanged += change => pending.Single = change;
-        window.PendingGradeChanged += change => pending.Grade = change;
-        window.PendingBatchChanged += change => pending.Batch = change;
-        window.SessionExpired += Access;
-        await ShowChildAsync(window, window.CloseForScopeChange);
+        var view = new ClassCreationView(client, school, pending.Single, pending.Grade, pending.Batch,
+            grade ? directory.Term.Id : null, directory.Creation, SelectedGradeId)
+        {
+            OpenRoster = OpenRoster,
+            SessionExpired = Access
+        };
+        view.PendingChanged += change => pending.Single = change;
+        view.PendingGradeChanged += change => pending.Grade = change;
+        view.PendingBatchChanged += change => pending.Batch = change;
+        if (!await ShowChildAsync(view)) return;
         if (_closed) return;
-        await ReadAsync(window.ConfirmedClass?.Id);
+        await ReadAsync(view.ConfirmedClass?.Id);
         if (_closed) return;
-        if (window.ConfirmedClass is { } created && _structure?.Classes.FirstOrDefault(room => room.Id == created.Id) is { } room)
+        if (view.ConfirmedClass is { } created && _structure?.Classes.FirstOrDefault(room => room.Id == created.Id) is { } room)
         {
             _showDetail = true;
             await OpenRosterAsync(room);
         }
-        else if (window.ConfirmedClass is not null)
+        else if (view.ConfirmedClass is not null)
             Notice("学校已确认建班。请刷新所选学期，按新班级编号核对后再打开名单。", true);
         else
             RestoreFocus(grade ? StructureCreateGrade : StructureCreateClass);
@@ -290,8 +296,8 @@ public sealed partial class TermClassManagementView : UserControl
     {
         if (_client is not { } client || _structure?.Creation is not { } context || SelectedGradeId is not { } gradeId ||
             context.Grades.FirstOrDefault(grade => grade.Id == gradeId) is not { } grade) return;
-        var window = new TermGradeEditWindow(client, context, grade) { SessionExpired = Access };
-        await ShowChildAsync(window, window.CloseForScopeChange);
+        var view = new TermGradeEditView(client, context, grade) { SessionExpired = Access };
+        if (!await ShowChildAsync(view)) return;
         if (!_closed) await ReadAsync(selectGrade: gradeId);
         RestoreFocus(StructureGradeEdit);
     }
@@ -325,7 +331,7 @@ public sealed partial class TermClassManagementView : UserControl
     {
         if (_closed || _client is not { } client || _school is not { } school || _structure is not { } directory) return;
         CancelRosterRead();
-        if (await OpenRoster(new ClassRosterView(client, school, ClassroomOf(room), directory.Creation)) && !_closed)
+        if (await OpenRoster(new ClassRosterView(client, school, ClassroomOf(room), directory.Creation) { ReturnLabel = "返回班级与名单" }) && !_closed)
             await ReadAsync(room.Id);
         RestoreFocus(StructureRoster);
     }
@@ -333,14 +339,10 @@ public sealed partial class TermClassManagementView : UserControl
     private static Classroom ClassroomOf(TermAdministrativeClass room) => new(room.Id, room.Name, room.GradeName, [])
         { TermId = room.TermId, GradeId = room.GradeId, Code = room.Code, IsActive = room.IsActive };
 
-    private async Task ShowChildAsync(Window window, Action close)
+    private async Task<bool> ShowChildAsync(SchoolWorkspacePage view)
     {
-        _closeChild = close;
-        // Keep commands disabled until the caller has refreshed the directory.
-        StructureColumns.IsEnabled = false;
-        StructureReload.IsEnabled = false;
+        if (_closed || !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not MainWindow shell) return false;
         CancelRosterRead();
-        try { await window.ShowDialog(HostWindow); }
-        finally { _closeChild = null; }
+        return await view.ShowInShellAsync(shell) && !_closed;
     }
 }

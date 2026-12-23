@@ -34,15 +34,15 @@ public sealed partial class DeviceConnectionsView : UserControl
 
     public DeviceConnectionsView() => InitializeComponent();
 
-    internal DeviceConnectionsView(ConsoleClient client, School school, InitialTarget? initialTarget, Pending pending) : this()
+    internal DeviceConnectionsView(ConsoleClient client, School school, InitialTarget? initialTarget, Pending pending, bool approval = false) : this()
     {
         _client = client;
         _school = school;
         _initialTarget = initialTarget;
         _pending = pending;
         _ready = true;
-        ConnectionTabs.SelectedIndex = pending.Approvals.Count > 0 && initialTarget is null ? 1 : 0;
-        _showOriginalApproval = ConnectionTabs.SelectedIndex == 1;
+        _showOriginalApproval = pending.Approvals.Count > 0 && initialTarget is null;
+        ConnectionTabs.SelectedIndex = approval || _showOriginalApproval ? 1 : 0;
         SelectApproval(null);
         ConnectionTabs.SelectionChanged += (_, args) =>
         {
@@ -64,14 +64,21 @@ public sealed partial class DeviceConnectionsView : UserControl
         Render();
     }
 
-    internal Task StartAsync() => RunAsync(async ct =>
+    internal async Task StartAsync()
     {
-        await ReadCatalogAsync(ct);
-        if (SelectedScreen() is not null) await ReadAdmissionAsync(ct);
-        if (_pending.Batch is { } waiting)
-            ConnectionBatchState.Text = $"批量结果待核对 · {waiting.TermName} · {waiting.TargetName}";
-        (ConnectionScreens.SelectedItem is not null ? ConnectionReadAdmission : ConnectionRefresh).Focus();
-    });
+        await RunAsync(async ct =>
+        {
+            await ReadCatalogAsync(ct);
+            if (SelectedScreen() is not null && ConnectionTabs.SelectedIndex == 0) await ReadAdmissionAsync(ct);
+            if (_pending.Batch is { } waiting)
+                ConnectionBatchState.Text = $"批量结果待核对 · {waiting.TermName} · {waiting.TargetName}";
+        });
+        if (_closed || !IsEffectivelyVisible) return;
+        if (ConnectionTabs.SelectedIndex == 0)
+            (ConnectionScreens.SelectedItem is not null ? ConnectionReadAdmission : ConnectionRefresh).Focus();
+        else if (ConnectionTabs.SelectedIndex == 1 && ConnectionCode.IsEffectivelyVisible && ConnectionCode.IsEffectivelyEnabled)
+            ConnectionCode.Focus();
+    }
 
     internal bool CanClose()
     {

@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 
@@ -8,7 +9,14 @@ public sealed partial class ConsoleApplication : Application
 {
     internal string? LastServerFile { get; init; }
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        Resources["ControlContentThemeFontSize"] = ConsoleType.Body;
+        Resources["TabItemHeaderFontSize"] = ConsoleType.Body;
+        foreach (var palette in Resources.ThemeDictionaries.Values.OfType<ResourceDictionary>())
+            ConsoleControlPalette.Bind(palette);
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {

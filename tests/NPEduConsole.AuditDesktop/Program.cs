@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -146,6 +147,43 @@ internal static class Program
             filtered.Reply(cursor, roster);
             await Until(() => list.ItemCount == 1 && more.IsEnabled && more.IsVisible, "filtered result with next cursor");
             await Capture(main, output, "filtered-results");
+            // A raised Click does not move focus out of the date field as a real button press does.
+            // Preserve an active field on resize, then collapse it explicitly.
+            Check(Find<TextBox>("AuditFromDate").Focus(NavigationMethod.Tab), "focus the active filter");
+            main.Width = 720;
+            main.Height = 450;
+            var toggle = Find<Button>("ToggleAuditFilters");
+            await Until(() => toggle.IsEffectivelyVisible && Find<Border>("AuditFilters").IsEffectivelyVisible,
+                "keep the focused filter open on resize");
+            Click(toggle);
+            Check(!Find<Border>("AuditFilters").IsEffectivelyVisible && list.ItemCount == 1 && more.IsVisible,
+                "compact results retain the active query");
+            await Capture(main, output, "filtered-720");
+            var loadedSearch = Find<TextBox>("LoadedSearch");
+            loadedSearch.Text = "高二";
+            Click(toggle);
+            await Until(() => loadedSearch.IsEffectivelyVisible && Find<Button>("ClearLoadedSearch").IsEffectivelyVisible &&
+                Find<Border>("AuditFilters").IsEffectivelyVisible, "local query stays visible with compact filters");
+            var viewFiltered = Find<Button>("ViewFilteredRecords");
+            Check(viewFiltered.IsEffectivelyVisible && viewFiltered.Content is "查看 1 条记录", "compact result count");
+            await Capture(main, output, "combined-filters-720");
+            loadedSearch.Text = "no-such-actor";
+            await Until(() => !viewFiltered.IsVisible && Find<TextBlock>("NoLoadedMatch").IsEffectivelyVisible,
+                "no stale count for an empty local result");
+            Click(Find<Button>("ClearLoadedSearch"));
+            Check(Find<ComboBox>("AuditResultFilter").SelectedIndex == 2 && !string.IsNullOrEmpty(from.Text),
+                "clearing local text preserves the server filters");
+            Click(viewFiltered);
+            Check(list.IsEffectivelyVisible && list.ItemCount == 1 && !viewFiltered.IsVisible, "return to filtered results");
+            var statusButton = Find<Button>("ServerStatusButton");
+            Click(statusButton);
+            await Until(() => main.GetVisualDescendants().OfType<ServerStatusView>().Any(), "status page");
+            var statusView = main.GetVisualDescendants().OfType<ServerStatusView>().Single();
+            var returnButton = statusView.FindControl<Button>("StatusReturn")!;
+            await Until(() => returnButton.IsFocused && statusView.Bounds.Width > 0, "keyboard focus inside status page");
+            returnButton.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, Source = returnButton });
+            await Until(() => statusButton.IsFocused && list.ItemCount == 1 && more.IsEffectivelyVisible,
+                "Escape restores filtered audit, continuation and source focus");
 
             Click(more);
             var failedPage = await fixture.NextAsync();
@@ -153,16 +191,46 @@ internal static class Program
             failedPage.Fail(503);
             await Until(() => more.IsEnabled && more.Content is "重试加载更多", "recoverable next page error");
             Check(list.ItemCount == 1, "A failed continuation keeps the loaded rows.");
+            loadedSearch.Text = "OLDER";
+            await Until(() => list.ItemCount == 0 && Find<TextBlock>("NoLoadedMatch").IsEffectivelyVisible,
+                "a local miss does not discard the server cursor");
+            Check(more.IsEnabled && more.IsVisible, "Continuation remains available for a local miss.");
             Click(more);
             var retried = await fixture.NextAsync();
             Check(retried.Query["cursor"] == cursor, "Retry uses the same cursor.");
             retried.Reply(roster, AuditFixture.Entry(credentials.SchoolId, "older"));
+            await Until(() => list.ItemCount == 1 && !more.IsVisible, "continuation applies the local search");
+            await ShowDetails();
+            Check(Detail("AuditDetailId") == "older" && !Find<Button>("PreviousAudit").IsEnabled && !Find<Button>("NextAudit").IsEnabled,
+                "Detail navigation follows only matching records.");
+            Click(Find<Button>("CloseAuditDetailsButton"));
+            Click(Find<Button>("ClearLoadedSearch"));
             await Until(() => list.ItemCount == 2 && !more.IsVisible, "continuation deduplicates rows");
             await ShowDetails();
             CheckRosterDetails();
+            await Capture(main, output, "historical-details-720");
+            Click(Find<Button>("NextAudit"));
+            Check(Detail("AuditDetailId") == "older" && Detail("AuditDetailMetadata") == "", "Next clears the previous metadata.");
+            Click(Find<Button>("PreviousAudit"));
+            CheckRosterDetails();
+            var returnToRows = Find<Button>("CloseAuditDetailsButton");
+            returnToRows.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, Source = returnToRows });
+            await Until(() => list.IsEffectivelyVisible && list.ItemCount == 2 && !details.IsVisible, "Escape returns to audit results");
+            main.Width = 1160;
+            main.Height = 780;
+            loadedSearch.Text = "高二 long-id";
+            await Until(() => list.ItemCount == 1, "local search matches actor and full object id");
+            await Capture(main, output, "loaded-search");
+            Click(Find<Button>("ResetAuditFilters"));
+            var reset = await fixture.NextAsync();
+            Check(reset.Query.Count == 1 && loadedSearch.Text == "高二 long-id", "resetting server conditions preserves local text");
+            reset.Reply(roster, AuditFixture.Entry(credentials.SchoolId, "different"));
+            await Until(() => list.ItemCount == 1 && query.IsEnabled, "new results use the retained local text");
+            await ShowDetails();
             await Capture(main, output, "historical-details");
 
             SelectSchool(credentials.SecondarySchoolId);
+            Check(string.IsNullOrEmpty(loadedSearch.Text), "Local text cannot follow the user across schools.");
             Check(!details.IsVisible && Detail("AuditDetailMetadata") == "" && list.ItemCount == 0 && string.IsNullOrEmpty(from.Text),
                 "A school switch clears details, records, and the previous filters synchronously.");
             OpenAuditFromOverview();
@@ -175,14 +243,21 @@ internal static class Program
             await Task.Delay(150);
             Check(list.ItemCount == 0 && !query.IsEnabled, "A late page cannot cross schools.");
             current.Reply(AuditFixture.Entry(credentials.SecondarySchoolId, "incorrectly-scoped"));
-            await Until(() => query.IsEnabled && Status().Contains("读取审计记录失败") && list.ItemCount == 0,
+            await Until(() => query.IsEnabled && Status().Contains("读取操作记录失败") && list.ItemCount == 0,
                 "a response containing another school's records is rejected");
             Click(query);
-            (await fixture.NextAsync()).Reply("pending-cursor", AuditFixture.Entry(credentials.SchoolId, "current"));
+            (await fixture.NextAsync()).Reply("pending-cursor", new
+            {
+                id = "current", schoolId = credentials.SchoolId, actorType = "ACCOUNT", action = "SCREEN_COMMAND_ISSUED",
+                success = true, statusCode = 200, createdAt = "2026-04-15T10:00:00Z"
+            });
             await Until(() => list.ItemCount == 1 && more.IsEnabled, "current school result");
             Click(more);
             var denied = await fixture.NextAsync();
             await ShowDetails();
+            Check(Find<TextBlock>("DeviceReceiptHint").IsEffectivelyVisible && Detail("AuditDetailResult") == "HTTP 200 · 请求成功",
+                "An accepted request does not certify device execution.");
+            await Capture(main, output, "screen-command");
             denied.Fail(403);
             await Until(() => Status().Contains("无权") && query.IsEnabled, "revoked school permission feedback");
             Check(list.ItemCount == 0 && !details.IsVisible && Detail("AuditDetailAction") == "" && !more.IsVisible,

@@ -3,7 +3,7 @@
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,9">
       <StackPanel Spacing="4">
-        <TextBlock x:Name="RecordsTitle" Text="照片与退出记录" FontSize="23" Classes="label"/>
+        <TextBlock x:Name="RecordsTitle" Text="照片与退出记录" FontSize="{x:Static local:ConsoleType.PageTitle}" Classes="label"/>
         <TextBlock x:Name="RecordsScope" TextWrapping="Wrap" Classes="muted"/>
       </StackPanel>
     </Border>

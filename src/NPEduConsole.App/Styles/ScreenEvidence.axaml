@@ -8,7 +8,7 @@
                    Classes.pending="{Binding Pending}" Classes.attention="{Binding Attention}" />
           <TextBlock Grid.Column="1" Text="{Binding Label}" TextWrapping="Wrap" />
         </Grid>
-        <TextBlock Text="{Binding Record}" IsVisible="{Binding HasRecord}" Classes="muted" FontSize="12"
+        <TextBlock Text="{Binding Record}" IsVisible="{Binding HasRecord}" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}"
                    Margin="13,0,0,0" TextWrapping="Wrap" />
       </StackPanel>
     </DataTemplate>
@@ -29,7 +29,58 @@
     <Setter Property="Fill" Value="{DynamicResource WarningTintBrush}" />
   </Style>
   <Style Selector="Ellipse.evidence-dot.attention">
-    <Setter Property="Stroke" Value="{DynamicResource WarningBrush}" />
-    <Setter Property="Fill" Value="{DynamicResource WarningBrush}" />
+    <Setter Property="Stroke" Value="{DynamicResource ErrorBrush}" />
+    <Setter Property="Fill" Value="{DynamicResource ErrorBrush}" />
+  </Style>
+  <Style Selector="Border.screen-emblem">
+    <Setter Property="Width" Value="34"/>
+    <Setter Property="Height" Value="34"/>
+    <Setter Property="CornerRadius" Value="10"/>
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+  </Style>
+  <Style Selector="Border.screen-emblem Path.shell-glyph">
+    <Setter Property="Stroke" Value="{DynamicResource AccentStrongBrush}"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Border.screen-emblem.pending">
+    <Setter Property="Background" Value="{DynamicResource WarningTintBrush}"/>
+  </Style>
+  <Style Selector="Border.screen-emblem.pending Path.shell-glyph">
+    <Setter Property="Stroke" Value="{DynamicResource WarningBrush}"/>
+  </Style>
+  <Style Selector="Border.screen-emblem.attention">
+    <Setter Property="Background" Value="{DynamicResource ErrorTintBrush}"/>
+  </Style>
+  <Style Selector="Border.screen-emblem.attention Path.shell-glyph">
+    <Setter Property="Stroke" Value="{DynamicResource ErrorBrush}"/>
+  </Style>
+  <Style Selector="TextBlock.channel">
+    <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Secondary}"/>
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+  </Style>
+  <Style Selector="TextBlock.channel.pending">
+    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+  </Style>
+  <Style Selector="TextBlock.channel.attention">
+    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/>
+  </Style>
+  <Style Selector="Button.sibling-screen">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="CornerRadius" Value="9"/>
+    <Setter Property="Padding" Value="6,7"/>
+  </Style>
+  <Style Selector="Button.sibling-screen:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+  </Style>
+  <Style Selector="Button.sibling-screen:focus-visible /template/ ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+  </Style>
+  <Style Selector="Grid#EquipmentDetails TextBlock">
+    <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
 </Styles>

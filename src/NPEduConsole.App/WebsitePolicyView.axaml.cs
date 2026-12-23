@@ -70,10 +70,19 @@ public sealed partial class WebsitePolicyView : UserControl
         UpdateActions();
     }
 
-    internal Task StartAsync()
+    internal Task StartAsync(ClassroomActionTarget? initial = null, bool fromScreen = false)
     {
         (_pending.Value is null ? ReadScopeButton : ReceiptButton).BringIntoView();
-        return RunAsync(LoadCatalogAsync);
+        return RunAsync(async () =>
+        {
+            await LoadCatalogAsync();
+            if (_closing || initial is not { ScopeKind: "CLASS" } || _pending.Value is not null) return;
+            ReturnButton.Content = fromScreen ? "返回大屏详情" : "返回班级";
+            ScopeKind.SelectedIndex = 1;
+            ScopeChoice.SelectedItem = _catalog?.Term?.Id == initial.TermId
+                ? ScopeChoice.Items.OfType<Choice>().FirstOrDefault(choice => choice.Id == initial.ScopeId) : null;
+            if (ScopeChoice.SelectedItem is null) Feedback.Text = "学期或班级已变化，请返回班级目录刷新。";
+        });
     }
 
     internal bool CanClose()
@@ -450,6 +459,9 @@ public sealed partial class WebsitePolicyView : UserControl
         ReadScopeButton.IsEnabled = ScopeChoice.IsEnabled && ScopeChoice.SelectedItem is not null && _catalog?.Term is not null;
         Editor.IsVisible = _scope is not null;
         EditorEmpty.IsVisible = _scope is null && !unresolved;
+        EditorEmpty.Text = ScopeChoice.SelectedItem is null ? "选择年级或班级，查看当前网站规则。"
+            : ScopeKind.SelectedIndex == 1 ? "读取网站规则后，可查看本班沿用的年级规则和单独设置。"
+            : "读取网站规则后，可查看本年级的默认设置。";
         ReviewEmpty.IsVisible = _scope is null;
         ReviewEmpty.Text = unresolved ? "按原编号查学校保存结果。" : "读取范围后，可在这里核对班级规则和逐屏状态。";
         PublicationNote.IsVisible = _scope is not null;

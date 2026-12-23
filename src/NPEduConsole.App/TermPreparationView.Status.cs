@@ -6,7 +6,7 @@ namespace NPEduConsole.App;
 
 public sealed partial class TermPreparationView
 {
-    private TermStatusWindow? _termStatusWindow;
+    private TermStatusView? _termStatusView;
     private bool _openingTermClasses;
     private bool _openingTermTeaching;
     private ManagedAcademicTerm[] CatalogTerms => _catalog?.Terms ??
@@ -40,7 +40,7 @@ public sealed partial class TermPreparationView
         TermFilter.IsEnabled = editable && _catalog?.Terms is not null;
         var term = SelectedTerm;
         bool supportsStatus = _catalog?.Terms is not null;
-        bool pendingStatus = TermStatusWindow.HasPending(_client, _school.Id);
+        bool pendingStatus = TermStatusView.HasPending(_client, _school.Id);
         ViewedTermName.Text = term?.Name ?? "选择本校学期查看";
         ViewedTermDetails.Text = term is null ? null : $"{term.Period} · {term.StatusText}\n{term.Dates}";
         TermManageClasses.IsVisible = term is not null;
@@ -69,7 +69,8 @@ public sealed partial class TermPreparationView
             TermStatusHistoryPicker.ItemsSource = history;
             TermStatusHistoryPicker.SelectedItem = history.FirstOrDefault(row => row.RequestId == prior) ?? history.FirstOrDefault();
         }
-        TermStatusHistoryPicker.IsVisible = TermStatusHistoryOpen.IsVisible = history.Length > 0;
+        TermHistory.IsVisible = history.Length > 0;
+        TermStatusHistoryPicker.IsEnabled = editable && !pendingStatus;
         TermStatusHistoryOpen.IsEnabled = editable && !pendingStatus;
         if (pendingStatus && _page == Page.Check && PendingActivation is null) TermPrimary.IsEnabled = false;
     }
@@ -129,35 +130,41 @@ public sealed partial class TermPreparationView
         Focus(source);
     }
 
-    private async void StatusActivateClicked(object? sender, RoutedEventArgs args) => await OpenStatusWindowAsync(SelectedTerm, "ACTIVATE");
-    private async void DraftStatusActivateClicked(object? sender, RoutedEventArgs args) => await OpenStatusWindowAsync(_check?.Term, "ACTIVATE");
-    private async void StatusArchiveClicked(object? sender, RoutedEventArgs args) => await OpenStatusWindowAsync(SelectedTerm, "ARCHIVE");
-    private async void StatusDraftClicked(object? sender, RoutedEventArgs args) => await OpenStatusWindowAsync(SelectedTerm, "DRAFT");
-    private async void StatusReceiptClicked(object? sender, RoutedEventArgs args) => await OpenStatusWindowAsync(null, null, _catalog?.LatestStatusRequestId);
+    private async void StatusActivateClicked(object? sender, RoutedEventArgs args) => await OpenStatusAsync(SelectedTerm, "ACTIVATE");
+    private async void DraftStatusActivateClicked(object? sender, RoutedEventArgs args) => await OpenStatusAsync(_check?.Term, "ACTIVATE");
+    private async void StatusArchiveClicked(object? sender, RoutedEventArgs args) => await OpenStatusAsync(SelectedTerm, "ARCHIVE");
+    private async void StatusDraftClicked(object? sender, RoutedEventArgs args) => await OpenStatusAsync(SelectedTerm, "DRAFT");
+    private async void StatusReceiptClicked(object? sender, RoutedEventArgs args) => await OpenStatusAsync(null, null, _catalog?.LatestStatusRequestId);
     private async void StatusHistoryClicked(object? sender, RoutedEventArgs args)
     {
         if (TermStatusHistoryPicker.SelectedItem is TermStatusHistoryEntry entry)
-            await OpenStatusWindowAsync(null, null, entry.RequestId);
+            await OpenStatusAsync(null, null, entry.RequestId);
     }
 
-    private async Task OpenStatusWindowAsync(ManagedAcademicTerm? term, string? action, Guid? receipt = null)
+    private async Task OpenStatusAsync(ManagedAcademicTerm? term, string? action, Guid? receipt = null)
     {
-        if (_closed || _busy || _termStatusWindow is not null || _catalog?.Terms is null) return;
-        var view = new TermStatusWindow(_client, _school, _activeTerm, term, action, receipt)
+        if (_closed || _busy || _termStatusView is not null || _catalog?.Terms is null ||
+            TopLevel.GetTopLevel(this) is not MainWindow shell) return;
+        var view = new TermStatusView(_client, _school, _activeTerm, term, action, receipt)
         {
             AuthorizationLost = error =>
             {
                 if (_closed) return;
                 ClearSchoolScope();
-                if (error.StatusCode == 401) SessionExpired?.Invoke(error);
+                SessionExpired?.Invoke(error);
             },
+            ActiveTermRead = ActiveTermRead,
             OpenPlacement = OpenPlacement,
         };
-        _termStatusWindow = view;
-        try { await view.ShowDialog(HostWindow); }
-        finally { if (_termStatusWindow == view) _termStatusWindow = null; }
+        _termStatusView = view;
+        try { if (!await view.ShowInShellAsync(shell)) return; }
+        finally { if (_termStatusView == view) _termStatusView = null; }
         if (_closed) return;
-        if (view.ObservedWrite) ActivationObserved = true;
+        if (view.ObservedWrite)
+        {
+            ActivationObserved = true;
+            Notice(null);
+        }
         if (view.Destination is { } destination)
         {
             ActivationDestination = destination;
@@ -172,6 +179,9 @@ public sealed partial class TermPreparationView
             SetPage(Page.Directory);
         }
         await RunAsync(LoadCatalogAsync);
-        if (!_closed) Focus(_page == Page.Check ? TermActivationOptions : SelectedTerm is null ? TermFilter : PreparedTerms);
+        if (_closed) return;
+        if (_page == Page.Check) Focus(TermActivationOptions);
+        else if (receipt is not null && TermHistory.IsVisible) Focus(TermStatusHistoryOpen);
+        else Focus(SelectedTerm is null ? TermFilter : PreparedTerms);
     }
 }

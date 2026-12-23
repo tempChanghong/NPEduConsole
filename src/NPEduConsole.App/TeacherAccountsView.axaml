@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
              xmlns:core="using:NPEduConsole.Core" x:Class="NPEduConsole.App.TeacherAccountsView">
   <UserControl.Styles>
     <Style Selector="TextBlock.account-notice.error">
@@ -19,13 +19,60 @@
       <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
       <Setter Property="BorderThickness" Value="2"/>
     </Style>
+    <Style Selector="Button.roster-filter">
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Secondary}"/>
+    </Style>
+    <Style Selector="Button.roster-filter.current">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentStrongBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource AccentTintBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AccentStrongBrush}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.roster-filter:focus-visible /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+    </Style>
+    <Style Selector="Button.account-reference">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Background" Value="{DynamicResource CanvasBrush}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="12,10"/>
+    </Style>
+    <Style Selector="Border.teacher-state">
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="Padding" Value="8,4"/>
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+    </Style>
+    <Style Selector="Border.teacher-state.disabled">
+      <Setter Property="Background" Value="{DynamicResource ErrorTintBrush}"/>
+    </Style>
+    <Style Selector="Border.teacher-state.disabled TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/>
+    </Style>
+    <Style Selector="ListBox#TeacherAccountRows ListBoxItem">
+      <Setter Property="Padding" Value="10,8"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
-    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,9">
-      <StackPanel Spacing="2">
-        <TextBlock Text="教师账号" FontSize="24" FontWeight="SemiBold"/>
-        <TextBlock x:Name="TeacherAccountsScope" Classes="muted" TextWrapping="Wrap"/>
-      </StackPanel>
+    <Border Padding="17,12,17,2">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <StackPanel Spacing="2">
+          <TextBlock Text="人员与权限" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
+          <TextBlock x:Name="TeacherAccountsScope" Classes="muted" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #TeacherAccountsScope.Text}"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button x:Name="PeopleRolesButton" Content="岗位安排" Classes="action" Click="OpenStaffClicked" IsVisible="False"/>
+          <Button x:Name="PeopleReviewButton" Content="师资核对" Classes="action" Click="OpenStaffClicked" IsVisible="False"/>
+          <Button x:Name="SchoolPermissionsButton" Content="管理账号与权限" Classes="action"
+                Click="OpenSchoolAccountClicked" IsVisible="False" VerticalAlignment="Center"/>
+        </StackPanel>
+      </Grid>
     </Border>
     <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="6" Margin="18,8">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -35,54 +82,82 @@
                 Click="OtherReceiptClicked" IsVisible="False" VerticalAlignment="Center"/>
       </Grid>
       <Grid x:Name="TeacherAccountsWorkspace" Grid.Row="1">
-        <Border x:Name="TeacherListPane" Classes="card" Padding="10">
-          <Grid RowDefinitions="Auto,Auto,*" RowSpacing="6">
-            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-              <TextBox x:Name="TeacherAccountSearch" PlaceholderText="按姓名或短账号查找" TextChanged="SearchChanged" AutomationProperties.Name="查找教师账号"/>
-              <Button x:Name="OpenTeacherDetails" Grid.Column="1" Content="查看账号" Classes="action" Click="OpenDetailsClicked" IsVisible="False"/>
+        <Border x:Name="TeacherListPane" Classes="card" Padding="12">
+          <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" RowSpacing="7">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
+              <TextBlock x:Name="TeacherCount" Classes="label" Text="教师目录" FontSize="{x:Static local:ConsoleType.Section}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              <Button x:Name="OpenTeacherDetails" Grid.Column="1" Content="教师详情" Classes="action" Click="OpenDetailsClicked" IsVisible="False"/>
               <Button x:Name="NewTeacherAccountButton" Grid.Column="2" Content="新建教师" Classes="action accent" Click="CreateClicked" IsVisible="False"/>
             </Grid>
-            <TextBlock x:Name="TeacherListMessage" Grid.Row="1" Classes="muted" TextWrapping="Wrap" IsVisible="False"/>
-            <ListBox x:Name="TeacherAccountRows" Grid.Row="2" Classes="object-list" SelectionChanged="Selected" KeyDown="RowsKeyDown"
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+              <TextBox x:Name="TeacherAccountSearch" Classes="search-field" PlaceholderText="姓名、短账号、班级、学科或岗位" KeyDown="SearchKeyDown" TextChanged="SearchChanged" AutomationProperties.Name="查找教师账号"/>
+              <Button x:Name="ClearTeacherSearch" Grid.Column="1" Classes="action" Content="清除" IsVisible="False" Click="ClearSearchClicked"/>
+            </Grid>
+            <WrapPanel x:Name="TeacherFilters" Grid.Row="2" ItemSpacing="3" LineSpacing="3" IsVisible="False">
+              <Button x:Name="TeacherAll" Classes="roster-filter" Content="全部" Click="ChooseFilter"/>
+              <Button x:Name="TeacherFirstLogin" Classes="roster-filter" Content="从未登录" Click="ChooseFilter" ToolTip.Tip="已启用且从未登录"/>
+              <Button x:Name="TeacherDisabled" Classes="roster-filter" Content="已停用" Click="ChooseFilter"/>
+              <Button x:Name="TeacherWithDuties" Classes="roster-filter" Content="有岗位" Click="ChooseFilter"/>
+            </WrapPanel>
+            <TextBlock x:Name="TeacherListMessage" Grid.Row="3" Classes="muted" TextWrapping="Wrap" IsVisible="False"/>
+            <ListBox x:Name="TeacherAccountRows" Grid.Row="4" Classes="object-list" SelectionChanged="Selected" KeyDown="RowsKeyDown"
                      Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.AllowAutoHide="False" AutomationProperties.Name="本校教师账号">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="core:ManagedTeacherAccount">
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                    <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Display}"/>
-                    <TextBlock Grid.Column="1" Text="{Binding StateLabel}" Classes="muted"/>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <StackPanel Spacing="3">
+                      <TextBlock Text="{Binding Display}" Classes="label" TextWrapping="Wrap" ToolTip.Tip="{Binding Display}"/>
+                      <TextBlock Text="{Binding Converter={x:Static local:TeacherAccountsView.RowSummary}}" Classes="muted" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <Border Grid.Column="1" Classes="teacher-state" Classes.disabled="{Binding Disabled}" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding StateLabel}" FontSize="{x:Static local:ConsoleType.Secondary}"/>
+                    </Border>
                   </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
           </Grid>
         </Border>
-        <Border x:Name="TeacherDetailsPane" Classes="card" Padding="10">
-          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="6">
-            <StackPanel Spacing="4">
-              <Button x:Name="BackToTeacherList" Content="返回教师列表" Classes="action" HorizontalAlignment="Left" Click="BackClicked" IsVisible="False"/>
-              <TextBlock x:Name="TeacherDetailName" FontSize="20" Classes="label" TextWrapping="Wrap"/>
-            </StackPanel>
+        <Border x:Name="TeacherDetailsPane" Classes="card" Padding="16,13">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+              <Border Width="42" Height="42" CornerRadius="12" Background="{DynamicResource AccentTintBrush}" VerticalAlignment="Center">
+                <Path Data="{StaticResource TeacherGlyph}" Classes="shell-glyph" Stroke="{DynamicResource AccentStrongBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+              </Border>
+              <TextBlock x:Name="TeacherDetailName" Grid.Column="1" FontSize="{x:Static local:ConsoleType.Heading}" Classes="label" VerticalAlignment="Center" TextWrapping="Wrap"/>
+              <Button x:Name="BackToTeacherList" Grid.Column="2" Content="返回教师列表" Classes="action" VerticalAlignment="Center" Click="BackClicked" IsVisible="False"/>
+            </Grid>
             <ScrollViewer x:Name="TeacherDetailsScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-              <StackPanel x:Name="TeacherDetailData" Spacing="8">
-                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-                  <StackPanel Spacing="2">
-                    <TextBlock Text="账号状态" Classes="label"/>
-                    <TextBlock x:Name="TeacherDetailState"/>
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Spacing="2">
-                    <TextBlock Text="最近登录" Classes="label"/>
-                    <TextBlock x:Name="TeacherDetailLogin"/>
-                  </StackPanel>
-                </Grid>
+              <StackPanel Spacing="10" Margin="0,0,6,0">
+                <StackPanel x:Name="TeacherOverview" Spacing="10" IsVisible="False">
+                  <TextBlock x:Name="TeacherOverviewHint" Classes="muted" TextWrapping="Wrap"/>
+                  <Button x:Name="ReviewFirstLogin" Classes="action account-reference" Click="ChooseFilter"/>
+                  <Button x:Name="ReviewDisabled" Classes="action account-reference" Click="ChooseFilter"/>
+                  <Button x:Name="ReviewDuties" Classes="action account-reference" Click="ChooseFilter"/>
+                </StackPanel>
+                <StackPanel x:Name="TeacherDetailData" Spacing="10">
+                  <Border Background="{DynamicResource CanvasBrush}" CornerRadius="10" Padding="13,10">
+                    <Grid ColumnDefinitions="*,1.65*" ColumnSpacing="12">
+                      <StackPanel Spacing="4">
+                        <TextBlock Text="账号状态" Classes="muted"/>
+                        <TextBlock x:Name="TeacherDetailState" Classes="label"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBlock Text="最近登录" Classes="muted"/>
+                        <TextBlock x:Name="TeacherDetailLogin" Classes="label" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
                 <TextBlock x:Name="TeacherDetailAccess" Classes="muted" TextWrapping="Wrap"/>
                 <StackPanel Spacing="4">
-                  <TextBlock Text="当前学期任课" Classes="label"/>
+                  <TextBlock x:Name="TeacherTeachingCount" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" Margin="0,6,0,4"/>
                   <StackPanel x:Name="TeacherDetailAssignments" Spacing="4"/>
                 </StackPanel>
                 <StackPanel Spacing="4">
-                  <TextBlock Text="当前学期职责" Classes="label"/>
+                  <TextBlock x:Name="TeacherDutyCount" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" Margin="0,6,0,4"/>
                   <StackPanel x:Name="TeacherDetailDuties" Spacing="4"/>
+                </StackPanel>
                 </StackPanel>
               </StackPanel>
             </ScrollViewer>
@@ -98,7 +173,7 @@
             <WrapPanel x:Name="TeacherDetailActions" Grid.Row="2" ItemSpacing="7" LineSpacing="4">
               <Button x:Name="ChangeTeacherStatus" Classes="action" Click="ChangeStatusClicked"/>
               <Button x:Name="ResetTeacherPin" Content="重置 PIN" Classes="action" Click="ResetClicked" IsVisible="False"/>
-              <Button x:Name="TeacherSchoolAccount" Content="账号与权限" Classes="action" Click="OpenSchoolAccountClicked"/>
+              <Button x:Name="TeacherSchoolAccount" Content="管理此账号" Classes="action" Click="OpenSchoolAccountClicked"/>
             </WrapPanel>
           </Grid>
         </Border>
@@ -106,10 +181,10 @@
     </Grid>
     <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="18,7">
       <WrapPanel ItemSpacing="7" LineSpacing="4">
+        <Button x:Name="CloseTeacherAccountsButton" Content="返回" Classes="action" Click="CloseClicked"/>
         <Button x:Name="TeacherAccountRefresh" Content="刷新目录" Classes="action" Click="RefreshClicked"/>
         <Button x:Name="TeacherAccountBulk" Content="批量导入与分配" Classes="action" IsEnabled="False" Click="OpenBulkClicked"/>
         <Button x:Name="TeacherAccountsSchoolProfile" Content="教师登录设置" Classes="action" Click="OpenSchoolProfileClicked" IsVisible="False"/>
-        <Button x:Name="CloseTeacherAccountsButton" Content="关闭" Classes="action" Click="CloseClicked"/>
       </WrapPanel>
     </Border>
   </Grid>

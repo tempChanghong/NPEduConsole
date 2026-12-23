@@ -10,11 +10,16 @@
   <Grid Margin="16,10" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
       <StackPanel Spacing="2">
-        <TextBlock Text="导入完整师资方案" Classes="heading" FontSize="23" TextWrapping="Wrap"/>
+        <TextBlock Text="导入完整师资方案" Classes="heading" FontSize="{x:Static local:ConsoleType.PageTitle}" TextWrapping="Wrap"/>
         <TextBlock x:Name="StaffPlanScope" Classes="label" TextWrapping="Wrap"/>
         <TextBlock x:Name="StaffPlanDates" Classes="muted" TextWrapping="Wrap"/>
       </StackPanel>
-      <Button Grid.Column="1" x:Name="StaffPlanClose" Classes="action" Content="返回" Click="CloseClicked"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+        <Border Background="{DynamicResource AccentTintBrush}" CornerRadius="9" Padding="11,6" VerticalAlignment="Center">
+          <TextBlock x:Name="StaffPlanStage" Classes="label" Foreground="{DynamicResource AccentStrongBrush}"/>
+        </Border>
+        <Button x:Name="StaffPlanClose" Classes="action" Content="返回" Click="CloseClicked"/>
+      </StackPanel>
     </Grid>
     <StackPanel Grid.Row="1" Spacing="4">
       <TextBlock x:Name="StaffPlanFile" Classes="muted" TextWrapping="Wrap"/>
@@ -30,7 +35,11 @@
     <Grid x:Name="StaffPlanPanes" ColumnDefinitions="2*,3*" ColumnSpacing="8">
       <Border x:Name="StaffPlanListPane" Classes="card" Padding="8">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="6">
-          <TextBox x:Name="StaffPlanSearch" Classes="search-field" PlaceholderText="查找姓名或短账号" AutomationProperties.Name="查找教师" TextChanged="SearchChanged"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBox x:Name="StaffPlanSearch" Classes="search-field" PlaceholderText="姓名、短账号、班级或学科" AutomationProperties.Name="查找教师与变更" TextChanged="SearchChanged"/>
+            <Button Grid.Column="1" x:Name="StaffPlanFilter" Classes="action" Content="只看阻断" Click="FilterIssues"/>
+          </Grid>
+          <TextBlock Grid.Row="1" x:Name="StaffPlanNoMatch" Text="未找到匹配项，请调整搜索内容。" TextWrapping="Wrap" Margin="8,14" Classes="muted" IsVisible="False"/>
           <ListBox Grid.Row="1" x:Name="StaffPlanRows" Classes="object-list" Background="Transparent" BorderThickness="0"
                    SelectionChanged="RowChanged" Tapped="RowTapped" KeyDown="RowKeyDown"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="完整师资教师与问题">
@@ -49,7 +58,7 @@
       <Border x:Name="StaffPlanDetailPane" Grid.Column="1" Classes="card" Padding="10">
         <Grid RowDefinitions="Auto,*" RowSpacing="6">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-            <TextBlock x:Name="StaffPlanDetailTitle" Classes="label" FontSize="15" TextWrapping="Wrap"/>
+            <TextBlock x:Name="StaffPlanDetailTitle" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" TextWrapping="Wrap"/>
             <Button Grid.Column="1" x:Name="StaffPlanBackList" Content="返回教师列表" Classes="action" Click="BackListClicked"/>
           </Grid>
           <ScrollViewer x:Name="StaffPlanDetailScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
@@ -60,7 +69,10 @@
     </Grid>
     <Border x:Name="StaffPlanEmpty" Classes="card" Padding="12">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <TextBlock x:Name="StaffPlanEmptyText" TextWrapping="Wrap" LineHeight="23"/>
+        <StackPanel Spacing="9" Margin="6,4">
+          <TextBlock x:Name="StaffPlanEmptyHeading" Classes="label" FontSize="{x:Static local:ConsoleType.Heading}"/>
+          <TextBlock x:Name="StaffPlanEmptyText" TextWrapping="Wrap" LineHeight="23"/>
+        </StackPanel>
       </ScrollViewer>
     </Border>
       </Grid>
@@ -70,7 +82,7 @@
       <WrapPanel Grid.Row="1" ItemSpacing="7" LineSpacing="4">
         <Button x:Name="StaffPlanOpen" Classes="action" Content="选择完整师资 JSON" Click="OpenClicked"/>
         <Button x:Name="StaffPlanPreview" Classes="action accent" Content="预览方案" Click="PreviewClicked"/>
-        <CheckBox x:Name="StaffPlanApprove" Content="确认所列变更" IsCheckedChanged="ApprovalChanged"/>
+        <CheckBox x:Name="StaffPlanApprove" Content="已核对整份方案" IsCheckedChanged="ApprovalChanged"/>
         <Button x:Name="StaffPlanSave" Classes="action accent" Content="确认并导入" Click="SaveClicked"/>
         <Button x:Name="StaffPlanCheck" Classes="action accent" Content="只读核对本次结果" Click="CheckClicked"/>
         <Button x:Name="StaffPlanCancelRequest" Classes="action" Content="结束原申请" Click="AskCancelRequestClicked"/>

@@ -13,7 +13,7 @@ public sealed partial class MainWindow
     private CancellationTokenSource? _schoolStatusRequest;
     private ServerStatus? _schoolStatus;
     private ConsoleApiException? _schoolStatusError;
-    private ServerStatusWindow? _schoolStatusWindow;
+    private ServerStatusView? _schoolStatusPage;
 
     private void PollSchoolServerStatus(object? sender, EventArgs args) => _ = RefreshSchoolServerStatusAsync();
 
@@ -50,25 +50,19 @@ public sealed partial class MainWindow
         }
     }
 
-    private void OpenSchoolServerStatusClicked(object? sender, RoutedEventArgs args)
+    private async void OpenSchoolServerStatusClicked(object? sender, RoutedEventArgs args)
     {
-        if (_client is null) return;
-        if (_schoolStatusWindow is { } open)
-        {
-            open.Activate();
-            return;
-        }
-
-        var window = new ServerStatusWindow(() => _ = RefreshSchoolServerStatusAsync());
-        _schoolStatusWindow = window;
-        window.Closed += (_, _) =>
-        {
-            if (_schoolStatusWindow != window) return;
-            _schoolStatusWindow = null;
-            OpenSchoolServerStatusButton.Focus();
-        };
+        if (_client is not { } client || _academicPages.Count != 0 || sender is not Button source) return;
+        var page = _schoolStatusPage = new ServerStatusView(() => _ = RefreshSchoolServerStatusAsync());
+        page.ReturnRequested += () => ReturnFromAcademicPage(page);
+        page.StatusReturn.Content = source == SchoolAuditWorkspace.ServerStatusButton ? "返回操作记录" : "返回";
         RenderSchoolServerStatus();
-        window.Show(this);
+        var returned = await PushAcademicPage(page, () => true, () =>
+        {
+            if (_schoolStatusPage == page) _schoolStatusPage = null;
+            page.End();
+        });
+        if (returned && _client == client && source.IsEffectivelyVisible) source.Focus();
     }
 
     private void ResetSchoolServerStatus()
@@ -79,24 +73,24 @@ public sealed partial class MainWindow
         request?.Cancel();
         _schoolStatus = null;
         _schoolStatusError = null;
-        var window = _schoolStatusWindow;
-        _schoolStatusWindow = null;
-        window?.Close();
         RenderSchoolServerStatus();
     }
 
     private void RenderSchoolServerStatus()
     {
         bool checking = _schoolStatusRequest is not null;
-        (string label, bool warning) = checking ? (_schoolStatus is null ? "检查中…" : "正在刷新…", false) : GetSchoolStatusSummary();
+        (string label, bool warning) = checking ? (_schoolStatus is null ? "检查中…" : "正在刷新…", GetSchoolStatusSummary().Warning) : GetSchoolStatusSummary();
+        SchoolAuditWorkspace.SetServiceState(label, warning);
+        ServerRailLabel.Text = warning ? "注意" : "状态";
+        ServerRailLabel.Classes.Set("school-server-warning", warning);
         SchoolServerStatusSummary.Text = label;
         SchoolServerStatusSummary.Classes.Set("school-server-warning", warning);
         string? description = _schoolStatusError?.Message;
         if (description is null && _schoolStatus is { } status)
             description = "上次检查 " + status.CheckedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
-        ToolTip.SetTip(OpenSchoolServerStatusButton, description);
+        ToolTip.SetTip(OpenSchoolServerStatusButton, description is null ? label : $"{label} · {description}");
         AutomationProperties.SetHelpText(OpenSchoolServerStatusButton, description is null ? label : $"{label}。{description}");
-        _schoolStatusWindow?.PresentSchoolStatus(_schoolStatus, _schoolStatusError?.Message, checking);
+        _schoolStatusPage?.PresentSchoolStatus(_schoolStatus, _schoolStatusError?.Message, checking);
     }
 
     private (string Label, bool Warning) GetSchoolStatusSummary()
@@ -104,7 +98,7 @@ public sealed partial class MainWindow
         if (_schoolStatusError is { } error)
             return error.Code switch
             {
-                "SCHOOL_STATUS_UNSUPPORTED" => ("当前 KV 不支持", false),
+                "SCHOOL_STATUS_UNSUPPORTED" => ("此服务器不支持状态查询", false),
                 "SCHOOL_STATUS_FORBIDDEN" => ("无状态查看权限", true),
                 "SCHOOL_STATUS_SESSION_UNVERIFIED" => ("暂无法核实登录", true),
                 "OPS_CONNECTION" => ("服务器暂不可达", true),
@@ -112,15 +106,6 @@ public sealed partial class MainWindow
                 _ => ("检查失败", true)
             };
 
-        return _schoolStatus switch
-        {
-            null => ("等待检查", false),
-            { Database: ServerDatabaseStatus.Unavailable } => ("数据库不可用", true),
-            { UpdateCatalog.Status: ServerCatalogStatus.Unavailable } => ("更新目录读取失败", true),
-            { Backup.Status: ServerBackupStatus.Unavailable } => ("备份状态读取失败", true),
-            { Backup.Timeliness: ServerBackupTimeliness.Overdue } => ("备份成功记录逾期", true),
-            { Backup.LastAttempt.Result: ServerBackupResult.Failed } => ("最近备份任务失败", true),
-            _ => ("数据库可用", false)
-        };
+        return _schoolStatus is null ? ("等待检查", false) : ServerStatusView.Summarize(_schoolStatus);
     }
 }

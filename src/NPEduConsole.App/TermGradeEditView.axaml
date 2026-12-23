@@ -1,0 +1,46 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
+             x:Class="NPEduConsole.App.TermGradeEditView">
+  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
+    <Border Padding="18,8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+      <StackPanel Spacing="2">
+        <TextBlock Text="编辑年级" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
+        <TextBlock x:Name="GradeScope" Classes="muted" TextWrapping="Wrap"/>
+      </StackPanel>
+    </Border>
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" IsEnabled="{Binding !#GradeExit.IsVisible}">
+      <Border Classes="card" MaxWidth="740" Margin="16,12" Padding="16,12" VerticalAlignment="Top">
+      <StackPanel Spacing="7">
+        <TextBlock Text="年级名称" Classes="label"/>
+        <TextBox x:Name="GradeNameInput" MaxLength="191" AutomationProperties.Name="年级名称"/>
+        <Grid ColumnDefinitions="2*,*" ColumnSpacing="12">
+          <StackPanel Spacing="4">
+            <TextBlock Text="年级代码" Classes="label"/>
+            <TextBox x:Name="GradeCodeInput" MaxLength="64" AutomationProperties.Name="年级代码"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="显示顺序" Classes="label"/>
+            <TextBox x:Name="GradeOrderInput" MaxLength="6" AutomationProperties.Name="显示顺序"/>
+          </StackPanel>
+        </Grid>
+        <TextBlock x:Name="GradeEditNotice" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <TextBlock x:Name="GradeServerValue" Classes="label" TextWrapping="Wrap" IsVisible="False"/>
+      </StackPanel>
+      </Border>
+    </ScrollViewer>
+    <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" Padding="16,8" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+    <Grid>
+    <WrapPanel IsVisible="{Binding !#GradeExit.IsVisible}" HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="6">
+      <Button x:Name="GradeCurrentCheck" Classes="action" Content="读取当前值" Click="CheckClicked" IsVisible="False"/>
+      <Button x:Name="GradeAdoptVersion" Classes="action" Content="采用当前版本" Click="AdoptClicked" IsVisible="False"/>
+      <Button x:Name="GradeEditClose" Classes="action" Content="返回" Click="CloseClicked"/>
+      <Button x:Name="GradeEditSave" Classes="action accent" Content="保存年级" Click="SaveClicked"/>
+    </WrapPanel>
+    <Grid x:Name="GradeExit" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="False">
+      <TextBlock Text="年级信息尚未保存。" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+      <Button Grid.Column="1" x:Name="GradeKeep" Classes="action accent" Content="继续编辑" Click="KeepClicked"/>
+      <Button Grid.Column="2" x:Name="GradeDiscard" Classes="action" Content="放弃并返回" Click="DiscardClicked"/>
+    </Grid>
+    </Grid>
+    </Border>
+  </Grid>
+</UserControl>

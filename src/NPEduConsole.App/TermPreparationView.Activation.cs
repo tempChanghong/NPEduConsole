@@ -20,7 +20,7 @@ public sealed partial class TermPreparationView
 
     internal bool ActivationObserved { get; private set; }
     internal ScreenDestination? ActivationDestination { get; private set; }
-    internal Func<Window, string, string, Task<ScreenDestination?>>? OpenPlacement { get; init; }
+    internal Func<string, string, Guid, Task<ScreenDestination?>>? OpenPlacement { get; init; }
 
     private bool CanConfirmActivation => _check is {ActivationProof: not null, BlockingDiagnostics.Length: 0, EvidenceComplete: true};
 
@@ -182,6 +182,7 @@ public sealed partial class TermPreparationView
         _activationReadFailed = false;
         _latestActivationId = receipt.RequestId;
         _activeTerm = result.ActiveTerm;
+        ActiveTermRead?.Invoke(_activeTerm);
         _dirty = false;
         ActivationObserved = true;
         TermActivatedName.Text = $"已启用 · {receipt.Term.Name}";
@@ -212,7 +213,7 @@ public sealed partial class TermPreparationView
             {
                 await RunAsync(async () =>
                 {
-                    var target = await open(HostWindow, activation.Term.Id, row.BindingId);
+                    var target = await open(activation.Term.Id, row.BindingId, activation.RequestId);
                     if (_closed) return;
                     if (target is not null)
                     {
@@ -268,7 +269,7 @@ public sealed partial class TermPreparationView
             TermPrimary.IsVisible = _canRepeatActivation;
             TermPrimary.IsEnabled = !_busy && _canRepeatActivation;
             TermPrimary.Content = "按原编号重试启用";
-            TermBack.Content = "关闭，稍后核对";
+            TermBack.Content = "返回，稍后核对";
             TermRefresh.Content = "核对启用回执";
             TermWeb.IsVisible = false;
         }

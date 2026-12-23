@@ -9,7 +9,7 @@
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,9">
       <StackPanel Spacing="2">
-        <TextBlock x:Name="CourseHeading" Text="走班教学班" FontSize="24" FontWeight="SemiBold"/>
+        <TextBlock x:Name="CourseHeading" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #CourseHeading.Text}" Text="走班教学班" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
         <TextBlock x:Name="CourseScope" Classes="muted" TextTrimming="CharacterEllipsis"/>
       </StackPanel>
     </Border>
@@ -85,14 +85,14 @@
           <Grid x:Name="CourseEditorColumns" Grid.Row="1">
             <Border x:Name="CourseSourcesCard" Classes="card" Padding="10">
               <StackPanel Spacing="6">
-                <TextBlock x:Name="CourseSourcesHeading" Text="来源行政班" FontSize="17" Classes="label"/>
+                <TextBlock x:Name="CourseSourcesHeading" Text="来源行政班" FontSize="{x:Static local:ConsoleType.Section}" Classes="label"/>
                 <TextBlock x:Name="CourseSourcesEmpty" TextWrapping="Wrap" Classes="muted"/>
                 <StackPanel x:Name="CourseSourceRows" Spacing="5"/>
               </StackPanel>
             </Border>
             <Border x:Name="CourseReviewCard" Classes="card" Padding="10">
               <StackPanel Spacing="6">
-                <TextBlock x:Name="CourseReviewFocus" Text="变更核对" FontSize="17" Classes="label" Focusable="True"/>
+                <TextBlock x:Name="CourseReviewFocus" Text="变更核对" FontSize="{x:Static local:ConsoleType.Section}" Classes="label" Focusable="True"/>
                 <TextBlock x:Name="CoursePreviewIdentity" TextWrapping="Wrap" IsVisible="False"/>
                 <TextBlock x:Name="CoursePreviewStatus" Text="先选择来源行政班，再读取待保存的改动。" TextWrapping="Wrap" Classes="muted"
                            AutomationProperties.LiveSetting="Polite"/>

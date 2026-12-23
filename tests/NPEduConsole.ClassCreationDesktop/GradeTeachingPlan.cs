@@ -12,7 +12,7 @@ internal static partial class Program
 {
     private sealed record GradePlanAccess(string Origin, string SchoolId, string SchoolCode, string Password,
         string GradeId, string SevenId, string EightId, string NineId, string SubjectId, string TeacherId, string A1Id,
-        string ConsoleHistoryGroupId, bool AllowGradePlanTestWrites);
+        string ConsoleHistoryGroupId, string BatchGrade, string BatchRoom, string Math, string BatchTeacher, bool AllowGradePlanTestWrites);
 
     private static int StartGradeTeachingPlan(string path, string output)
     {
@@ -48,6 +48,39 @@ internal static partial class Program
             Click(classes);
             var entry = Find<Button>(main, "OpenGradeTeachingPlanButton");
             await Until(() => entry.IsEffectivelyVisible && entry.IsEffectivelyEnabled, "existing class workspace exposes grade plan");
+            Click(Find<Button>(main, "OpenGradeStaffingButton"));
+            var matrix = await AcademicPageAsync<GradeStaffingView>(main);
+            var grades = Find<ComboBox>(matrix, "MatrixGrade");
+            await Until(() => grades.IsEffectivelyEnabled && grades.Items.OfType<GradePlanLabel>().Any(g => g.Id == access.GradeId),
+                "active term offers the expected grade");
+            grades.SelectedItem = grades.Items.OfType<GradePlanLabel>().Single(g => g.Id == access.GradeId);
+            Button? Cell(string room, GradeStaffingView.Target kind) => matrix.GetVisualDescendants().OfType<Button>()
+                .SingleOrDefault(b => b.Tag is GradeStaffingView.Cell cell && cell.Kind == kind && cell.Room == room &&
+                    (kind == GradeStaffingView.Target.Head || cell.Subject == access.SubjectId));
+            await Until(() => Cell(access.NineId, GradeStaffingView.Target.Subject) is not null &&
+                Cell(access.SevenId, GradeStaffingView.Target.Group) is not null, "distinguish class and course group teaching");
+            await Capture(main, output, "staffing-current");
+            Click(Cell(access.NineId, GradeStaffingView.Target.Subject)!);
+            var pinned = await AcademicPageAsync<TeachingView>(main);
+            await Until(() => Text(pinned, "TeachingPinnedSubject") == "物理", "selected class and column pin the correct subject");
+            Click(Find<Button>(pinned, "CloseTeachingButton"));
+            await Until(() => Cell(access.NineId, GradeStaffingView.Target.Subject)?.IsFocused == true, "restore the original matrix cell");
+            Click(Cell(access.SevenId, GradeStaffingView.Target.Head) ?? throw new InvalidDataException("missing head teacher column"));
+            var head = await AcademicPageAsync<StaffResponsibilitiesView>(main);
+            await Until(() => Find<Button>(head, "StaffClose").IsEffectivelyEnabled, "open class duty from the grade");
+            Click(Find<Button>(head, "StaffClose"));
+            await Until(() => Cell(access.SevenId, GradeStaffingView.Target.Head)?.IsFocused == true, "refresh class duty and restore focus");
+            Click(Cell(access.SevenId, GradeStaffingView.Target.Group)!);
+            var linkedPlan = await AcademicPageAsync<GradeTeachingPlanView>(main);
+            await Until(() => (Find<ComboBox>(linkedPlan, "PlanGrade").SelectedItem as GradePlanLabel)?.Id == access.GradeId &&
+                (Find<ComboBox>(linkedPlan, "PlanSubject").SelectedItem as GradePlanLabel)?.Id == access.SubjectId &&
+                Find<ListBox>(linkedPlan, "PlanRows").Items.OfType<GradeTeachingPlanRowView>().Any(row => row.ClassId == access.SevenId),
+                "walking cell opens the selected grade and subject");
+            Click(Find<Button>(linkedPlan, "PlanBack"));
+            await Until(() => Cell(access.SevenId, GradeStaffingView.Target.Group)?.IsFocused == true, "return from grade plan to walking cell");
+            await VerifyCrossGradeBatch(main, matrix, access, output, Signal);
+            Click(Find<Button>(matrix, "MatrixBack"));
+            await Until(() => entry.IsEffectivelyVisible, "return to school affairs");
             Click(Find<Button>(main, "OpenCourseGroupsButton"));
             var originalDirectory = await AcademicPageAsync<CourseGroupsView>(main);
             var originalGroups = Find<ListBox>(originalDirectory, "CourseGroupRows");
@@ -203,7 +236,7 @@ internal static partial class Program
         }
         catch (Exception error)
         {
-            if (window is { IsVisible: true })
+            if (main.IsVisible)
             {
                 try { await CaptureWithFrame(main, output, "desktop-failure"); }
                 catch (Exception captureError) { Console.Error.WriteLine(captureError.Message); }

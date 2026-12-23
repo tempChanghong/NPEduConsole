@@ -3,7 +3,8 @@
   <Grid RowDefinitions="*,Auto" Background="{DynamicResource CanvasBrush}">
     <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel Margin="20,14" Spacing="12" MaxWidth="770">
-        <TextBlock Text="首次配置学校服务器" Classes="heading" FontSize="25"/>
+        <TextBlock Text="建校或迁入" Classes="heading" FontSize="{x:Static local:ConsoleType.PageTitle}"/>
+        <TextBlock Text="先检查目标服务器。确认连接后，可按服务器状态新建学校、迁入或继续登录。" Classes="muted" TextWrapping="Wrap"/>
         <Border Classes="card" Padding="14">
           <StackPanel Spacing="9">
             <local:FormField x:Name="SetupWebsiteField" Header="师生网页地址">

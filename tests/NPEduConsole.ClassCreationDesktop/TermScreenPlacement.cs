@@ -62,12 +62,12 @@ internal static partial class Program
 
             Check(historyAction.Content?.ToString() == "为这台屏安排新班", "history opens the desktop arrangement action");
             Click(historyAction);
-            var placement = await PlacementWindowAsync();
+            var placement = await PlacementPageAsync();
             await CheckOriginal(placement);
             await PickClass(placement, "G2-7");
-            Check(placement.ClientSize.Width >= 1100 && Grid.GetColumn(Find<Border>(placement, "PlacementTargetCard")) == 1,
+            Check(placement.Bounds.Width >= 900 && Grid.GetColumn(Find<Border>(placement, "PlacementTargetCard")) == 1,
                 "wide target and selected class summary sit side by side");
-            await Capture(placement, output, "placement-01-wide-from-history");
+            await CaptureWithFrame(main, output, "placement-01-wide-from-history");
             Click(Find<Button>(placement, "PlacementBack"));
             await Until(() => !placement.IsVisible && historyAction.IsEffectivelyEnabled, "return from history placement without writing");
             Click(Find<Button>(history, "TermBack"));
@@ -90,19 +90,19 @@ internal static partial class Program
                 return open is not null;
             }, "the non-activating administrator sees the exact dashboard action");
             Click(open!);
-            placement = await PlacementWindowAsync();
-            placement.Width = 840;
-            placement.Height = 480;
+            placement = await PlacementPageAsync();
+            main.Width = 840;
+            main.Height = 480;
             await CheckOriginal(placement);
-            await Until(() => placement.ClientSize is {Width: <= 845, Height: <= 485} &&
+            await Until(() => placement.Bounds is {Width: <= 845, Height: <= 485} &&
                 Grid.GetRow(Find<Border>(placement, "PlacementTargetCard")) == 1, "compact dialog uses stacked comparison");
             await PickClass(placement, "G2-7");
             var primary = Find<Button>(placement, "PlacementPrimary");
-            Check(primary.TranslatePoint(new Point(0, primary.Bounds.Height), placement) is { } edge && edge.Y <= placement.ClientSize.Height,
+            Check(primary.TranslatePoint(new Point(0, primary.Bounds.Height), placement) is { } edge && edge.Y <= placement.Bounds.Height,
                 "compact confirmation button is reachable");
-            await Capture(placement, output, "placement-02-compact-selection");
+            await CaptureWithFrame(main, output, "placement-02-compact-selection");
             Find<Border>(placement, "PlacementTargetCard").BringIntoView();
-            await Capture(placement, output, "placement-03-compact-existing-screens");
+            await CaptureWithFrame(main, output, "placement-03-compact-existing-screens");
             Click(primary);
             var refresh = Find<Button>(placement, "PlacementRefresh");
             await Until(() => TermText(placement, "PlacementNotice").Contains("安排回执待核对") && refresh.IsEffectivelyEnabled,
@@ -111,7 +111,7 @@ internal static partial class Program
             Click(refresh);
             await Until(() => TermText(placement, "PlacementResultTitle").Contains("等待现场配对") &&
                 TermText(placement, "PlacementNotice").Contains("已核对本次安排回执"), "recover own request and new binding");
-            await Capture(placement, output, "placement-04-recovered-awaiting-pairing");
+            await CaptureWithFrame(main, output, "placement-04-recovered-awaiting-pairing");
             await Signal("binding-arranged");
             Click(primary);
             await Until(() => !placement.IsVisible && Find<Border>(main, "ClassAdmissionCard").IsEffectivelyVisible &&
@@ -159,7 +159,11 @@ internal static partial class Program
         {
             var server = Find<TextBox>(main, "ServerAddress");
             var submit = Find<Button>(main, "LoginButton");
-            await Until(() => server.IsEffectivelyVisible && submit.IsEffectivelyEnabled, "login form ready after sign-out");
+            var change = Find<Button>(main, "ChangeLoginServer");
+            await Until(() => (server.IsEffectivelyVisible || change.IsEffectivelyVisible) &&
+                submit.IsEffectivelyEnabled, "login form ready after sign-out");
+            if (!server.IsEffectivelyVisible) Click(change);
+            await Until(() => server.IsEffectivelyVisible, "service address ready");
             server.Text = access.Origin;
             Find<TextBox>(main, "SchoolCode").Text = access.SchoolCode;
             Find<TextBox>(main, "Username").Text = username;
@@ -202,18 +206,19 @@ internal static partial class Program
             return tasks;
         }
 
-        async Task<TermScreenPlacementWindow> PlacementWindowAsync()
+        async Task<TermScreenPlacementView> PlacementPageAsync()
         {
-            await Until(() => desktop.Windows.OfType<TermScreenPlacementWindow>().Any(row => row.IsVisible), "shared placement form");
-            return desktop.Windows.OfType<TermScreenPlacementWindow>().Single(row => row.IsVisible);
+            var view = await AcademicPageAsync<TermScreenPlacementView>(main);
+            Check(desktop.Windows.Count(w => w.IsVisible) == 1, "placement stays in the main window");
+            return view;
         }
 
-        async Task CheckOriginal(TermScreenPlacementWindow window) =>
+        async Task CheckOriginal(TermScreenPlacementView window) =>
             await Until(() => TermText(window, "PlacementBindingId").Contains(access.BindingId) &&
                 TermText(window, "PlacementScope").Contains("八班无匹配屏") &&
                 TermText(window, "PlacementOriginal").Contains("秋季学期"), "fixed original and exact binding evidence");
 
-        async Task PickClass(TermScreenPlacementWindow window, string query)
+        async Task PickClass(TermScreenPlacementView window, string query)
         {
             var search = Find<TextBox>(window, "PlacementSearch");
             var rows = Find<ListBox>(window, "PlacementCandidates");

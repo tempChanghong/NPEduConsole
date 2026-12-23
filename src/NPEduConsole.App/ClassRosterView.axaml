@@ -39,7 +39,7 @@
     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="22,12">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <StackPanel Spacing="5">
-          <TextBlock Text="学生名单" FontSize="25" FontWeight="SemiBold" />
+          <TextBlock Text="学生名单" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold" />
           <TextBlock x:Name="RosterScope" Classes="muted" TextWrapping="Wrap" />
         </StackPanel>
         <Button x:Name="ReloadRosterButton" Grid.Column="1" Content="重新载入" Classes="action" Click="ReloadClicked" VerticalAlignment="Center" />
@@ -50,10 +50,10 @@
       <TextBlock x:Name="RosterFeedback" Classes="muted" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite" />
 
       <Grid x:Name="RosterEditorPane" Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="False">
-        <Border Classes="card" ClipToBounds="True">
+        <Border x:Name="RosterTablePane" Classes="card" ClipToBounds="True">
           <Grid RowDefinitions="Auto,Auto,*,Auto">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="11,8">
-              <TextBlock x:Name="RosterCount" FontSize="17" Classes="label" VerticalAlignment="Center" />
+              <TextBlock x:Name="RosterCount" FontSize="{x:Static local:ConsoleType.Section}" Classes="label" VerticalAlignment="Center" />
               <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4">
                 <Button x:Name="RosterCorrectArchived" Content="更正名单" Classes="action accent" Click="EnableCorrectionClicked" IsVisible="False"/>
                 <Button x:Name="OpenRosterImport" Content="从 Excel 粘贴" Classes="action" Click="ToggleImportClicked"/>
@@ -104,27 +104,23 @@
           </Grid>
         </Border>
 
-        <Border x:Name="RosterImportPanel" Grid.Column="1" Classes="card" Padding="13" Width="236" IsVisible="False">
-          <Grid>
-            <Grid x:Name="RosterImportPane" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="6">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                <TextBlock Text="批量粘贴" FontSize="17" Classes="label" VerticalAlignment="Center"/>
-                <Button Grid.Column="1" Content="收起" Click="ToggleImportClicked" Classes="action roster-row-action"/>
-              </Grid>
-              <TextBlock Grid.Row="1" Classes="muted" Text="复制学号、姓名两列，省略表头。也可每行粘贴一个姓名。" />
-              <ComboBox x:Name="RosterImportMode" Grid.Row="2" HorizontalAlignment="Stretch" AutomationProperties.Name="批量导入方式"
-                        SelectionChanged="ImportModeChanged">
-                <ComboBoxItem Content="追加或更新" />
-                <ComboBoxItem Content="整班替换" />
-              </ComboBox>
-              <TextBox x:Name="RosterPasteText" Grid.Row="3" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="53"
-                       PlaceholderText="在此粘贴名单" TextChanged="DraftTextChanged" AutomationProperties.Name="批量粘贴名单" />
-              <StackPanel Grid.Row="4" Spacing="7">
-                <TextBlock x:Name="RosterImportHint" Classes="muted" />
-                <Button x:Name="ApplyRosterImport" Classes="action" Content="应用到草稿" Click="ApplyImportClicked" />
-              </StackPanel>
+        <Border x:Name="RosterImportPanel" Grid.Column="1" Classes="card" Padding="13" IsVisible="False">
+          <Grid x:Name="RosterImportPane" RowDefinitions="Auto,Auto,Auto,*,Auto" ColumnDefinitions="*,Auto,Auto" RowSpacing="6" ColumnSpacing="8">
+            <TextBlock Text="批量粘贴" FontSize="{x:Static local:ConsoleType.Section}" Classes="label" VerticalAlignment="Center"/>
+            <Button Grid.Column="2" Content="收起" Click="ToggleImportClicked" Classes="action roster-row-action"/>
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Classes="muted" TextWrapping="Wrap"
+                       Text="从 Excel 复制学号、姓名两列，不含表头。也可每行只填姓名。" />
+            <ComboBox x:Name="RosterImportMode" Grid.Row="2" Grid.ColumnSpan="3" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="批量导入方式" SelectionChanged="ImportModeChanged">
+              <ComboBoxItem Content="追加或更新" />
+              <ComboBoxItem Content="整班替换" />
+            </ComboBox>
+            <TextBox x:Name="RosterPasteText" Grid.Row="3" Grid.ColumnSpan="3" AcceptsReturn="True" TextWrapping="Wrap"
+                     MinHeight="36" PlaceholderText="在此粘贴名单" TextChanged="DraftTextChanged" AutomationProperties.Name="批量粘贴名单" />
+            <Grid x:Name="RosterImportActions" Grid.Row="4" Grid.ColumnSpan="3" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+              <TextBlock x:Name="RosterImportHint" TextWrapping="Wrap" Classes="muted" VerticalAlignment="Center" />
+              <Button x:Name="ApplyRosterImport" Grid.Row="1" HorizontalAlignment="Stretch" Classes="action accent" Content="应用到草稿" Click="ApplyImportClicked" />
             </Grid>
-
           </Grid>
         </Border>
       </Grid>
@@ -132,7 +128,7 @@
       <Border x:Name="RosterComparisonPane" Grid.Row="1" Classes="card" ClipToBounds="True" IsVisible="False">
         <Grid RowDefinitions="Auto,Auto,*,Auto">
           <StackPanel Margin="12,9" Spacing="3">
-            <TextBlock Text="核对名单差异" FontSize="17" Classes="label"/>
+            <TextBlock Text="核对名单差异" FontSize="{x:Static local:ConsoleType.Section}" Classes="label"/>
             <TextBlock x:Name="RosterComparisonHint" Classes="muted" TextWrapping="Wrap"/>
           </StackPanel>
           <Border Grid.Row="1" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource LineBrush}"
@@ -169,7 +165,7 @@
       <Border x:Name="RosterReviewPane" Grid.Row="1" Classes="card" ClipToBounds="True" IsVisible="False">
         <Grid RowDefinitions="Auto,Auto,*">
           <StackPanel Spacing="4" Margin="12,9">
-            <TextBlock Text="核对本次变更" Classes="label" FontSize="17" />
+            <TextBlock Text="核对本次变更" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" />
             <TextBlock x:Name="RosterReviewSummary" Classes="muted" />
           </StackPanel>
           <Border Grid.Row="1" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource LineBrush}"
@@ -204,7 +200,7 @@
     <Border x:Name="RosterWorkspaceActions" Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="22,10">
       <Grid>
         <Grid x:Name="RosterMainActions" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-          <TextBlock x:Name="RosterDraftState" VerticalAlignment="Center" Classes="muted" />
+          <TextBlock x:Name="RosterDraftState" TextWrapping="Wrap" VerticalAlignment="Center" Classes="muted" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
             <Button x:Name="CopyRosterDraftButton" Content="复制草稿" Classes="action" Click="CopyDraftClicked" />
             <Button x:Name="CancelRosterReview" Content="返回编辑" Classes="action" Click="CancelReviewClicked" IsVisible="False" />
@@ -214,7 +210,7 @@
           </StackPanel>
         </Grid>
         <Grid x:Name="RosterDiscardActions" ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="False">
-          <TextBlock x:Name="RosterDiscardWarning" VerticalAlignment="Center" Classes="label" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="RosterDiscardWarning" TextWrapping="Wrap" VerticalAlignment="Center" Classes="label" AutomationProperties.LiveSetting="Polite" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
             <Button x:Name="KeepRosterEditing" Content="保留草稿" Classes="action" Click="KeepEditingClicked" />
             <Button x:Name="ConfirmRosterDiscard" Content="放弃草稿" Classes="action" Click="DiscardClicked" />

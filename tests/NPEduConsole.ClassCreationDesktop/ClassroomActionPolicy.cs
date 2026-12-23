@@ -44,11 +44,11 @@ internal static partial class Program
             await Until(() => nav.IsEffectivelyVisible && nav.IsEnabled, "normal device directory visible");
             Click(nav);
             var directory = Find<SchoolDeviceDirectoryView>(main, "DeviceDirectory");
-            var entry = directory.FindControl<Button>("DeviceActionPolicyButton")!;
+            var entry = DeviceDirectoryManagement(directory);
             await Until(() => entry.IsEffectivelyVisible && entry.IsEffectivelyEnabled, "policy is accessible from the normal device directory");
             async Task<ClassroomActionPolicyView> OpenAsync()
             {
-                Click(entry);
+                await ClickDeviceDirectoryAction(directory, "DeviceActionPolicyButton");
                 ClassroomActionPolicyView? view = null;
                 await Until(() => (view = main.GetVisualDescendants().OfType<ClassroomActionPolicyView>().SingleOrDefault())
                     ?.IsEffectivelyVisible == true, "policy page opened");

@@ -273,7 +273,7 @@ public static class ServerStatusClient
     {
         401 => new(status, "KV 暂时无法核实登录。控制台会自动重试，若持续出现可重新登录。", "SCHOOL_STATUS_SESSION_UNVERIFIED"),
         403 => new(status, "当前账号无权查看服务器状态，请核对学校管理权限。", "SCHOOL_STATUS_FORBIDDEN"),
-        404 => new(status, "此 KV 版本未提供登录后检查。升级 KV 后可使用自动服务器状态。", "SCHOOL_STATUS_UNSUPPORTED"),
+        404 => new(status, "此服务器不支持登录后查询服务状态。请联系运维人员升级 KV。", "SCHOOL_STATUS_UNSUPPORTED"),
         _ => StatusError(status)
     };
 }

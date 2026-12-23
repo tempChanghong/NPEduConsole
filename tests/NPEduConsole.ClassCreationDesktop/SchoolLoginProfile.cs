@@ -41,8 +41,8 @@ internal static partial class Program
             await SelectSchool(access.SchoolId);
             var management = await OpenManagement();
             var profile = await OpenProfile(management);
-            profile.Width = 1160;
-            profile.Height = 780;
+            main.Width = 1160;
+            main.Height = 780;
             Check(Find<RadioButton>(profile, "ProfileSharedMode").IsChecked == true, "current shared-password strategy is shown");
             Find<RadioButton>(profile, "ProfilePinMode").IsChecked = true;
             await Review(profile);
@@ -68,9 +68,9 @@ internal static partial class Program
             await Saved(profile);
             await Signal("switched");
 
-            profile.Width = 840;
-            profile.Height = 480;
-            await Until(() => profile.ClientSize is { Width: <= 845, Height: <= 485 }, "actual compact desktop window");
+            main.Width = 840;
+            main.Height = 480;
+            await Until(() => main.ClientSize is { Width: <= 845, Height: <= 485 }, "actual compact desktop window");
             await Until(() => rows.Items.OfType<TeacherLoginImpactRow>().Any(row => row.Id == access.AccountId),
                 "refresh kept the exact target");
             Check(impact.FocusTarget("ACCOUNT", access.AccountId), "the affected teacher can be focused in the narrow preview");
@@ -78,19 +78,19 @@ internal static partial class Program
             await Until(() => openTarget.IsEffectivelyEnabled, "affected account action is enabled");
             await Capture(profile, output, "03-compact-missing-pin");
             Click(openTarget);
-            var accounts = await WindowOf<TeacherAccountsWindow>();
+            var accounts = await AcademicPageAsync<TeacherAccountsView>(main);
             var reset = Find<Button>(accounts, "ResetTeacherPin");
             await Until(() => reset.IsEffectivelyVisible && reset.IsEffectivelyEnabled, "exact teacher opens ordinary PIN workflow");
             Click(reset);
-            var resetDialog = await WindowOf<TeacherAccountForm>();
+            var resetDialog = await AcademicPageAsync<TeacherAccountEditor>(main);
             var pin = Find<TextBox>(resetDialog, "TeacherFormPin");
             await Until(() => pin.IsEffectivelyEnabled && pin.IsEffectivelyVisible, "ordinary PIN field available");
             pin.Text = access.NewPin;
             Click(Find<Button>(resetDialog, "TeacherFormSave"));
             await Until(() => !resetDialog.IsVisible || Find<TextBlock>(resetDialog, "TeacherFormNotice").Text?.Contains("已") == true,
                 "individual PIN write completed");
-            if (resetDialog.IsVisible) resetDialog.Close();
-            accounts.Close();
+            if (resetDialog.IsVisible) Click(Find<Button>(resetDialog, "TeacherFormClose"));
+            Click(Find<Button>(accounts, "CloseTeacherAccountsButton"));
             await Signal("pin-set");
             await Until(() => Find<Button>(profile, "ProfileCompactEditor").IsEffectivelyEnabled, "policy returns after individual account work");
             Click(Find<Button>(profile, "ProfileCompactEditor"));
@@ -109,7 +109,7 @@ internal static partial class Program
             Click(Find<Button>(profile, "ProfileRefresh"));
             await Signal("old-preview-in-flight");
             Click(Find<Button>(profile, "ProfileClose"));
-            management.Close();
+            Click(Find<Button>(management, "ManagementClose"));
             await Until(() => schools.IsEffectivelyEnabled, "school selector restored");
             await SelectSchool(access.OtherSchoolId);
             management = await OpenManagement();
@@ -143,12 +143,12 @@ internal static partial class Program
             await Until(() => schools.Items.OfType<School>().Any(school => school.Id == schoolId), "real management login lists the authorized school");
             schools.SelectedItem = schools.Items.OfType<School>().Single(school => school.Id == schoolId);
         }
-        async Task<SchoolManagementAccountsWindow> OpenManagement()
+        async Task<SchoolManagementAccountsView> OpenManagement()
         {
             var button = Find<Button>(main, "OpenSchoolManagementAccountsButton");
             await Until(() => button.IsEffectivelyVisible && button.IsEffectivelyEnabled, "accounts and permissions available");
             Click(button);
-            return await WindowOf<SchoolManagementAccountsWindow>();
+            return await AcademicPageAsync<SchoolManagementAccountsView>(main);
         }
         async Task Signal(string point)
         {
@@ -157,27 +157,20 @@ internal static partial class Program
         }
     }
 
-    private static Button Primary(SchoolProfileWindow window) => Find<Button>(window, "ProfilePrimary");
-    private static string Notice(SchoolProfileWindow window) => Find<TextBlock>(window, "ProfileNotice").Text ?? "";
+    private static Button Primary(SchoolProfileView window) => Find<Button>(window, "ProfilePrimary");
+    private static string Notice(SchoolProfileView window) => Find<TextBlock>(window, "ProfileNotice").Text ?? "";
 
-    private static async Task<T> WindowOf<T>() where T : Window
-    {
-        var desktop = (IClassicDesktopStyleApplicationLifetime)Application.Current!.ApplicationLifetime!;
-        await Until(() => desktop.Windows.OfType<T>().Any(w => w.IsVisible), typeof(T).Name + " opened");
-        return desktop.Windows.OfType<T>().Single(w => w.IsVisible);
-    }
-
-    private static async Task<SchoolProfileWindow> OpenProfile(SchoolManagementAccountsWindow window)
+    private static async Task<SchoolProfileView> OpenProfile(SchoolManagementAccountsView window)
     {
         var action = Find<Button>(window, "ManagementSchoolProfile");
         await Until(() => action.IsEffectivelyEnabled && action.IsEffectivelyVisible, "teacher login setting is reachable from management");
         Click(action);
-        var profile = await WindowOf<SchoolProfileWindow>();
+        var profile = await AcademicPageAsync<SchoolProfileView>((MainWindow)TopLevel.GetTopLevel(window)!);
         await Until(() => Find<TextBox>(profile, "ProfileName").IsEffectivelyEnabled, "school profile loaded");
         return profile;
     }
 
-    private static async Task Review(SchoolProfileWindow window)
+    private static async Task Review(SchoolProfileView window)
     {
         await Until(() => Primary(window).Content?.ToString() == "预览教师影响" && Primary(window).IsEffectivelyEnabled,
             "preview the current draft");
@@ -186,7 +179,7 @@ internal static partial class Program
             "reviewed profile may be confirmed");
     }
 
-    private static Task Saved(SchoolProfileWindow window) => Until(() =>
+    private static Task Saved(SchoolProfileView window) => Until(() =>
         (Notice(window).Contains("服务器已确认本次设置") || Notice(window).Contains("已核对本次口令设置已保存")) &&
         !Primary(window).IsEffectivelyEnabled,
         "server confirmed the saved profile");

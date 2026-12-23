@@ -34,7 +34,7 @@ internal static partial class Program
     /// 批量开班：第 <paramref name="row"/> 行（服务器原行序，1 基）的班级代码框必须存在、内容匹配、
     /// 拿到键盘焦点，并且真正滚进表格视口；表头与操作栏仍完整可见（840×480、100 行长表同样适用）。
     /// </summary>
-    internal static async Task AssertBatchConflictFocusAsync(ClassCreationWindow window, int row, string code)
+    internal static async Task AssertBatchConflictFocusAsync(ClassCreationView window, int row, string code)
     {
         Check(row >= 1, "服务器行号必须从 1 开始。");
         Check(!string.IsNullOrWhiteSpace(code), "需要提供服务器指出的班级代码。");
@@ -51,16 +51,16 @@ internal static partial class Program
         var scroll = Find<ScrollViewer>(window, "BatchRowScroll");
         Check(IsRendered(scroll), "批量开班的表格滚动区不可见。");
         Check(scroll.GetVisualDescendants().Contains(codeBox), "班级代码框不在 BatchRowScroll 里。");
-        AssertInsideViewport(window, scroll, codeBox, $"第 {row} 行的班级代码框");
+        AssertInsideViewport((Window)TopLevel.GetTopLevel(window)!, scroll, codeBox, $"第 {row} 行的班级代码框");
 
-        AssertFixedBarsInViewport(window, "批量开班", Find<Control>(window, "BatchColumnLabels"), Find<Control>(window, "BatchWorkspaceActions"));
+        AssertFixedBarsInViewport((Window)TopLevel.GetTopLevel(window)!, "批量开班", Find<Control>(window, "BatchColumnLabels"), Find<Control>(window, "BatchWorkspaceActions"));
     }
 
     /// <summary>
     /// 配置授课科目：<paramref name="classId"/> + <paramref name="subjectId"/> 那一格的「包含」框必须存在、
     /// 拿到键盘焦点，并且真正滚进表格视口；表头与操作栏仍完整可见。
     /// </summary>
-    internal static async Task AssertSubjectConflictFocusAsync(SubjectSetupWindow window, string classId, string subjectId)
+    internal static async Task AssertSubjectConflictFocusAsync(SubjectSetupView window, string classId, string subjectId)
     {
         Check(!string.IsNullOrWhiteSpace(classId), "需要提供班级 ID。");
         Check(!string.IsNullOrWhiteSpace(subjectId), "需要提供学科 ID。");
@@ -74,36 +74,36 @@ internal static partial class Program
         var rows = Find<Control>(window, "SubjectSetupRows");
         Check(IsRendered(rows), "授课科目列表不可见。");
         Check(rows.GetVisualDescendants().Contains(toggle), "「包含」框不在 SubjectSetupRows 里。");
-        AssertInsideViewport(window, rows, toggle, "冲突行的「包含」框");
+        AssertInsideViewport((Window)TopLevel.GetTopLevel(window)!, rows, toggle, "冲突行的「包含」框");
 
-        AssertFixedBarsInViewport(window, "配置授课科目", Find<Control>(window, "SubjectSetupColumnLabels"), Find<Control>(window, "SubjectSetupActions"));
+        AssertFixedBarsInViewport((Window)TopLevel.GetTopLevel(window)!, "配置授课科目", Find<Control>(window, "SubjectSetupColumnLabels"), Find<Control>(window, "SubjectSetupActions"));
     }
 
     /// <summary>
     /// 办理完返回：<paramref name="expectedName"/> 指定的入口控件重新拿到键盘焦点并在视口内。
     /// 批量开班返回单班时传 <c>OpenClassBatchButton</c>（此时批量工作区必须已经收起）。
     /// </summary>
-    internal static async Task AssertBatchFocusReturnAsync(ClassCreationWindow window, string expectedName)
+    internal static async Task AssertBatchFocusReturnAsync(ClassCreationView window, string expectedName)
     {
         var target = await UntilReturnTargetAsync(window, expectedName);
         if (expectedName == "OpenClassBatchButton" && window.FindControl<Control>("BatchFields") is { } batch)
             Check(!batch.IsVisible, "返回单班后批量工作区仍然可见。");
-        AssertReturned(window, target, expectedName);
+        AssertReturned((Window)TopLevel.GetTopLevel(window)!, target, expectedName);
     }
 
     /// <summary>
     /// 重新打开待核对预览后，<paramref name="expectedName"/>（约定为 <c>SubjectSetupReadButton</c>）
     /// 拿到键盘焦点并在视口内。
     /// </summary>
-    internal static async Task AssertSubjectFocusReturnAsync(SubjectSetupWindow window, string expectedName)
+    internal static async Task AssertSubjectFocusReturnAsync(SubjectSetupView window, string expectedName)
     {
         var target = await UntilReturnTargetAsync(window, expectedName);
-        AssertReturned(window, target, expectedName);
+        AssertReturned((Window)TopLevel.GetTopLevel(window)!, target, expectedName);
     }
 
     // ── 共用断言 ────────────────────────────────────────────────────────────────
 
-    private static async Task<Control> UntilReturnTargetAsync(Window window, string expectedName)
+    private static async Task<Control> UntilReturnTargetAsync(Control window, string expectedName)
     {
         Check(!string.IsNullOrWhiteSpace(expectedName), "需要提供应重新获得焦点的控件名。");
         var target = Find<Control>(window, expectedName);

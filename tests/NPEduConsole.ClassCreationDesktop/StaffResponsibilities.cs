@@ -50,7 +50,7 @@ internal static partial class Program
 
             var review = await OpenReview("CLASS_WITHOUT_HOMEROOM", access.EightId);
             var editor = await OpenRoleEditor(review);
-            Check(StaffText(editor, "StaffHeading").Contains("高二（8）班") && editor.ClientSize.Width >= 1100,
+            Check(StaffText(editor, "StaffHeading").Contains("高二（8）班") && main.ClientSize.Width >= 1100,
                 "the task opens class 8 in the wide layout");
             var search = Find<TextBox>(editor, "StaffTeacherSearch");
             search.Text = "张老师";
@@ -98,7 +98,7 @@ internal static partial class Program
             await Until(() => main.ClientSize is { Width: <= 845, Height: <= 485 }, "compact shell measured");
             review = await OpenReview("MULTIPLE_PRIMARY_GRADE_LEADERS", grade: access.GradeId);
             editor = await OpenRoleEditor(review);
-            Check(editor.ClientSize.Width <= 845 && Find<ListBox>(editor, "StaffCurrentRows").Items.Cast<StaffEditorRow>()
+            Check(main.ClientSize.Width <= 845 && Find<ListBox>(editor, "StaffCurrentRows").Items.Cast<StaffEditorRow>()
                 .Count(row => row.Position == "PRIMARY") == 2, "the narrow editor lists both original primary leaders");
             Check(Grid.GetRow(Find<Border>(editor, "StaffDraftCard")) == 1, "the narrow editor stacks its two sections");
             await Capture(editor, output, "03-narrow-multiple-primaries");
@@ -153,7 +153,7 @@ internal static partial class Program
                     (room is null || item.Task.ClassId == room) && (grade is null || item.Task.GradeId == grade) &&
                     (account is null || item.Task.AccountId == account));
 
-            async Task<StaffReviewWindow> OpenReview(string code, string? room = null, string? grade = null, string? account = null)
+            async Task<StaffReviewView> OpenReview(string code, string? room = null, string? grade = null, string? account = null)
             {
                 Button? action = null;
                 await Until(() =>
@@ -167,8 +167,7 @@ internal static partial class Program
                     return false;
                 }, "actual task action " + code);
                 Click(action!);
-                await Until(() => desktop.Windows.OfType<StaffReviewWindow>().Any(window => window.IsVisible), "opens staff review");
-                var window = desktop.Windows.OfType<StaffReviewWindow>().Single(window => window.IsVisible);
+            var window = await AcademicPageAsync<StaffReviewView>(main);
                 var item = FindTask(code, room, grade, account)!.Task;
                 string key = StaffReviewIssue.IssueKey(code, item.GradeId, item.ClassId, item.AccountId);
                 await Until(() => Find<StaffReviewList>(window, "ReviewIssues").SelectedKey == key &&
@@ -176,15 +175,15 @@ internal static partial class Program
                 return window;
             }
 
-            async Task<StaffResponsibilitiesWindow> OpenRoleEditor(StaffReviewWindow window)
+            async Task<StaffResponsibilitiesView> OpenRoleEditor(StaffReviewView window)
             {
                 await PressScoped(window, "ReviewResolve");
                 return await Editor();
             }
 
-            async Task CloseReview(StaffReviewWindow window)
+            async Task CloseReview(StaffReviewView window)
             {
-                await Until(() => desktop.Windows.OfType<StaffResponsibilitiesWindow>().All(candidate => !candidate.IsVisible) &&
+                await Until(() => window.IsEffectivelyVisible &&
                     Find<Button>(window, "ReviewRules").IsEffectivelyEnabled, "returns from the editor to staff review");
                 await PressScoped(window, "ReviewClose");
                 await Until(() => !window.IsVisible, "returns from staff review to school overview");
@@ -205,10 +204,9 @@ internal static partial class Program
             await Until(() => Find<Button>(main, "OpenClassResponsibilityButton").IsEffectivelyVisible, "the class detail exposes its duty action");
         }
 
-        async Task<StaffResponsibilitiesWindow> Editor()
+        async Task<StaffResponsibilitiesView> Editor()
         {
-            await Until(() => desktop.Windows.OfType<StaffResponsibilitiesWindow>().Any(window => window.IsVisible), "staff editor opens");
-            var editor = desktop.Windows.OfType<StaffResponsibilitiesWindow>().Single(window => window.IsVisible);
+            var editor = await AcademicPageAsync<StaffResponsibilitiesView>(main);
             await Until(() => Find<TextBox>(editor, "StaffTeacherSearch").IsEffectivelyEnabled, "staff role snapshot loaded");
             return editor;
         }
@@ -227,9 +225,9 @@ internal static partial class Program
     }
 
     private static string StaffText(Control window, string name) => Find<TextBlock>(window, name).Text ?? "";
-    private static IEnumerable<StaffEditorRow> Draft(Window window) => Find<ListBox>(window, "StaffDraftRows").Items.Cast<StaffEditorRow>();
+    private static IEnumerable<StaffEditorRow> Draft(Control window) => Find<ListBox>(window, "StaffDraftRows").Items.Cast<StaffEditorRow>();
 
-    private static async Task AddTeacher(StaffResponsibilitiesWindow editor, string accountId)
+    private static async Task AddTeacher(StaffResponsibilitiesView editor, string accountId)
     {
         var picker = Find<ComboBox>(editor, "StaffTeacherPicker");
         Find<TextBox>(editor, "StaffTeacherSearch").Clear();
@@ -239,7 +237,7 @@ internal static partial class Program
         await Until(() => Draft(editor).Any(row => row.Teacher.Id == accountId), "add the exact teacher to the draft");
     }
 
-    private static async Task ChangeRole(StaffResponsibilitiesWindow editor, string accountId, int selection)
+    private static async Task ChangeRole(StaffResponsibilitiesView editor, string accountId, int selection)
     {
         var list = Find<ListBox>(editor, "StaffDraftRows");
         var row = Draft(editor).Single(item => item.Teacher.Id == accountId);
@@ -251,7 +249,7 @@ internal static partial class Program
         await Until(() => row.Selection == selection, "role change propagates from the selector");
     }
 
-    private static async Task Preview(Window editor)
+    private static async Task Preview(StaffResponsibilitiesView editor)
     {
         var action = Find<Button>(editor, "StaffPrimaryAction");
         Check(action.Content is "预览安排" && action.IsEffectivelyEnabled, "the explicit proposal is valid");
@@ -259,14 +257,14 @@ internal static partial class Program
         await Until(() => action.Content is "确认保存" && action.IsEffectivelyEnabled, "the server preview is ready");
     }
 
-    private static async Task Save(Window editor, string message)
+    private static async Task Save(StaffResponsibilitiesView editor, string message)
     {
         Click(Find<Button>(editor, "StaffPrimaryAction"));
         await Until(() => StaffText(editor, "StaffStatus").Contains(message) && Find<Button>(editor, "StaffClose").IsEffectivelyEnabled,
             "the server result is visible");
     }
 
-    private static async Task AssertPinnedStaffStatus(Window editor)
+    private static async Task AssertPinnedStaffStatus(StaffResponsibilitiesView editor)
     {
         var body = Find<ScrollViewer>(editor, "StaffBody");
         var status = Find<Border>(editor, "StaffStatusBox");
@@ -274,7 +272,7 @@ internal static partial class Program
         var top = status.TranslatePoint(default, editor);
         var footer = footerAction.TranslatePoint(default, editor);
         var end = body.Extent.Height - body.Viewport.Height;
-        Check(end > 40 && FitsBatchWindow(editor, status) && FitsBatchWindow(editor, footerAction),
+        Check(end > 40 && FitsBatchWindow((Window)TopLevel.GetTopLevel(editor)!, status) && FitsBatchWindow((Window)TopLevel.GetTopLevel(editor)!, footerAction),
             "conflict status and main action are fully visible at the narrow size");
         body.Offset = new Vector(0, body.Offset.Y > end / 2 ? 0 : end);
         await Dispatcher.UIThread.InvokeAsync(editor.UpdateLayout, DispatcherPriority.Loaded);

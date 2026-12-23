@@ -4,7 +4,7 @@
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource LoginCanvasBrush}">
     <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="20,12">
       <StackPanel MaxWidth="680" Spacing="4">
-        <TextBlock Text="恢复学校所有者 PIN" FontSize="25" FontWeight="SemiBold" />
+        <TextBlock Text="恢复学校所有者 PIN" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold" />
         <TextBlock x:Name="OwnerRecoveryVerifiedAddress" AutomationProperties.AutomationId="OwnerRecoveryVerifiedAddress"
                    Classes="muted" TextWrapping="Wrap" IsVisible="False" />
         <TextBlock x:Name="OwnerRecoveryVerifiedSchool" AutomationProperties.AutomationId="OwnerRecoveryVerifiedSchool"

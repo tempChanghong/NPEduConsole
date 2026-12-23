@@ -13,6 +13,9 @@ namespace NPEduConsole.App;
 public sealed record OverviewTaskItem(SchoolOverviewTask Task, string ActionLabel, string Evidence)
 {
     public string Message => Task.Message;
+    public bool IsError => Task.Severity == "ERROR";
+    public bool IsWarning => Task.Severity == "WARNING";
+    public string SeverityLabel => IsError ? "错误" : IsWarning ? "提醒" : "提示";
     public bool CanOpen => Task.Action != "INSPECT" && (Task.Action != "OPEN_WEB" || WebSection(Task) is not null);
     internal static string? WebSection(SchoolOverviewTask task) => task.Code switch
     {
@@ -51,10 +54,15 @@ public sealed partial class SchoolOverviewView : UserControl
     public event Action<SchoolOverview, SchoolOverviewTask>? TaskRequested;
     public event Action<SchoolOverview?, string>? SnapshotChanged;
     public event Action? ClassDirectoryRequested;
+    internal event Action? DeviceDirectoryRequested;
     public event Action<Classroom>? ClassRequested;
     internal event Action? OpeningRequested;
 
-    public SchoolOverviewView() => InitializeComponent();
+    public SchoolOverviewView()
+    {
+        InitializeComponent();
+        ConfigureDashboard();
+    }
 
     public void SetScope(ConsoleClient? client, School? school, string? termId = null)
     {
@@ -62,11 +70,14 @@ public sealed partial class SchoolOverviewView : UserControl
         _client = client;
         _school = school;
         _termId = termId;
+        _grade = null;
+        _dashboardTerm = null;
+        _roomPage = 0;
         _request?.Cancel();
         _request = null;
         OverviewTitle.Text = termId is null ? "学校总览" : "学期诊断";
         OpenSchoolOpeningButton.IsVisible = termId is null;
-        OverviewTitle.FontSize = termId is null ? 29 : 19;
+        OverviewTitle.FontSize = termId is null ? ConsoleType.Display : ConsoleType.Heading;
         RefreshSchoolOverviewButton.Content = termId is null ? "刷新总览" : "刷新诊断";
         OverviewContent.Margin = termId is null ? new Thickness(25, 20, 25, 24) : new Thickness(16, 8, 16, 12);
         _returnTarget = null;
@@ -76,6 +87,7 @@ public sealed partial class SchoolOverviewView : UserControl
         OverviewScroll.Offset = default;
         ShowNavigationMessage(null);
         SetReadState("选择学校", "请在顶部选择有权管理的学校。");
+        GradeScope.ItemsSource = null;
         if (client is not null && school is not null) _ = RefreshAsync();
     }
 
@@ -106,20 +118,19 @@ public sealed partial class SchoolOverviewView : UserControl
                 await client.GetSchoolOverviewAsync(school.Id, request.Token);
             if (_request != request) return;
             _snapshot = overview;
-            var counts = overview.Counts;
             OverviewHeadline.Text = overview.Term is null ? "暂无启用学期" : overview.Tasks.Count == 0
-                ? "当前暂无待办" : $"有 {overview.Tasks.Count} 项事务待办理";
-            OverviewCounts.Text = overview.Term is null ? null :
-                $"{counts.Grades} 个年级   ·   {counts.AdministrativeClasses} 个行政班   ·   {counts.Screens} 台大屏";
-            OverviewMetrics.Text = overview.Metrics is { } metrics
-                ? $"启用走班 {metrics.CourseGroups} 个 · 任课教师 {metrics.Teachers} 人 · 网页值守在线 {metrics.OnlineScreens}/{metrics.BrowserScreens} 台 · 错误 {metrics.Errors} 项 · 提醒 {metrics.Warnings} 项"
-                : null;
-            OverviewMetrics.IsVisible = overview.Metrics is not null;
+                ? "当前暂无待办" : $"待办 {overview.Tasks.Count} 项";
+            if (overview.Tasks.Count != 0)
+            {
+                int errors = overview.Metrics?.Errors ?? overview.Tasks.Count(task => task.Severity == "ERROR");
+                int warnings = overview.Metrics?.Warnings ?? overview.Tasks.Count(task => task.Severity == "WARNING");
+                if (errors > 0) OverviewHeadline.Text += $"  ·  错误 {errors} 项";
+                if (warnings > 0) OverviewHeadline.Text += $"  ·  提醒 {warnings} 项";
+            }
+            RenderDashboard(overview);
             OverviewFeedback.Text = $"核对时间 {Time(overview.GeneratedAt)}" +
                 (overview.Legacy ? " · 旧 KV 仅提供部分办理入口" : "");
             OverviewResults.IsVisible = true;
-            OverviewClassLink.IsVisible = !overview.Scoped && overview.Term is not null;
-            RenderClassLinks();
             RenderTasks();
             SnapshotChanged?.Invoke(overview, OverviewFeedback.Text);
             if (restoreTask && IsEffectivelyVisible)
@@ -136,9 +147,10 @@ public sealed partial class SchoolOverviewView : UserControl
                 AuthorizationLost?.Invoke(error, client, school);
             }
             else SetReadState("学校状态待核对", error.StatusCode is 404 or 426
-                ? (_termId is null ? "当前 KV 未提供学校总览。仍可从班级与教务查看已授权班级。" :
+                ? (_termId is null ? "当前服务器暂不支持学校总览。" :
                     "所选学期不可用，或当前 KV 尚未提供指定学期诊断。可返回学期目录核对。")
                 : $"待核对：学校总览读取失败。{error.Message}");
+            OverviewFallbackButton.IsVisible = _request == request && _termId is null && error.StatusCode is 404 or 426;
             if (restoreTask && IsEffectivelyVisible) RefreshSchoolOverviewButton.Focus();
         }
         finally
@@ -155,9 +167,13 @@ public sealed partial class SchoolOverviewView : UserControl
     {
         _snapshot = null;
         OverviewHeadline.Text = heading;
-        OverviewCounts.Text = null;
-        OverviewMetrics.Text = null;
-        OverviewMetrics.IsVisible = false;
+        OverviewDirectories.IsVisible = DiagnosticSummary.IsVisible = OverviewFallbackButton.IsVisible = false;
+        OverviewClassLinks.ItemsSource = null;
+        ClassesValue.Text = TeachersValue.Text = ScreensValue.Text = DutyValue.Text = null;
+        ClassesNote.Text = TeachersNote.Text = ScreensNote.Text = DutyNote.Text = null;
+        DiagnosticSummary.Text = GradeSummary.Text = null;
+        CampusPanel.IsVisible = false;
+        EvidenceRows.Children.Clear();
         OverviewFeedback.Text = message;
         OverviewProgress.IsVisible = OverviewResults.IsVisible = false;
         OverviewTasksList.ItemsSource = null;
@@ -170,22 +186,12 @@ public sealed partial class SchoolOverviewView : UserControl
         RenderClassLinks();
     }
 
-    private void RenderClassLinks()
-    {
-        if (_snapshot?.Term is not { } term)
-        {
-            OverviewClassLinks.ItemsSource = null;
-            return;
-        }
-        OverviewClassSummary.Text = _snapshot.Counts.AdministrativeClasses == 0 ? "暂无启用行政班" : "当前学期班级";
-        OverviewClassLinks.ItemsSource = _classLinks.Where(room => room.TermId == term.Id).Take(3).ToArray();
-    }
-
     private void RenderTasks()
     {
         if (_snapshot is not { } snapshot) return;
         var tasks = snapshot.Tasks.Select(TaskRow).ToArray();
-        OverviewQueue.IsVisible = tasks.Length > 0;
+        OverviewQueue.IsVisible = tasks.Length > 0 || CampusPanel.IsVisible;
+        LayoutDashboard();
         var filtered = tasks.Where(row => OverviewTaskFilter.SelectedIndex switch
         {
             1 => row.Task.Source is "TERM" or "TEACHING",
@@ -193,13 +199,18 @@ public sealed partial class SchoolOverviewView : UserControl
             3 => row.Task.Source is not ("TERM" or "TEACHING" or "SCREEN"),
             _ => true
         }).ToArray();
+        QueueHeading.Text = OverviewTaskFilter.SelectedIndex == 0 ? "待办事项" : $"待办事项  ·  {filtered.Length} 项";
         OverviewTasksList.ItemsSource = filtered;
         OverviewNoTasks.IsVisible = filtered.Length == 0;
+        OverviewNoTasks.Text = tasks.Length == 0 ? "当前没有待办事项。" : "此分类暂无待办。";
+        OverviewTaskFilter.IsEnabled = tasks.Length > 0;
     }
 
     private async void RefreshClicked(object? sender, RoutedEventArgs args) => await RefreshAsync();
 
     private void FilterChanged(object? sender, SelectionChangedEventArgs args) => RenderTasks();
+
+    private void DeviceDirectoryClicked(object? sender, RoutedEventArgs args) => DeviceDirectoryRequested?.Invoke();
 
     private void ClassDirectoryClicked(object? sender, RoutedEventArgs args) => ClassDirectoryRequested?.Invoke();
 

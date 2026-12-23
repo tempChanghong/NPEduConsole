@@ -1,3 +1,0 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        x:Class="NPEduConsole.App.StudyRecordsWindow" Title="照片与退出记录"
-        Width="1160" Height="780" MinWidth="670" MinHeight="440" WindowStartupLocation="CenterOwner" />

@@ -36,8 +36,9 @@ public sealed partial class TermStatusScreensView : UserControl
         InitializeComponent();
         AutomationProperties.SetName(this, "这次状态变更影响的大屏");
         AutomationProperties.SetName(TermStatusScreensList, "这次状态变更影响的大屏");
-        _wideTemplate = new FuncDataTemplate<TermStatusScreenLine>((row, _) => Line(row), true);
-        _compactTemplate = new FuncDataTemplate<TermStatusScreenLine>((row, _) => Card(row), true);
+        // These templates populate text directly. Recycled presenters would retain the previous binding's data.
+        _wideTemplate = new FuncDataTemplate<TermStatusScreenLine>((row, _) => row is null ? null : Line(row), false);
+        _compactTemplate = new FuncDataTemplate<TermStatusScreenLine>((row, _) => row is null ? null : Card(row), false);
         TermStatusScreensList.ItemTemplate = _wideTemplate;
         SizeChanged += (_, _) => Arrange();
     }

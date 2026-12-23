@@ -21,6 +21,7 @@ public static class ConsoleHighContrast
         themes[Dark] = Palette(Colors.Black, Colors.White, Colors.Yellow, Colors.Black);
         if (app.PlatformSettings is not { } settings) return;
 
+        var standardTheme = app.RequestedThemeVariant;
         Apply(settings.GetColorValues());
         settings.ColorValuesChanged += (_, _) =>
         {
@@ -34,17 +35,23 @@ public static class ConsoleHighContrast
             if (values.ContrastPreference != ColorContrastPreference.High)
             {
                 if (app.RequestedThemeVariant == Light || app.RequestedThemeVariant == Dark)
-                    app.RequestedThemeVariant = ThemeVariant.Default;
+                    app.RequestedThemeVariant = standardTheme;
                 return;
             }
 
+            if (app.RequestedThemeVariant != Light && app.RequestedThemeVariant != Dark)
+                standardTheme = app.RequestedThemeVariant;
             var variant = values.ThemeVariant == PlatformThemeVariant.Dark ? Dark : Light;
             if (OperatingSystem.IsWindows())
             {
                 var surface = SystemColor(5); // COLOR_WINDOW
                 var ink = SystemColor(8); // COLOR_WINDOWTEXT
                 variant = 0.299 * surface.R + 0.587 * surface.G + 0.114 * surface.B < 128 ? Dark : Light;
-                themes[variant] = Palette(surface, ink, SystemColor(13), SystemColor(14)); // HIGHLIGHT / HIGHLIGHTTEXT
+                // Updating the live dictionary also notifies controls when Windows changes
+                // the highlight colors without switching between dark and light contrast.
+                var target = (ResourceDictionary)themes[variant];
+                foreach (var entry in Palette(surface, ink, SystemColor(13), SystemColor(14)))
+                    target[entry.Key] = entry.Value;
             }
             app.RequestedThemeVariant = variant;
         }
@@ -53,18 +60,22 @@ public static class ConsoleHighContrast
     private static ResourceDictionary Palette(Color surface, Color ink, Color selected, Color onSelected)
     {
         var result = new ResourceDictionary();
-        Set(surface, "LoginCanvasBrush", "FrameBrush", "FieldBrush", "CanvasBrush", "SidebarBrush", "SurfaceBrush", "ScrollRailBrush", "AccentTintBrush", "AccentSoftBrush", "OverviewBannerBrush",
-            "ErrorTintBrush", "WarningTintBrush", "SuccessTintBrush", "ComboBoxBackground",
-            "ComboBoxDropDownBackground", "ComboBoxBackgroundPointerOver", "ComboBoxBackgroundPressed",
-            "ComboBoxItemBackgroundPointerOver", "ComboBoxItemBackgroundPressed", "ComboBoxItemBackgroundSelected",
-            "ComboBoxItemBackgroundSelectedPointerOver", "ComboBoxItemBackgroundSelectedPressed");
-        Set(ink, "FieldEdgeBrush", "CaptionButtonForeground", "InkBrush", "MutedBrush", "LineBrush", "ScrollGripBrush", "AccentBrush", "AccentStrongBrush", "FocusBrush",
-            "ErrorBrush", "WarningBrush", "SuccessBrush", "ComboBoxBorderBrush", "ComboBoxDropDownBorderBrush",
-            "ComboBoxBorderBrushPointerOver", "ComboBoxBorderBrushPressed", "ComboBoxBackgroundBorderBrushFocused",
-            "ComboBoxItemBorderBrushSelected", "ComboBoxItemBorderBrushSelectedPointerOver",
-            "ComboBoxItemBorderBrushSelectedPressed");
+        Set(surface, "LoginCanvasBrush", "FrameBrush", "FieldBrush", "CanvasBrush", "SidebarBrush", "SurfaceBrush",
+            "RaisedBrush", "ScrollRailBrush", "AccentTintBrush", "AccentSoftBrush", "OverviewBannerBrush",
+            "ErrorTintBrush", "WarningTintBrush", "SuccessTintBrush");
+        Set(ink, "FieldEdgeBrush", "CaptionButtonForeground", "InkBrush", "MutedBrush", "LineBrush", "ScrollGripBrush",
+            "MarkRibbonBrush", "TeachingBrush", "EquipmentBrush", "AccentBrush", "AccentStrongBrush", "FocusBrush", "ErrorBrush", "WarningBrush", "SuccessBrush");
         Set(selected, "AccentButtonBackground", "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed");
-        Set(onSelected, "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed");
+        Set(onSelected, "AccentButtonForeground");
+        ConsoleControlPalette.Bind(result);
+        result["PickerShadow"] = default(BoxShadows);
+        result["SelectionEdgeThickness"] = new Thickness(2);
+        Set(selected, "SelectionEdgeBrush", "TabItemHeaderSelectedPipeFill");
+        foreach (var state in new[] { "", "PointerOver", "Pressed" })
+        {
+            Set(selected, "TabItemHeaderBackgroundSelected" + state, "ComboBoxItemBackgroundSelected" + state);
+            Set(onSelected, "TabItemHeaderForegroundSelected" + state, "ComboBoxItemForegroundSelected" + state);
+        }
         return result;
 
         void Set(Color color, params string[] keys)

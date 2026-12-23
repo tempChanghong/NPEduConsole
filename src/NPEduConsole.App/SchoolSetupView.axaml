@@ -2,10 +2,14 @@
              xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.SchoolSetupView">
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="17,12">
-      <StackPanel Spacing="3">
-        <TextBlock x:Name="SetupHeading" Text="服务器初始化" FontSize="22" FontWeight="SemiBold"/>
-        <TextBlock x:Name="SetupServer" TextWrapping="Wrap" Classes="muted"/>
-      </StackPanel>
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <StackPanel Spacing="3">
+          <TextBlock x:Name="SetupHeading" Text="服务器初始化" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
+          <TextBlock x:Name="SetupServer" TextWrapping="Wrap" Classes="muted"/>
+        </StackPanel>
+        <Button Grid.Column="1" x:Name="SetupChangePackage" Classes="action" Content="更换迁移包"
+                Click="ChoosePackage" VerticalAlignment="Center" IsVisible="False"/>
+      </Grid>
     </Border>
     <ScrollViewer x:Name="SetupScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel x:Name="SetupContent" Spacing="12" Margin="16,12">
@@ -53,27 +57,41 @@
                      AutomationProperties.Name="学校通用教师口令" PlaceholderText="学校通用教师口令 · 8 至 64 字符"/>
           </StackPanel>
         </Border>
-        <Border x:Name="SetupFilePanel" Classes="card" Padding="14" IsVisible="False">
+        <Border x:Name="SetupFilePanel" CornerRadius="10" Classes="card" Padding="14" IsVisible="False">
           <StackPanel Spacing="8">
             <WrapPanel ItemSpacing="9" LineSpacing="4">
               <Button x:Name="SetupChoosePackage" Content="打开迁移包" Classes="action" Click="ChoosePackage"/>
               <TextBlock x:Name="SetupFileName" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap"/>
             </WrapPanel>
-            <TextBox x:Name="SetupPackagePassphrase" PasswordChar="●" MaxLength="256" MinWidth="320" MaxWidth="460"
-                     PlaceholderText="打开迁移包的口令" HorizontalAlignment="Left" AutomationProperties.Name="迁移包口令"
+            <TextBlock Text="迁移包口令" Classes="label" IsVisible="{Binding #SetupPackagePassphrase.IsVisible}"/>
+            <TextBox x:Name="SetupPackagePassphrase" IsUndoEnabled="False" PasswordChar="●" MaxLength="256" MinWidth="320" MaxWidth="460"
+                     PlaceholderText="导出时设置的口令" HorizontalAlignment="Left" AutomationProperties.Name="迁移包口令"
                      TextChanged="PassphraseChanged"/>
           </StackPanel>
         </Border>
         <Border x:Name="SetupOwnerPanel" Classes="card" Padding="14" IsVisible="False">
           <StackPanel Spacing="8">
             <TextBlock x:Name="SetupOwnerInfo" TextWrapping="Wrap"/>
-            <TextBox x:Name="SetupOwnerUsername" AutomationProperties.Name="现有所有者短账号" PlaceholderText="现有所有者短账号"
-                     MaxWidth="360" HorizontalAlignment="Left" MinWidth="280"/>
-            <TextBox x:Name="SetupOwnerPin" PasswordChar="●" MaxLength="8" AutomationProperties.Name="现有所有者 PIN"
-                     PlaceholderText="所有者本人 PIN" MaxWidth="360" HorizontalAlignment="Left" MinWidth="280"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12" MaxWidth="720" HorizontalAlignment="Left">
+              <StackPanel Spacing="4" MinWidth="224">
+                <TextBlock Text="所有者短账号" Classes="label"/>
+                <TextBox x:Name="SetupOwnerUsername" AutomationProperties.Name="所有者短账号" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4" MinWidth="224">
+                <TextBlock Text="所有者 PIN" Classes="label"/>
+                <TextBox x:Name="SetupOwnerPin" IsUndoEnabled="False" PasswordChar="●" MaxLength="8"
+                         AutomationProperties.Name="所有者 PIN" PlaceholderText="4 至 8 位数字"/>
+              </StackPanel>
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding #SetupProviderStatus.IsVisible}">
+              <TextBlock x:Name="SetupProviderStatus" Classes="muted" AutomationProperties.LiveSetting="Polite"
+                         VerticalAlignment="Center" IsVisible="False"/>
+              <Button x:Name="RetrySetupProviders" Grid.Column="1" Classes="action" Content="重新获取"
+                      Click="RetryProviders" IsVisible="False" AutomationProperties.Name="重新获取浏览器登录方式"/>
+            </Grid>
             <WrapPanel ItemSpacing="8" LineSpacing="4">
               <ComboBox x:Name="SetupProviders" AutomationProperties.Name="目标服务器的身份提供方" MinWidth="180" IsVisible="False"/>
-              <Button x:Name="SetupOwnerBrowser" Classes="action" Content="使用浏览器验证所有者" IsVisible="False" Click="BrowserOwner"/>
+              <Button x:Name="SetupOwnerBrowser" Classes="action" Content="使用浏览器验证" IsVisible="False" Click="BrowserOwner"/>
             </WrapPanel>
           </StackPanel>
         </Border>

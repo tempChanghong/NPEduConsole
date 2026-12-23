@@ -64,6 +64,7 @@ async function verify({prisma, origin, fixture, directory, evidence, web, native
   await cp(native, originalProfiles, {recursive: true});
   const steps = [];
   let browser, url, receiptCount = 0, dropped = null, newTerm, newRoom, newReceipt, firstNewReceipt, oldUnmatchedRoom, stalePlacement;
+  let interruptReceipt = false;
   const unmatchedScreenId = 'term-status-unmatched-' + randomUUID();
   const placementPath = statusPath + '/screen-placements/' + unmatchedScreenId;
   const placementReceipts = () => prisma.$queryRaw`SELECT "requestId", "activationRequestId" FROM "TermScreenPlacement"
@@ -131,6 +132,8 @@ async function verify({prisma, origin, fixture, directory, evidence, web, native
       assert.equal(current.canArrange, true);
       assert.equal(current.activationRequestId, newReceipt.requestId);
       assert.notEqual(current.activationRequestId, firstNewReceipt.requestId);
+    } else if (command === 'interrupt-receipt') {
+      interruptReceipt = true;
     } else if (command === 'second-round-placement') {
       const saved = await placementReceipts();
       assert.deepEqual(saved.map(row => row.activationRequestId).sort(), [firstNewReceipt.requestId, newReceipt.requestId].sort());
@@ -150,6 +153,11 @@ async function verify({prisma, origin, fixture, directory, evidence, web, native
       if (incoming.method === 'POST' && incoming.url.startsWith('/__term-status/')) {
         await checkpoint(incoming.url.slice('/__term-status/'.length));
         outgoing.writeHead(204).end();
+        return;
+      }
+      if (interruptReceipt && incoming.method === 'GET' && incoming.url.startsWith(statusPath + '/status-receipts/')) {
+        interruptReceipt = false;
+        outgoing.writeHead(503).end();
         return;
       }
       const buffers = [];

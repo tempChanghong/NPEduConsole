@@ -1,0 +1,95 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.GradeStaffingView">
+  <UserControl.Styles>
+    <Style Selector="Button.assignment">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="MinHeight" Value="38"/>
+      <Setter Property="Margin" Value="2,3"/>
+      <Setter Property="Padding" Value="4,5"/>
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.CompactBody}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.assignment.room">
+      <Setter Property="Foreground" Value="{DynamicResource AccentStrongBrush}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.assignment.verify">
+      <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/>
+    </Style>
+    <Style Selector="Button.assignment.vacant">
+      <Setter Property="Background" Value="{DynamicResource WarningTintBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+    </Style>
+    <Style Selector="Button.assignment:focus-visible /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+      <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+    <Style Selector="Button.assignment.staged">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AccentStrongBrush}"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid>
+
+  <Grid x:Name="MatrixBody" Margin="20,16" RowDefinitions="Auto,Auto,*" RowSpacing="10">
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+      <StackPanel Spacing="3">
+        <TextBlock Text="教务管理" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
+        <TextBlock x:Name="MatrixScope" Classes="muted" MaxLines="1" TextTrimming="CharacterEllipsis" FontSize="{x:Static local:ConsoleType.Secondary}"/>
+      </StackPanel>
+      <ComboBox Grid.Column="1" x:Name="MatrixGrade" MinWidth="120" MaxWidth="180" VerticalAlignment="Center"
+                AutomationProperties.Name="年级" SelectionChanged="ChangeGrade"/>
+      <Button x:Name="MatrixBack" Grid.Column="2" Classes="action" Content="返回班级目录" VerticalAlignment="Center" Click="Back"/>
+    </Grid>
+    <ProgressBar x:Name="MatrixProgress" Grid.Row="1" IsIndeterminate="True" Height="3" IsVisible="False"/>
+    <Border Grid.Row="2" Classes="card" Padding="14">
+      <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="7">
+        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
+          <TextBlock Text="年级任课表" Classes="label" FontSize="{x:Static local:ConsoleType.Heading}" VerticalAlignment="Center"/>
+          <CheckBox x:Name="MatrixMissing" Grid.Column="1" Content="只看缺岗班级" IsCheckedChanged="ChangeFilter"/>
+          <Button x:Name="BatchOpen" Grid.Column="3" Classes="action accent" Click="OpenBatch" IsVisible="False"/>
+          <Button x:Name="MatrixRefresh" Grid.Column="2" Classes="action" Content="刷新" Click="Refresh"/>
+        </Grid>
+        <TextBlock x:Name="MatrixNotice" Grid.Row="1" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <Border Grid.Row="2" CornerRadius="8" Background="{DynamicResource RaisedBrush}">
+          <Grid x:Name="MatrixHeader" Margin="0,7"/>
+        </Border>
+        <ScrollViewer x:Name="MatrixScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="MatrixRows"/>
+        </ScrollViewer>
+        <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6">
+          <TextBlock x:Name="MatrixKey" FontSize="{x:Static local:ConsoleType.Secondary}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
+          <Button x:Name="MatrixPrevious" Grid.Column="1" Classes="action" Content="←" AutomationProperties.Name="上一组科目" Click="Page"/>
+          <TextBlock x:Name="MatrixPage" Grid.Column="2" VerticalAlignment="Center" FontSize="{x:Static local:ConsoleType.Secondary}"/>
+          <Button x:Name="MatrixNext" Grid.Column="3" Classes="action" Content="→" AutomationProperties.Name="下一组科目" Click="Page"/>
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+    <Grid x:Name="BatchBody" IsVisible="False" Margin="20,16" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock x:Name="BatchHeading" Text="核对跨班草稿" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
+          <TextBlock x:Name="BatchScope" Classes="muted" TextWrapping="Wrap"/>
+        </StackPanel>
+        <Button x:Name="BatchBack" Grid.Column="1" Classes="action" Content="返回任课表" Click="BackToMatrix" VerticalAlignment="Center"/>
+      </Grid>
+      <Border Grid.Row="1" Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Padding="14,9">
+        <TextBlock x:Name="BatchNotice" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      </Border>
+      <Border Grid.Row="2" Classes="card" Padding="12,8">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <StackPanel x:Name="BatchRows"/>
+        </ScrollViewer>
+      </Border>
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+        <TextBlock x:Name="BatchSummary" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button x:Name="BatchReview" Grid.Column="1" Classes="action" Content="重新核对" Click="ReviewBatch"/>
+        <Button x:Name="BatchSave" Grid.Column="2" Classes="action accent" Content="确认保存" Click="SaveBatch"/>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

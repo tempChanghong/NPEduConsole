@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
              x:Class="NPEduConsole.App.ClassroomActionPolicyView">
   <UserControl.Styles>
     <Style Selector="Grid.compact-policy ComboBox">
@@ -9,7 +9,7 @@
       <Setter Property="MinHeight" Value="32" />
     </Style>
     <Style Selector="TabControl#ActionPolicyTabs TabItem">
-      <Setter Property="FontSize" Value="16" />
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Emphasis}" />
       <Setter Property="Padding" Value="9,4" />
     </Style>
     <Style Selector="Button.action.policy-step.selected">
@@ -24,7 +24,7 @@
     <Border Grid.Row="0" Padding="16,5" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
       <StackPanel Spacing="3">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-          <TextBlock x:Name="ActionPolicyHeading" Text="NPEduTools 安全策略" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <TextBlock x:Name="ActionPolicyHeading" Text="NPEduTools 安全策略" FontSize="{x:Static local:ConsoleType.Heading}" FontWeight="SemiBold" VerticalAlignment="Center" />
           <TextBlock x:Name="ActionPolicyContext" Grid.Column="1" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center" />
           <Button x:Name="ActionPolicyOpenHistory" Grid.Column="2" Classes="action policy-step" Content="历史 U 盘登记" Click="OpenHistoryClicked" />
         </Grid>

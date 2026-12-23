@@ -37,9 +37,7 @@ public sealed partial class MainWindow
                     requireInitialTarget: true, ruleAction: action)
         };
         view.CloseRequested = () => ReturnFromAcademicPage(view);
-        var exit = PushAcademicPage(view, view.CanClose, view.End);
-        await view.StartAsync();
-        if (!await exit || _client != client || _school != school) return default;
+        if (!await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync) || _client != client || _school != school) return default;
         if (view.WorkspaceChanged) await SchoolOverviewWorkspace.RefreshAsync(restoreTask: _showSchoolOverview);
         return (true, view.WorkspaceChanged);
     }
@@ -59,27 +57,33 @@ public sealed partial class MainWindow
         }, DispatcherPriority.Loaded);
     }
 
+    internal Task<bool> ShowReviewTeachingAsync(ConsoleClient client, School school, string grade, string subject,
+        string? group, string term, string? room, string teacher) =>
+        ShowGradeTeachingPlanAsync(client, school, grade, subject, group, term, room, teacher, requireInitialTarget: true);
+
     private async Task<bool> ShowGradeTeachingPlanAsync(ConsoleClient client, School school, string? grade = null,
         string? subject = null, string? group = null, string? term = null, string? room = null, string? teacher = null,
         string? teachingIssue = null, bool requireInitialTarget = false, string? requiredCurrentTermId = null,
-        string? ruleAction = null)
+        string? ruleAction = null, bool fromArchiveDirectory = false)
     {
         if (_client != client || _school != school) return false;
+        if (fromArchiveDirectory && (term is null || subject is null || teacher is null ||
+            !_academicPages.TryPeek(out var caller) || caller.Content is not TeacherAllocationView)) return false;
         bool fromClassRules = ruleAction is not null && _academicPages.TryPeek(out var current) && current.Content is ClassSubjectRulesView;
         if (ruleAction is not null && !fromClassRules) return false;
-        if (_academicPages.Any(page => page.Content is GradeTeachingPlanView) && !fromClassRules) return false;
+        bool fromReview = teacher is not null && _academicPages.TryPeek(out var parent) && parent.Content is StaffReviewView;
+        if (_academicPages.Any(page => page.Content is GradeTeachingPlanView) && !fromClassRules && !fromReview) return false;
         var view = new GradeTeachingPlanView(client, school, grade, subject, group, term, room, teacher, ruleAction,
             requireInitialTarget: requireInitialTarget || teachingIssue is not null || requiredCurrentTermId is not null,
-            teachingIssue: teachingIssue, inWorkspace: true, requiredCurrentTermId: requiredCurrentTermId)
+            teachingIssue: teachingIssue, requiredCurrentTermId: requiredCurrentTermId)
         {
+            FromArchiveDirectory = fromArchiveDirectory,
             SessionExpired = error => AcademicScopeUnavailable(error, client, school),
             OpenClassRules = fromClassRules ? null : (targetTerm, targetClass, targetSubject) =>
                 ShowClassRulesAsync(client, school, targetTerm, targetClass, subject: targetSubject)
         };
         view.CloseRequested = () => ReturnFromAcademicPage(view);
-        var exit = PushAcademicPage(view, view.CanClose, view.End);
-        await view.StartAsync();
-        if (!await exit) return false;
+        if (!await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync)) return false;
         if (view.WorkspaceChanged && _client == client && _school == school && !_showSchoolOverview)
             await SchoolOverviewWorkspace.RefreshAsync(restoreTask: _showSchoolOverview);
         return view.WorkspaceChanged;

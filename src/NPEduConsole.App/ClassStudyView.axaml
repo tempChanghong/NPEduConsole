@@ -5,7 +5,7 @@
       <StackPanel Spacing="12">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
           <StackPanel Spacing="4">
-            <TextBlock Text="学校自习安排" FontSize="18" FontWeight="SemiBold" />
+            <TextBlock Text="学校自习安排" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold" />
             <TextBlock x:Name="StudyPolicyStatus" Classes="label" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
           <Button x:Name="ReloadStudyPolicyButton" Grid.Column="1" Classes="action" Content="刷新安排"
@@ -26,7 +26,7 @@
 
     <Border x:Name="StudyEditor" Classes="card" Padding="20" IsVisible="False">
       <StackPanel Spacing="12">
-        <TextBlock Text="新增日常自习时段" FontSize="18" FontWeight="SemiBold" />
+        <TextBlock Text="新增日常自习时段" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold" />
         <TextBlock Text="日常模式按 ClassIsland 学校时间执行。考试模式仍按原规则和 Windows 北京时间执行。" Classes="muted" TextWrapping="Wrap" />
         <TextBlock x:Name="StudyInheritanceNote" Classes="muted" TextWrapping="Wrap" IsVisible="False" />
         <WrapPanel Orientation="Horizontal" ItemSpacing="12" LineSpacing="10">

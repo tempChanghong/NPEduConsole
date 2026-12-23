@@ -149,7 +149,23 @@ internal static partial class Program
             Click(devicesNav);
             await Until(() => screenDirectory.IsEffectivelyVisible && screens.ItemCount > 1, "cross-class device directory opens");
             await Capture(main, output, "02-device-directory");
-            Check(OutlineOf(screens, 0).CornerRadius.TopLeft >= 8, "device directory entries use the same rounded outline");
+            CheckDirectoryHeader(screenDirectory);
+            CheckDirectoryWideRow(screens);
+            deviceSearch.Text = "高二 验收教室终端";
+            await Until(() => OnlyDirectoryScreen(access.ReadyScreenId), "device and grade keywords identify the correct binding");
+            deviceSearch.Clear();
+            Click(Find<Button>(screenDirectory, "ByClass"));
+            var groups = Find<ListBox>(screenDirectory, "ClassScreenGroups");
+            Button? Tile(string id) => groups.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(b => b.Tag is OverviewScreenItem row && row.ScreenId == id);
+            await Until(() => groups.IsEffectivelyVisible && Tile(access.ReadyScreenId) != null &&
+                Tile(access.WaitingScreenId) != null, "both screens can be selected independently by classroom");
+            await Capture(main, output, "02-groups");
+            Click(Tile(access.WaitingScreenId)!);
+            await Until(() => IsOnlyScreenVisible(access.WaitingScreenId), "the classroom tile opens its binding");
+            Click(Find<Button>(main, "ReturnToDeviceDirectoryButton"));
+            await Until(() => Tile(access.WaitingScreenId)?.IsFocused == true, "return focuses the original tile");
+            Click(Find<Button>(screenDirectory, "ByScreen"));
             SelectStatus(nativeFilter, "AWAITING_PAIRING");
             SelectStatus(browserFilter, "ONLINE");
             deviceSearch.Text = "后排";
@@ -157,6 +173,7 @@ internal static partial class Program
             main.Width = 840;
             main.Height = 480;
             await Capture(main, output, "02a-device-directory-compact");
+            CheckDirectoryHeader(screenDirectory);
             var compactOpen = screens.GetVisualDescendants().OfType<Button>().Single(button =>
                 button.Tag is OverviewScreenItem row && row.ScreenId == access.WaitingScreenId);
             Check(compactOpen.TranslatePoint(new Point(compactOpen.Bounds.Width, compactOpen.Bounds.Height), main) is { } corner &&
@@ -176,6 +193,43 @@ internal static partial class Program
             Check(nativeRecord.Content is DeviceEvidence { State: "AWAITING_PAIRING", HasRecord: false } &&
                 browserRecord.Content is DeviceEvidence { State: "ONLINE", HasRecord: true }, "the same binding shows independent dated browser and native evidence");
             await Capture(main, output, "02b-single-screen-evidence");
+            var approve = Find<Button>(main, "OpenScreenApprovalButton");
+            Check(approve.IsEffectivelyVisible, "a waiting binding offers a scoped approval");
+            Click(approve);
+            var connect = await AcademicPageAsync<DeviceConnectionsView>(main);
+            await Until(() => Find<TabControl>(connect, "ConnectionTabs").SelectedIndex == 1 &&
+                Find<TextBlock>(connect, "ApprovalScopeText").Text?.Contains("后排待接入") == true &&
+                Find<TextBox>(connect, "ConnectionCode").IsEffectivelyEnabled, "short code input targets the waiting screen");
+            await Capture(main, output, "02c-pairing");
+            Click(Find<Button>(connect, "ConnectionExit"));
+            await Until(() => approve.IsFocused, "approval returns to its exact source");
+            var other = Find<ItemsControl>(main, "OtherScreens");
+            Button? Sibling(string id) => other.GetVisualDescendants().OfType<Button>()
+                .FirstOrDefault(b => b.Tag is OverviewScreenItem x && x.ScreenId == id);
+            await Until(() => Sibling(access.ReadyScreenId) != null, "sibling available");
+            Click(Sibling(access.ReadyScreenId)!);
+            await Until(() => IsOnlyScreenVisible(access.ReadyScreenId) && nativeRecord.Content is DeviceEvidence { State: "REPORTED" } &&
+                Sibling(access.WaitingScreenId) != null && !approve.IsEffectivelyVisible, "switching bindings replaces status and actions");
+            await Capture(main, output, "02d-sibling");
+            var deviceButton = Find<StackPanel>(main, "ScreenCards").GetVisualDescendants().OfType<Button>()
+                .Single(b => b.IsEffectivelyVisible && AutomationProperties.GetAutomationId(b)?.StartsWith("Equipment-" + access.ReadyScreenId + "-") == true);
+            Click(deviceButton);
+            await Until(() => Find<Grid>(main, "EquipmentDetails").IsEffectivelyVisible, "device policy and receipt open inline");
+            await Until(() => Find<Border>(main, "EquipmentCard").TranslatePoint(default, main) is { } point &&
+                point.Y > 0 && point.Y < main.Bounds.Height / 2, "device details scroll into the viewport after loading");
+            await Capture(main, output, "02e-equipment");
+            main.Width = 740;
+            main.Height = 480;
+            Find<ScrollViewer>(main, "ClassWorkspaceScroll").ScrollToHome();
+            await Capture(main, output, "02f-narrow");
+            main.Width = 1160;
+            main.Height = 780;
+            Click(Find<Button>(main, "ReturnToDeviceDirectoryButton"));
+            await Until(() => screenDirectory.IsEffectivelyVisible && OnlyDirectoryScreen(access.WaitingScreenId) &&
+                screens.GetVisualDescendants().OfType<Button>().Any(b => b.IsFocused && b.Tag is OverviewScreenItem x && x.ScreenId == access.WaitingScreenId),
+                "sibling switching preserves the original filtered row");
+            await OpenDirectoryScreen(access.WaitingScreenId);
+            await Until(() => IsOnlyScreenVisible(access.WaitingScreenId), "reopen the original screen");
             await Command("fail");
             Click(Find<Button>(main, "RefreshButton"));
             await Until(() => IsOnlyScreenVisible(access.WaitingScreenId) && nativeRecord.Content is DeviceEvidence { State: "UNKNOWN" } &&
@@ -225,6 +279,8 @@ internal static partial class Program
             filter.SelectedIndex = 0;
             Click(classesNav);
             await Until(() => classes.IsEffectivelyVisible && classes.ItemCount > 0, "class directory remains a separate workspace");
+            // The prior screen may already have selected this class. Exercise a fresh directory selection.
+            classes.SelectedIndex = -1;
             classes.SelectedItem = classes.Items.Cast<Classroom>().Single(room => room.Id == access.ClassEightId);
             Check(IsScreenVisible(access.WaitingScreenId) && IsScreenVisible(access.ReadyScreenId), "both screens remain reachable from the class workspace");
             foreach (var name in new[] { "OpenClassCreationButton", "OpenTeachingButton", "OpenClassRosterButton",
@@ -233,8 +289,9 @@ internal static partial class Program
             Check(classTitle.Text == "高二（8）班" && classContext.Text?.Contains("G2-8") == true, "class heading identifies the selected class and its code");
             var schoolAffairs = Find<Button>(main, "OpenSchoolAffairsButton");
             var termsEntry = Find<Button>(main, "OpenTermPreparationButton");
-            Check(!termsEntry.IsEffectivelyVisible && schoolAffairs.IsEffectivelyVisible, "class home keeps school-wide commands separate");
             await Capture(main, output, "class-home", includeFrame: true);
+            Check(!Find<Grid>(main, "SchoolAffairsPage").IsEffectivelyVisible && schoolAffairs.IsEffectivelyVisible &&
+                classTitle.IsEffectivelyVisible, "class home keeps school-wide commands separate");
             Click(schoolAffairs);
             await Until(() => termsEntry.IsEffectivelyVisible && !classTitle.IsEffectivelyVisible, "school affairs has a separate page");
             await Capture(main, output, "school-affairs", includeFrame: true);
@@ -413,13 +470,15 @@ internal static partial class Program
             await Until(() => Has("TERM_WITHOUT_GRADE") && Has("TERM_WITHOUT_ADMIN_CLASS"), "empty active term offers setup tasks");
             await OpenTask("TERM_WITHOUT_GRADE");
             var setup = await CreationWindow();
-            await Until(() => Find<TextBox>(setup, "NewGradeName").IsEffectivelyVisible, "grade task directly enters the existing grade form");
+            await Until(() => Find<StackPanel>(setup, "GradeCreationFields").IsVisible &&
+                Find<TextBox>(setup, "NewGradeName").IsEffectivelyEnabled && Find<TextBox>(setup, "NewGradeName").IsFocused,
+                "grade task directly enters the grade form after the term has loaded");
             Find<TextBox>(setup, "NewGradeName").Text = "高一";
             Find<TextBox>(setup, "NewGradeCode").Text = "G1";
-            Click(Find<Button>(setup, "SubmitGradeCreationButton"));
+            await PressScoped(setup, "SubmitGradeCreationButton");
             await Until(() => Find<ComboBox>(setup, "CreationGrade").SelectedItem is ClassCreationGrade {Code: "G1"}, "grade is created on the server");
             setup.Close();
-            await Until(() => !Has("TERM_WITHOUT_GRADE") && Has("TERM_WITHOUT_ADMIN_CLASS"), "closing the modal refreshes the setup tasks");
+            await Until(() => !Has("TERM_WITHOUT_GRADE") && Has("TERM_WITHOUT_ADMIN_CLASS"), "returning from grade creation refreshes the setup tasks");
             await OpenTask("TERM_WITHOUT_ADMIN_CLASS");
             setup = await CreationWindow();
             await Until(() => Find<ComboBox>(setup, "CreationGrade").SelectedItem is ClassCreationGrade {Code: "G1"} &&
@@ -584,10 +643,9 @@ internal static partial class Program
             using var reply = await control.PostAsync("/__school-overview/" + action, null);
             Check(reply.IsSuccessStatusCode, "isolated fixture command " + action);
         }
-        async Task<ClassCreationWindow> CreationWindow()
+        async Task<ClassCreationView> CreationWindow()
         {
-            await Until(() => desktop.Windows.OfType<ClassCreationWindow>().Any(window => window.IsVisible), "show class creation window");
-            return desktop.Windows.OfType<ClassCreationWindow>().Single();
+            return await AcademicPageAsync<ClassCreationView>(main);
         }
         void Finish(string message, int exitCode)
         {
@@ -595,5 +653,44 @@ internal static partial class Program
             Console.WriteLine(message);
             desktop.Shutdown(exitCode);
         }
+    }
+
+    private static Button DeviceDirectoryManagement(SchoolDeviceDirectoryView directory) =>
+        Find<Button>(directory, "DeviceDirectoryManagement");
+
+    private static async Task ClickDeviceDirectoryAction(SchoolDeviceDirectoryView directory, string id)
+    {
+        Button opener = DeviceDirectoryManagement(directory);
+        await Until(() => opener.IsEffectivelyVisible && opener.IsEffectivelyEnabled, "the device management menu is available");
+        var menu = (Flyout)opener.Flyout!;
+        menu.ShowAt(opener);
+        var panel = (Control)menu.Content!;
+        Button? action = null;
+        await Until(() => (action = panel.GetVisualDescendants().OfType<Button>().SingleOrDefault(button =>
+            AutomationProperties.GetAutomationId(button) == id || button.Name == id)) is { IsEffectivelyVisible: true, IsEffectivelyEnabled: true },
+            "device management action " + id);
+        Click(action!);
+    }
+
+    private static void CheckDirectoryHeader(SchoolDeviceDirectoryView directory)
+    {
+        var title = Find<TextBlock>(directory, "DeviceDirectoryHeading");
+        var menu = DeviceDirectoryManagement(directory);
+        var refresh = Find<Button>(directory, "DeviceDirectoryRefresh");
+        Check(title.Text == "教室设备" && title.IsEffectivelyVisible && title.TextLayout.TextLines.All(line => !line.HasCollapsed && !line.HasOverflowed) &&
+            title.TextLayout.Width <= title.Bounds.Width + 1 && menu.IsEffectivelyVisible && refresh.IsEffectivelyVisible &&
+            menu.Bounds.Height >= 40 && refresh.Bounds.Width >= 40 && refresh.Bounds.Height >= 40 &&
+            menu.TranslatePoint(new Point(menu.Bounds.Width, 0), directory) is { } right && right.X <= directory.Bounds.Width,
+            "the complete directory title, single management menu and refresh fit with touch-size actions");
+    }
+
+    private static void CheckDirectoryWideRow(ListBox screens)
+    {
+        var item = (ListBoxItem)screens.ContainerFromIndex(0)!;
+        var actions = item.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible).ToArray();
+        Check(actions is [var detail, var duty] && detail.Bounds.Height >= 40 && duty.Bounds.Height >= 40 &&
+            detail.TranslatePoint(default, item) is { } first && duty.TranslatePoint(default, item) is { } second &&
+            Math.Abs(first.Y - second.Y) <= 1 && first.X + detail.Bounds.Width <= second.X + 1 &&
+            item.Bounds.Height < 92, "the directory's two wide-row actions share a compact row without overlap");
     }
 }

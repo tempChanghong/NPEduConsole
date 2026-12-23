@@ -8,22 +8,23 @@ using Avalonia.VisualTree;
 
 namespace NPEduConsole.App;
 
-/// <summary>
-/// 全校检索的候选项。ClassId 必填；ScreenId 为空表示这是班级，非空表示这是该班的一块大屏。
-/// Detail 用于同名对象之间的辨认（例如「G1-C07 · 高二（7）班」），SearchText 可补充额外的
-/// 可检索文字（学号、旧名称、备注），不参与展示。
-/// </summary>
+internal enum ShellDestination { Overview, Classes, Devices, Study, People, Audit, Status, Transfer }
+
+/// <summary>Authorized school objects and non-mutating navigation shortcuts.</summary>
 public sealed record ShellSearchItem(string ClassId, string? ScreenId, string Title, string Detail, string? SearchText = null)
 {
+    internal string? SchoolId { get; init; }
+    internal string? TermId { get; init; }
+    internal ShellDestination? Destination { get; init; }
+    public string Kind => Destination is not null ? "功能" : IsScreen ? "大屏" : "班级";
     public bool IsScreen => !string.IsNullOrEmpty(ScreenId);
 
     public override string ToString() => string.IsNullOrEmpty(Detail) ? Title : $"{Title}，{Detail}";
 }
 
 /// <summary>
-/// 顶栏的紧凑检索入口：一个像输入框的按钮，点开或按 Ctrl+K / F4 后展开弹层，按班名、班级代码、
-/// 大屏名或所属班级过滤当前学校的班级与大屏。选择后只回传目标 ID，跳转由外壳负责。
-/// 本控件不发请求、不持久化任何输入；目录由外壳通过 <see cref="SetCatalog"/> 提供。
+/// Ctrl+K 或 F4 打开校内检索。仅匹配主窗口提供的目录和功能别名，不读取业务详情。
+/// 选择结果后，由主窗口重新核对当前学校和目标并跳转。
 /// </summary>
 public sealed partial class ShellObjectPicker : UserControl
 {
@@ -33,6 +34,8 @@ public sealed partial class ShellObjectPicker : UserControl
     private IReadOnlyList<ShellSearchItem> _items = Array.Empty<ShellSearchItem>();
     private List<ShellSearchItem> _rendered = [];
     private string _scopeMessage = "";
+    private bool? _screensOnly;
+    private string _renderedQuery = "";
     private int _matchCount;
     private TopLevel? _topLevel;
 
@@ -77,17 +80,21 @@ public sealed partial class ShellObjectPicker : UserControl
     /// </summary>
     public void SetCatalog(IReadOnlyList<ShellSearchItem> items, string scopeMessage)
     {
+        var previous = _items.FirstOrDefault();
         _items = items?.ToArray() ?? Array.Empty<ShellSearchItem>();
+        bool sameScope = previous is { SchoolId: not null, TermId: not null } && _items.FirstOrDefault() is { } next &&
+            next.SchoolId == previous.SchoolId && next.TermId == previous.TermId;
         _scopeMessage = string.IsNullOrWhiteSpace(scopeMessage) ? "" : scopeMessage.Trim();
 
-        bool focusInside = IsKeyboardFocusWithin;
+        if (!sameScope) _screensOnly = null;
+        bool focusInside = IsKeyboardFocusWithin || SearchBox.IsKeyboardFocusWithin || ResultsList.IsKeyboardFocusWithin;
         if (PickerPopup.IsOpen)
         {
             // 切校后旧弹层内容已经失效，不能让它以旧结果继续停留。
             PickerPopup.IsOpen = false;
         }
 
-        SearchBox.Text = "";
+        if (!sameScope) SearchBox.Text = "";
         ResultsList.SelectedIndex = -1;
         Refresh(selectFirst: false);
 
@@ -167,10 +174,21 @@ public sealed partial class ShellObjectPicker : UserControl
 
     private void PickerClosed(object? sender, EventArgs e) => TriggerButton.Classes.Set("open", false);
 
-    private void SearchChanged(object? sender, TextChangedEventArgs e) => Refresh();
+    private void KindClicked(object? sender, RoutedEventArgs args)
+    {
+        _screensOnly = sender == AllKind ? null : sender == ScreenKind;
+        Refresh();
+        SearchBox.Focus();
+    }
+
+    private void SearchChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (_renderedQuery != SearchText) Refresh();
+    }
 
     private void SearchKeyDown(object? sender, KeyEventArgs e)
     {
+        if (_renderedQuery != SearchText) Refresh();
         switch (e.Key)
         {
             case Key.Down:
@@ -183,7 +201,7 @@ public sealed partial class ShellObjectPicker : UserControl
                 break;
             case Key.Enter:
                 e.Handled = true;
-                Choose(ResultsList.SelectedItem as ShellSearchItem ?? _rendered.FirstOrDefault());
+                Choose(Selection);
                 break;
             case Key.Escape:
                 e.Handled = true;
@@ -211,7 +229,7 @@ public sealed partial class ShellObjectPicker : UserControl
     {
         if (e.InitialPressMouseButton != MouseButton.Left) return;
         if (e.Source is not Visual source) return;
-        if (source.FindAncestorOfType<ListBoxItem>() is { DataContext: ShellSearchItem item }) Choose(item);
+        if (source.FindAncestorOfType<ListBoxItem>(includeSelf: true) is { DataContext: ShellSearchItem item }) Choose(item);
     }
 
     private void Move(int delta)
@@ -226,7 +244,7 @@ public sealed partial class ShellObjectPicker : UserControl
 
     private void Choose(ShellSearchItem? item)
     {
-        if (item is null) return;
+        if (item is null || _renderedQuery != SearchText || !_rendered.Any(row => ReferenceEquals(row, item))) return;
         // 先收起弹层并显式交回焦点，再通知外壳：外壳可能立刻切页，焦点不该留在已关闭的弹层里。
         Close(restoreFocus: true);
         TargetChosen?.Invoke(item);
@@ -237,25 +255,37 @@ public sealed partial class ShellObjectPicker : UserControl
         var top = TopLevel.GetTopLevel(this);
         double availableWidth = (top?.ClientSize.Width ?? 900) - 32;
         double max = Math.Min(560, Math.Max(240, availableWidth));
-        double min = Math.Min(360, max);
+        double min = Math.Min(452, max);
         PopupSurface.Width = Math.Clamp(Math.Max(TriggerButton.Bounds.Width, min), min, max);
         if (top is not null) PopupSurface.MaxHeight = Math.Min(420, Math.Max(180, top.ClientSize.Height - 96));
     }
 
     private void Refresh(bool selectFirst = true)
     {
-        string query = (SearchBox.Text ?? "").Trim();
-        string[] tokens = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        _renderedQuery = SearchText;
+        string query = _renderedQuery.Trim();
+        string[] tokens = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
         var matched = new List<(ShellSearchItem Item, int Rank, int Order)>(_items.Count);
         int order = 0;
         foreach (var item in _items)
         {
             order++;
+            // Leave the unfiltered directory and class/screen tabs exclusively for school objects.
+            if (item.Destination is not null && tokens.Length == 0) continue;
             if (!Matches(item, tokens)) continue;
             matched.Add((item, Rank(item, tokens), order));
         }
 
+        int screens = matched.Count(entry => entry.Item.IsScreen);
+        int shortcuts = matched.Count(entry => entry.Item.Destination is not null);
+        AllKind.Content = $"全部  {matched.Count}";
+        ClassKind.Content = $"班级  {matched.Count - screens - shortcuts}";
+        ScreenKind.Content = $"大屏  {screens}";
+        AllKind.Classes.Set("current", _screensOnly is null);
+        ClassKind.Classes.Set("current", _screensOnly == false);
+        ScreenKind.Classes.Set("current", _screensOnly == true);
+        if (_screensOnly is { } kind) matched.RemoveAll(entry => entry.Item.Destination is not null || entry.Item.IsScreen != kind);
         _matchCount = matched.Count;
         _rendered = matched
             .OrderBy(entry => entry.Rank)
@@ -266,17 +296,28 @@ public sealed partial class ShellObjectPicker : UserControl
 
         ResultsList.ItemsSource = _rendered;
         ResultsList.IsVisible = _rendered.Count > 0;
-        ResultsList.SelectedIndex = selectFirst && _rendered.Count > 0 ? 0 : -1;
+        // A code can identify one class plus its screens. Repeated class or screen names require an explicit choice.
+        bool ambiguous = _rendered.Count > 1 && matched.Count(entry =>
+            entry.Item.IsScreen == _rendered[0].IsScreen &&
+            string.Equals(entry.Item.Title, _rendered[0].Title, StringComparison.OrdinalIgnoreCase)) > 1;
+        bool multipleDestinations = shortcuts > 0 && _screensOnly is null && _rendered.Count > 1;
+        bool multipleScreens = _rendered.Count > 1 && _rendered[0].IsScreen;
+        ResultsList.SelectedIndex = selectFirst && !ambiguous && !multipleDestinations && !multipleScreens && _rendered.Count > 0 ? 0 : -1;
+        if (_rendered.Count > 0 && IsOpen) ResultsList.ScrollIntoView(0);
 
         ScopeText.Text = _scopeMessage;
         ScopeText.IsVisible = _scopeMessage.Length > 0;
 
-        string empty = _items.Count == 0 ? "暂无可查找的对象。" : "没有匹配的班级或大屏。";
-        EmptyText.Text = empty;
+        string empty = _items.Count == 0 ? "暂无可查找的对象。" :
+            tokens.Length == 0 ? "输入关键词查找功能。" : "没有匹配的班级、大屏或功能。";
+        EmptyText.Text = _screensOnly is not null && _items.Count > 0 ? "该分类没有匹配项，请切换分类或修改关键词。" : empty;
         EmptyText.IsVisible = _rendered.Count == 0;
 
         FooterHint.Text = _matchCount > MaxRendered
             ? $"仅显示前 {MaxRendered} 项（共 {_matchCount} 项匹配），继续输入可缩小范围。"
+            : multipleDestinations ? $"共 {_matchCount} 项 · 请先选择要打开的结果"
+            : ambiguous ? $"共 {_matchCount} 项 · 有同名结果，请先选择班级或大屏"
+            : multipleScreens ? $"共 {_matchCount} 项 · 请先选择一台大屏"
             : _matchCount > 0
                 ? $"共 {_matchCount} 项 · ↑↓ 选择 · Enter 打开 · Esc 关闭"
                 : "↑↓ 选择 · Enter 打开 · Esc 关闭";

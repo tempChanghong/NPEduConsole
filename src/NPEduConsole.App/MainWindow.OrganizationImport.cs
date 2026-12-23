@@ -27,7 +27,7 @@ public sealed partial class MainWindow
         {
             RecoveryRequestId = requestId,
             SessionExpired = error => AcademicScopeUnavailable(error, client, school),
-            OpenSubjects = archived ? popup => OpenCorrectionSubjectsAsync(popup, client, school) : null
+            OpenSubjects = archived ? () => OpenCorrectionSubjectsAsync(client, school) : null
         };
         if (!archived && termId is null) view.OpenDeclaredTerm = draft =>
         {
@@ -77,9 +77,7 @@ public sealed partial class MainWindow
             if (ShowsAcademicPage(view)) await ShowOrganizationImportAsync(client, school, term, correction, id);
         };
         view.CloseRequested = () => ReturnFromAcademicPage(view);
-        var exit = PushAcademicPage(view, view.CanClose, view.End);
-        await view.StartAsync();
-        var returned = await exit;
+        var returned = await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync);
         if (!returned || _client != client || _school != school) return false;
         if (view.ActiveTermChanged && caller is OrganizationImportView importParent)
             importParent.ObserveActiveImport();
@@ -98,16 +96,14 @@ public sealed partial class MainWindow
         }
     }
 
-    private async Task<SchoolSubject?> OpenCorrectionSubjectsAsync(Window owner, ConsoleClient client, School school)
+    private async Task<SchoolSubject?> OpenCorrectionSubjectsAsync(ConsoleClient client, School school)
     {
-        if (_schoolSubjectWindow is not null || _client != client || _school != school) return null;
-        var catalog = new SchoolSubjectCatalogWindow(client, school, returnToSetup: true, returnDestination: "批量更正")
+        if (HasAcademicPage<SchoolSubjectCatalogView>() || _client != client || _school != school) return null;
+        var catalog = new SchoolSubjectCatalogView(client, school, returnToSetup: true, returnDestination: "批量更正")
         {
-            SessionExpired = error => { if (_client == client && _school == school) ReturnToLoginIfExpired(error); }
+            SessionExpired = error => AcademicScopeUnavailable(error, client, school)
         };
-        _schoolSubjectWindow = catalog;
-        try { await catalog.ShowDialog(owner); }
-        finally { if (_schoolSubjectWindow == catalog) _schoolSubjectWindow = null; }
+        if (!await catalog.ShowInShellAsync(this)) return null;
         return _client == client && _school == school ? catalog.CreatedSubject : null;
     }
 

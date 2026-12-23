@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NPEduConsole · 功能布局评审</title>
+<style>
+*{box-sizing:border-box}body{--ink:#162b42;--muted:#486078;--accent:#205e9e;--tint:#e8f1fc;--paper:white;--canvas:#f4f7fb;--line:#dbe4ef;--side:#eaf0f7;color:var(--ink);background:var(--canvas);margin:0;font:15px/1.62 Inter,"Microsoft YaHei UI",sans-serif}
+button,input{color:inherit;font:inherit}button{background:transparent;border:0;border-radius:8px;cursor:pointer;text-align:left;padding:9px 12px}button:hover{background:var(--tint);color:var(--accent)}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7;flex-shrink:0}
+aside{background:var(--side);position:fixed;top:0;bottom:0;left:0;width:211px;padding:25px 14px;display:flex;flex-direction:column;overflow:auto;border-right:1px solid var(--line)}
+.brand{display:flex;align-items:center;font-size:18px;letter-spacing:-.6px;gap:9px;padding:0 8px 28px;font-weight:700}.brand img{width:29px}
+nav button,aside>button{display:flex;align-items:center;gap:12px;width:100%;margin:4px 0;min-height:46px}nav button[aria-current],aside>button[aria-current]{background:var(--paper);font-weight:600;color:var(--accent);box-shadow:0 1px 3px #1234}
+hr{border:0;border-top:1px solid var(--line);margin:20px 0 13px}aside small{margin-top:auto;padding:20px 10px 0}
+main{margin-left:211px}header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:14px clamp(20px,4vw,60px);background:var(--paper);border-bottom:1px solid var(--line)}
+header label{display:flex;align-items:center;gap:8px;color:var(--muted);background:var(--canvas);border:1px solid var(--line);padding:6px 10px;border-radius:9px;width:min(50%,330px)}
+input{border:0;background:none;width:100%;min-width:0;color:var(--ink)}input::placeholder{color:var(--muted)}
+small,.muted{color:var(--muted);font-size:13px}article{padding:30px clamp(20px,4vw,60px) 70px;max-width:1320px;margin:auto}
+h1,h2,p{margin:0}h1{font-size:28px;line-height:1.4;margin-bottom:6px;letter-spacing:-.5px}h2{font-size:18px;display:flex;align-items:center;gap:10px;margin-bottom:12px}h2 svg{color:var(--accent)}h2 span{margin-left:auto;color:var(--muted);font-size:13px;font-weight:400}
+p{color:var(--muted)}.block{margin-top:27px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}.cols>*{min-width:0}.box{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:8px 16px;overflow:hidden}.box h2{padding:10px 0 4px;margin:0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border-radius:0;padding:12px 5px;min-height:50px;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:none}.row strong{font-weight:550}.row small{display:block}.row svg{width:16px;color:var(--muted)}
+.go{color:var(--accent);font-weight:600}.back{padding-left:0;color:var(--accent);margin-bottom:10px}
+.primary{background:var(--accent);color:var(--paper);text-align:center;font-weight:600;padding:10px 20px}.primary:hover{background:var(--ink);color:var(--paper)}
+.task{display:flex;gap:15px;align-items:center;flex:1}.tag{background:var(--tint);color:var(--accent);font-size:13px;border-radius:6px;padding:3px 9px;white-space:nowrap}
+.task .tag{min-width:48px;text-align:center}.detail{padding:24px;margin-top:21px}.detail p{font-size:16px;color:var(--ink);max-width:47em}.detail small{display:block;margin-bottom:3px}dl{display:grid;grid-template-columns:94px 1fr;gap:16px;margin:24px 0 0;border-top:1px solid var(--line);padding-top:20px}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+.flow{display:flex;gap:6px;flex-wrap:wrap;margin:22px 0 10px}.flow button{font-size:14px;border:1px solid var(--line);background:var(--paper)}.flow [aria-current]{background:var(--tint);border-color:var(--accent);color:var(--accent)}
+.actions{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:26px}
+@media(max-width:1000px){.cols{grid-template-columns:1fr;gap:0}.cols .box+.box{margin-top:14px}aside{width:182px;padding:20px 9px}.brand{font-size:16px}main{margin-left:182px}.row{padding:10px 3px}}
+@media(max-width:800px){aside{position:static;width:auto;padding:8px 12px 10px}main{margin:0}nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}nav button,aside>button{margin:0;min-height:37px;gap:6px;justify-content:center;padding:4px;font-size:14px}.brand{padding:5px 6px 11px}aside>button{position:absolute;right:12px;top:8px;width:auto;padding:6px 12px}aside hr,aside small{display:none}header{padding:10px 16px}header label{width:60%}article{padding:20px 16px}header small{font-size:12px}h1{font-size:24px}.detail{padding:17px}dl{grid-template-columns:1fr;gap:4px}dd{margin-bottom:8px}}
+@media(max-width:500px){nav svg,header small{display:none}header label{width:100%}.box{padding:6px 12px}.detail{padding:17px}.row small{font-size:12px}.task{gap:8px}.brand{font-size:15px}}
+@media(prefers-color-scheme:dark){body{--ink:#e8f0fa;--muted:#aec2d8;--accent:#91c3fa;--tint:#243f5c;--paper:#292f35;--canvas:#1a1e22;--line:#424f5e;--side:#212933;color-scheme:dark}}
+</style>
+<aside><div class="brand"><img alt="" src="data:image/png;base64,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">NPEduConsole</div><nav aria-label="建议的一级导航"></nav><hr><button id="try" data-to="trials">任务演练</button><small>信息架构草案 · 01<br>功能位置与路径评审</small></aside>
+<main><header><small>学校管理控制台　/　规划预览</small><label id="search"><input type="search" id="q" placeholder="查找新旧功能名称" aria-label="查找新旧功能名称"></label></header><article id="panel"></article></main>
+<script>
+const rows=[["学校总览","学校待办","学校与学期","学校总览","学校总览","显示错误、提醒和信息，按事项带到办理处。保留原筛选、行与滚动位置。","SchoolOverviewView"],
+["学校总览","开学配置","当前启用学期","学校总览 › 开学配置","学校总览","按班级与课程、教师与岗位、教室接入检查缺项。编辑统一转交对应页面。","SchoolOpeningView"],
+["教务管理","班级目录","当前学期","班级与教务 › 班级目录","班级与名单","只列当前学期行政班。支持查班名、年级和代码，保留已停用筛选。","MainWindow.ClassDirectory"],
+["教务管理","年级与建班","指定学期","班级目录 › 新建行政班、学期管理 › 班级与名单","班级与名单","分清当前学期建班和草稿学期备班，支持单班和批量开班。","ClassCreationView、TermClassManagementView、TermGradeEditView"],
+["教务管理","班级资料","行政班","班级详情 › 编辑班级资料","班级与名单","更正资料、停用和重新启用。保留影响预览，按班级编号核对结果。","ClassMaintenanceView"],
+["教务管理","学生名单","行政班","班级详情 › 学生名单、建班后录入","班级与名单","手工维护或从 Excel 粘贴，保留冲突核对和草稿。","ClassRosterView"],
+["教务管理","学期管理","学校","全校教务 › 学期管理","学期与开学","区分启用中、草稿和归档。新建、继承、启用、归档及回执留在学期内。","TermPreparationView、TermDetailsView、TermStatusView"],
+["教务管理","学期准备与诊断","指定学期","学期管理 › 班级与名单、教学安排与师资、查看诊断","学期与开学","在明确学期下准备组织和教学，展示指定学期诊断与大屏迁移影响。","TermClassDirectoryView、TermTeachingReviewView、TermDiagnosticsView"],
+["教务管理","开学组织导入","学校与目标学期","全校教务 › 开学组织导入、学期管理 › 导入草稿组织","学期与开学","先明确导入目标。保留原有导入入口的适用条件，不把当前学期当作草稿。","OrganizationImportView"],
+["教务管理","跨学期大屏安排","学期与大屏","学期管理 › 迁屏与启用、大屏账号与值守","学期与开学","核对原班、新班及启用轮次。日常同学期调班仍在大屏详情。","TermScreenPlacementView"],
+["教务管理","学科目录","学校","全校教务 › 学科目录、配置授课科目 › 新建学科","课程与任课","维护全校可用学科。班级只引用学科，不能在班级页直接改全校名称。","SchoolSubjectCatalogView"],
+["教务管理","班级授课科目与规则","行政班","班级详情 › 配置授课科目、整班授课规则","课程与任课","保留科目设置和整班规则两种操作。显示当前班级，变更前核对影响。","SubjectSetupView、ClassSubjectRulesView"],
+["教务管理","任课分配","班级或教学班与学科","班级详情 › 任课分配、走班教学班、总览待办","课程与任课","选择教师并预览安排。可转到教师目录创建教师，再回到原学科。","TeachingView"],
+["教务管理","年级教学安排","学期与年级","全校教务 › 年级教学安排","课程与任课","跨班方案保留整份预览、保存和草稿。不能拆成多次逐班提交。","GradeTeachingPlanView"],
+["教务管理","走班教学班","学期与教学班","全校教务 › 走班教学班","课程与任课","明确教学班、来源行政班与学科，按原流程维护来源或转到任课分配。","CourseGroupsView"],
+["教室设备","大屏目录","学校与班级","教室设备、班级详情 › 教室大屏","大屏与值守","按班名、屏名或绑定编号定位，网页值守和工具上报各自显示证据与时间。","SchoolDeviceDirectoryView"],
+["教室设备","大屏详情","指定大屏","大屏目录 › 查看、班级 › 管理班级大屏","大屏与值守","先核对班级、屏名和绑定编号。显示状态和常用动作，其他操作转到对应功能。","MainWindow.Shell"],
+["教室设备","大屏账号与值守","大屏与网页账号","教室设备 › 管理 › 大屏账号与值守","大屏与值守","登记、改名、同学期调班、网页 PIN、浏览器绑定和网页值守。网页账号独立于教师账号。","ScreenDutyView"],
+["教室设备","接入配置与首屏登记","学校或班级","教室设备 › 管理 › 教室接入配置、班级详情 › 准备教室大屏","接入与换机","学校配置文件供 NPDownloader 导入。班级首次登记另选班与屏，导出不代表已配对。","SchoolPresetExportView、MainWindow.FirstScreen"],
+["教室设备","配对与现场审批","班级与大屏","大屏互联 › 配对预授权、审批现场接入","接入与换机","区分逐屏预授权、批量办理与现场申请。班级管理口令按班级共用，轮换前提示涉及的屏。","DeviceConnectionsView、MainWindow.ClassAdmission"],
+["教室设备","设备换机","绑定与申请","大屏详情 › 接入与换机","接入与换机","辨别新旧设备、原申请与最新进度。审核通过和新设备首报分开显示。","ScreenReplacementView"],
+["教室设备","安全策略与 U 盘","年级或班级","教室设备 › 管理 › NPEduTools 安全策略","设备策略","查看操作权限、继承关系、U 盘登记和撤销范围。核对影响再发布，保留原回执。","ClassroomActionPolicyView"],
+["教室设备","网站访问规则","年级或班级","教室设备 › 管理 › 网站访问规则","设备策略","区分跟随年级、本班清单与本班不限制。核对条目和范围后发布。","WebsitePolicyView"],
+["教室设备","采集设备策略","按已授权的设备范围","大屏互联 › 采集设备策略","设备策略","管理采集设备规则及回执。单台大屏更换麦克风仍由设备详情进入。","DeviceConnectionsView"],
+["教室设备","麦克风与现场换麦","单台设备","大屏详情 › 更换指定麦克风、预授权现场换麦","运行与维护","区分远程指定和现场预授权，核对设备回执。","MainWindow.Microphone"],
+["教室设备","软件维护","单台设备","大屏详情 › 软件维护","运行与维护","邀请纳管、批准版本、取消任务与回执检查。切换设备不能改写原请求。","MainWindow.SoftwareMaintenance"],
+["教室设备","运行报告与诊断","设备或导出范围","大屏详情 › 运行报告、管理 › 导出原生诊断","运行与维护","运行报告按设备查看，诊断导出单独确认范围。场次照片跳转自习记录。","DeviceRunReportsView、DeviceRunReportDetail、DeviceDiagnosticsView"],
+["教室设备","现场处置","设备与场次","大屏详情、运行报告、自习回执 › 现场处置","运行与维护","核对目标后恢复监测或撤销设备授权。撤销保留独立确认和原请求回执。","DeviceFieldActionView、DeviceFieldActionConfirmation"],
+["教室设备","考试与放映","指定大屏","大屏详情 › 考试与放映","运行与维护","保留方案、环境影响、考前核对、取消条件与现场回执。","ExamWorkbenchView"],
+["自习与作业","自习安排","年级或班级","全校教务 › 学校自习、班级详情 › 本班自习","安排与监测","按周查看年级安排和班级例外。由班级进入时锁定本班，保留两种发布范围。","SchoolStudyView、SchoolStudyEditView、ClassStudyView"],
+["自习与作业","监测策略","自习适用范围","学校自习 › 监测策略","安排与监测","管理自习监测规则，单屏麦克风与现场权限只提供关联入口。","SchoolStudyView"],
+["自习与作业","展示与当天作业","班级与日期","学校自习 › 展示与当天作业","展示与作业","核对展示内容、来源和日期。作业录入的字段规则另行管理。","SchoolStudyDisplayView、StudyDisplaySourcesView"],
+["自习与作业","座位图与逐屏状态","班级与大屏","学校自习 › 座位图与逐屏状态","展示与作业","查看座位图和每台大屏的实际状态。","SchoolStudySeatingView"],
+["自习与作业","作业录入设置","学校","全校教务 › 作业录入设置","展示与作业","维护快捷词、截止时间，先试用后保存。","HomeworkSettingsView"],
+["自习与作业","场次与回执","班级、日期与场次","学校自习 › 本日场次与回执","场次记录","核对具体场次的执行结果，可转到对应设备报告和现场处置。","StudySessionView、StudyEvidenceView"],
+["自习与作业","照片与退出记录","已授权场次","学校自习、运行报告 › 照片与退出记录","场次记录","按原权限查看。下载与删除分别校验，首页和全局搜索不展示照片内容。","StudyRecordsPage、StudyRecordsView"],
+["人员与权限","教师账号","本校教师","全校教务 › 教师账号、任课分配 › 新建教师","教师与岗位","创建、编辑、停用、重置和交付个人 PIN。关联任课和管理角色分别跳转核对。","TeacherAccountsView、TeacherAccountEditor、TeacherBatchPinView"],
+["人员与权限","师资导入与分配","学校与学期","教师账号 › 批量导入与分配、开学配置 › 教师与岗位","教师与岗位","区分 Excel 教师表与完整师资方案。沿用各自预览、提交和回执。","TeacherAllocationView、StaffConfigurationView"],
+["人员与权限","岗位与师资核对","年级、班级或学校","全校教务 › 师资核对、年级组长，班级详情 › 班主任","教师与岗位","岗位交接、任职问题和规则核对归在一起。班级详情提供带班级的捷径。","StaffReviewView、StaffResponsibilitiesView、StaffPolicyView"],
+["人员与权限","教学空间访问","教师与教学空间","总览待办、任课调整后的访问核对","教师与岗位","按现有入口和权限核对原教师访问，不为所有人新增可编辑的权限列表。","TeacherAccessView"],
+["人员与权限","教师登录方式","学校","教师账号 › 教师登录设置","登录与管理权限","区分教师个人 PIN、学校通用口令和 OAuth。保留受影响账号预览。","SchoolProfileView、TeacherLoginImpactView"],
+["人员与权限","管理账号与权限","学校与管理账号","侧栏 › 账号与权限","登录与管理权限","管理本校角色、创建管理账号、重置 PIN 或注销本校权限。本人修改 PIN 可从账号菜单直达。","SchoolManagementAccountsView、SchoolAccountImpactView"],
+["系统与审计","审计记录","本校授权范围","侧栏 › 审计记录","记录与诊断","查操作人、对象和记录。设备是否执行仍以对应业务回执为准。","SchoolAuditView"],
+["系统与审计","服务器状态","当前服务器","侧栏 › 服务器状态、登录前 › 运维诊断","记录与诊断","登录前用监控凭据。登录后用当前账号，可从系统页或侧栏状态入口查看。","ServerStatusView"],
+["系统与审计","学校迁移","学校","侧栏 › 学校迁移","迁移","登录后由所有者导出加密迁移包。首次建校或迁入从登录页进入。教室接入配置另在设备页。","SchoolTransferExportView、SchoolTransferPreviewView"]];
+const flows=[["给高一（2）班补数学老师","教务",[[0,"学校总览","定位「高一（2）班数学课缺少任课教师」待办。"],[12,"高一（2）班 · 数学","带入原学期、班级和科目，选取教师。若缺少账号，暂存当前选择。"],[36,"本校教师","只在确实缺少账号时进入。创建完成后返回原来的任课分配。"],[12,"高一（2）班 · 数学","核对任课变更并查看保存结果。创建账号本身不会分配任课。"],[0,"原筛选与滚动位置","回到原待办。任务已消失时，焦点回到筛选器或刷新按钮。"]]],["核对教室大屏离线原因","设备",[[0,"学校总览","网页值守离线，工具刚刚上报。先判断是哪一路出问题。"],[16,"高一（1）班 · 前排屏","核对屏名和绑定编号，分别查看网页值守、NPEduTools 上报时间。"],[17,"前排屏 · 网页值守","检查网页登录与最近心跳，不因网页离线而发起换机。"],[0,"学校总览","返回原事项，等待新证据。没有新心跳时仍显示离线。"]]],["只调整一个班的网站规则","设备",[[2,"当前学期 · 高二（3）班","从班级的关联设备进入。本班有两台屏，不要自动挑第一台。"],[22,"高二（3）班 · 继承自高二","保持班级范围，展示年级来源及本班覆盖选项。"],[22,"预览本班影响","核对本班清单与受影响大屏。发布后按原请求查回执，区分已保存和已生效。"],[2,"高二（3）班","返回原班级。即使换了学校或学期，也不能把迟到的回执贴给另一个班。"]]],["准备下学期并安排大屏","教务",[[6,"新学期 · 草稿","检查学期和版本。当前学期与草稿学期的班级不能混选。"],[7,"新学期 · 班级与名单","在草稿里核对班级、名单与教学安排。"],[9,"新学期 · 启用安排","指定原绑定、目标班和启用轮次。此时不改变正在使用的大屏。"],[6,"新学期 · 启用预览","回到学期管理查看影响，按现有权限办理启用并核对原回执。"]]],["查一场自习的退出记录","自习",[[29,"高一（2）班 · 周三","从周历选中班级和日期。"],[34,"周三 · 晚自习","按场次编号核对执行情况。"],[35,"当前场次 · 已授权记录","查看退出记录。照片权限、下载及删除确认分别保留。"],[34,"原场次","回到原场次。如需排查机器，转到关联设备报告。"],[26,"高一（2）班 · 前排屏","查看同一场次关联的设备运行记录，允许返回原场次。"]]],["完成新教室首次接入","设备",[[1,"开学配置 · 教室接入","选择缺少大屏的班级，确认是首次接入。"],[18,"学校配置 / 指定班级","按需导出学校配置，在目标班登记首台屏。导出文件不等于授权。"],[19,"高二（1）班 · 主屏","核对原申请、短码和批准范围。保留现场确认。"],[16,"高二（1）班 · 主屏","等待配对和首次上报，分别显示每一步的证据。"],[1,"开学配置 · 教室接入","回到原检查项，重新读取结果。"]]]];
+const sections=[...new Set(rows.map(r=>r[0]))];
+const paths=["M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z","M12 6Q7 3 2 5V19Q7 17 12 20Q17 17 22 19V5Q17 3 12 6V20","M4 4H20Q22 4 22 6V15Q22 17 20 17H4Q2 17 2 15V6Q2 4 4 4 M12 17V21 M7 21H17","M6 3H18Q20 3 20 5V20H4V5Q4 3 6 3 M8 8H16 M8 12H16 M8 16H12","M14 21V19Q14 14 8 14Q2 14 2 19V21 M12 7A4 4 0 1 1 4 7A4 4 0 1 1 12 7 M16 4Q22 7 16 11 M17 15Q22 15 22 21","M4 3H20V21H4z M8 8H16 M8 12H13 M9 16h2 M15 16h1","M5 5H18Q22 5 22 9T18 13H6Q2 13 2 16T6 19H18 M15 16L18 19L15 22","M9 5L16 12L9 19","M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L21 21"];
+const icon=i=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+paths[i]+'"/></svg>';
+const get=id=>document.getElementById(id),panel=get('panel'),q=get('q');
+get('search').insertAdjacentHTML('afterbegin',icon(8));get('try').insertAdjacentHTML('afterbegin',icon(6));
+document.querySelector('nav').innerHTML=sections.map((s,i)=>'<button data-to="s'+i+'">'+icon(i)+s+'</button>').join('');
+const labels=['','维护学期、班级、课程和任课关系。','从大屏查状态，按范围管策略，按实际设备办维护。','安排自习、管理展示内容，按班级和场次核对结果。','教师任职、登录方式与学校管理权限分别办理。','查询学校操作记录、诊断服务和管理迁移包。'];
+let page='s0',historyList=[];
+const b=(to,t,cls='row')=>'<button class="'+cls+'" data-to="'+to+'">'+t+(cls.includes('row')?icon(7):'')+'</button>';
+const row=(i,sub='')=>b('f'+i,'<div><strong>'+rows[i][1]+'</strong><small>'+(sub||rows[i][2])+'</small></div>');
+const title=(name,desc='')=>'<h1 tabindex="-1">'+name+'</h1><p>'+desc+'</p>';
+const box=(name,body)=>'<section class="block"><h2>'+name+'</h2><div class="box">'+body+'</div></section>';
+const trail=i=>[rows[i][0],rows[i][4],rows[i][1]].filter((s,j,a)=>!j||a[j-1]!=s).join('　›　');
+const tasks=ids=>ids.map(i=>b('t'+i+'-0','<div class="task"><span class="tag">'+flows[i][1]+'</span><strong>'+flows[i][0]+'</strong></div>')).join('');
+function render(){
+ let active=page,h='',back=b('back','‹　返回','back');
+ if(page==='s0'){
+  h=title('学校总览','试着找一项工作，或搜索你熟悉的旧名称。以下仅演示功能位置，不连接学校。');
+  h+='<div class="cols block">'+[[2,12,13],[15,19,21]].map((ids,k)=>'<div class="box"><h2>'+icon(k+1)+sections[k+1]+'</h2>'+ids.map(i=>row(i)).join('')+b('s'+(k+1),'查看全部'+sections[k+1],'row go')+'</div>').join('')+'</div>';
+  h+=box('总览入口',row(0,'从一项待办进入原业务，再回到待办列表')+row(1,'班级与课程、教师与岗位、教室接入'));
+  h+=box('试走一项任务',tasks([0,1])+b('trials','查看全部 6 条路径','row go'));
+ }else if(page==='search'){
+  const key=x=>x.toLowerCase().replace(/[\s›、与]/g,'');
+  const found=rows.map((r,i)=>[i,r]).filter(([i,r])=>key(r.slice(0,6).join('')).includes(key(q.value)));
+  h=title('查找功能',found.length+' 项匹配')+(found.length?box('建议位置',found.map(([i,r])=>row(i,trail(i)+'<br>原入口　'+r[3])).join('')):'<p class="block">换个词试试，例如「全校教务」「大屏互联」或「口令」。</p>');
+ }else if(page[0]==='s'){
+  const i=+page.slice(1),list=rows.filter(r=>r[0]===sections[i]);
+  h=title(sections[i],labels[i])+'<div class="cols">'+[...new Set(list.map(r=>r[4]))].map(g=>box(g,list.filter(r=>r[4]===g).map(r=>row(rows.indexOf(r))).join(''))).join('')+'</div>';
+ }else if(page[0]==='f'){
+  const i=+page.slice(1),r=rows[i];active='s'+sections.indexOf(r[0]);
+  h=back+title(r[1],trail(i))+'<div class="box detail"><small>办理内容</small><p>'+r[5]+'</p><dl><dt>作用范围</dt><dd>'+r[2]+'</dd><dt>原入口</dt><dd>'+r[3]+'</dd><dt>现有实现</dt><dd>'+r[6]+'</dd></dl></div>';
+  const matches=flows.map((f,j)=>j).filter(j=>flows[j][2].some(step=>step[0]===i));
+  if(matches.length)h+=box('相关任务',tasks(matches));h+='<div class="block">'+b(active,'查看'+r[0]+'全部入口','go')+'</div>';
+ }else if(page==='trials'){
+  h=title('任务演练','逐步核对办理位置、操作对象和返回目标。演练不提交任何操作。')+box('选择一项任务',tasks(flows.map((_,i)=>i)));
+ }else{
+  const [i,j]=page.slice(1).split('-').map(Number),[name,,steps]=flows[i], [n,scope,description]=steps[j];active='trials';
+  h=b('trials','‹　全部任务','back')+title(name,'第 '+(j+1)+' 步，共 '+steps.length+' 步')+'<div class="flow">'+steps.map(([m],k)=>'<button data-to="t'+i+'-'+k+'" '+(j===k?'aria-current="step"':'')+'>'+(k+1)+'　'+rows[m][1]+'</button>').join('')+'</div><div class="box detail"><small>'+trail(n)+'</small><h2>'+scope+'</h2><p>'+description+'</p><div class="actions">'+b('f'+n,'查看功能归属','go')+b(j+1<steps.length?'t'+i+'-'+(j+1):'trials',j+1<steps.length?'下一步　→':'完成演练','primary')+'</div></div>';
+ }
+ panel.innerHTML=h;
+ document.querySelectorAll('aside button').forEach(el=>{if(el.dataset.to===active)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')});
+}
+document.addEventListener('click',e=>{
+ const item=e.target.closest('button[data-to]');if(!item)return;
+ let to=item.dataset.to;
+ if(to==='back'){const prev=historyList.pop()||['s0',''];page=prev[0];q.value=prev[1]}else{
+  if(to[0]==='s'||to==='trials')historyList=[];else if(page!==to)historyList.push([page,q.value]);page=to;q.value='';
+ }
+ render();window.scrollTo(0,0);panel.querySelector('h1').focus({preventScroll:true});
+});
+q.oninput=()=>{page=q.value.trim()?'search':'s0';historyList=[];render();window.scrollTo(0,0)};
+document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();q.focus();q.select()}if(e.key==='Escape'){if(q.value){q.value='';q.oninput()}else{const back=panel.querySelector('.back');if(back)back.click()}}});
+render();
+</script></html>

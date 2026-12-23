@@ -200,7 +200,7 @@ public sealed partial class CourseGroupsView : UserControl
         CourseGroupRows.SelectedItem = rows.FirstOrDefault(row => row.Group.Id == _directoryId);
         _binding = false;
         CourseDirectoryEmpty.Text = catalog.TermId is null ? "当前没有启用学期。请先在学校管理中办理学期启用。" :
-            catalog.Grades.Length == 0 || catalog.Subjects.Length == 0 ? "请先在「班级与教务」维护年级和学科。" :
+            catalog.Grades.Length == 0 || catalog.Subjects.Length == 0 ? "请先在「教务管理」维护年级和学科。" :
             catalog.Groups.Length == 0 ? "当前学期尚未开设走班教学班。" : rows.Length == 0 ? "没有符合筛选条件的教学班。" : null;
         CourseDirectoryEmpty.IsVisible = CourseDirectoryEmpty.Text is not null;
         Render();
@@ -256,7 +256,7 @@ public sealed partial class CourseGroupsView : UserControl
         BindSources();
         CourseEditorScroll.Offset = default;
         CourseDiscard.IsVisible = false;
-        CourseHeading.Text = group is null ? "新建走班教学班" : $"维护 {group.Name}";
+        CourseHeading.Text = group is null ? "新建走班教学班" : $"编辑教学班 · {group.Name}";
         Render();
         Focus(sourceId is null ? (Grade is null ? CourseGrade : CourseName) : _sourceChecks.GetValueOrDefault(sourceId));
     }

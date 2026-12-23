@@ -20,6 +20,8 @@ internal static partial class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--shell-navigation", var navigationOutput])
+            return StartShellNavigation(navigationOutput);
         if (args is ["--software-maintenance-poll"])
             return CheckSoftwareMaintenancePolling();
         if (args is ["--software-maintenance-retry"])
@@ -30,6 +32,8 @@ internal static partial class Program
             return StartClassroomActionPolicy(classroomActionFixture, classroomActionOutput);
         if (args is ["--live-school-overview", var overviewFixture, var overviewOutput])
             return StartSchoolOverview(overviewFixture, overviewOutput);
+        if (args is ["--device-directory-layout", var directoryOutput])
+            return CheckDeviceDirectoryLayout(directoryOutput);
         if (args is ["--live-school-opening", var openingFixture, var openingOutput])
             return StartSchoolOpening(openingFixture, openingOutput);
         if (args is ["--live-staff-configuration" or "--live-staff-configuration-reopen", var staffPlanFixture, var staffPlanOutput])
@@ -144,6 +148,8 @@ internal static partial class Program
             SelectSchool(access.EmptySchoolId);
             await Until(() => entry.IsEnabled && Find<TextBlock>(main, "ClassListMessage").Text == "该学校暂无可查看班级。", "no-class school can still create");
             Check(classes.ItemCount == 0, "The empty school starts with no classes.");
+            Click(Find<Button>(main, "OpenClassWorkspaceButton"));
+            await Until(() => entry.IsEffectivelyVisible, "class directory");
             var dialog = await OpenCreation();
             Check(Grade().ItemCount == 1 && Grade().SelectedIndex == 0 && Find<CheckBox>(dialog, "CreationStudentSelectable").IsChecked == true,
                 "Empty school preselects its only grade and defaults to selectable.");
@@ -162,7 +168,7 @@ internal static partial class Program
             {
                 await WaitForUnconfirmed();
                 await Capture(dialog, output, "02-uncertain");
-                dialog.Close();
+                LeaveCreation(dialog);
                 await Until(() => Notice().Contains("未确认"), "main window preserves the unresolved result");
                 dialog = await OpenCreation();
                 Check(Fields().IsEnabled == false && Code().Text == "DESK.FIRST" && Name().Text == createdName, "Reopening keeps the exact normalized submission locked.");
@@ -184,7 +190,7 @@ internal static partial class Program
                 SelectSchool(access.SchoolId);
                 dialog = await OpenCreation();
                 Check(Grade().Items.Cast<ClassCreationGrade>().Any(grade => grade.Id == access.EmptyGradeId), "An existing school lists a grade with no classes.");
-                dialog.Close();
+                LeaveCreation(dialog);
                 await SignOut();
                 End("PASS: Windows + real KV/PostgreSQL, zero-class school, zero-class grade, aborted write receipt/retry, exact new class, and first roster save.", 0);
                 return;
@@ -196,13 +202,13 @@ internal static partial class Program
             first.Fail(408);
             await WaitForUnconfirmed();
             await Capture(dialog, output, "02-uncertain");
-            dialog.Close();
+            LeaveCreation(dialog);
             await Until(() => Notice().Contains("未确认"), "uncertain request is remembered after closing");
             SelectSchool(access.SchoolId);
             dialog = await OpenCreation();
             Check(Grade().Items.Cast<ClassCreationGrade>().Any(grade => grade.Id == access.EmptyGradeId) && string.IsNullOrEmpty(Code().Text),
                 "A different school offers its own grades and no pending payload.");
-            dialog.Close();
+            LeaveCreation(dialog);
             SelectSchool(access.EmptySchoolId);
             dialog = await OpenCreation();
             Check(!Fields().IsEnabled && Name().Text == createdName, "Returning to the same school resumes the locked payload.");
@@ -241,7 +247,10 @@ internal static partial class Program
             Fill(0, "other.code", "其他新班");
             Submit();
             var oldAccount = await fixture.NextPost();
-            await SignOut();
+            Click(main.GetVisualDescendants().OfType<Button>().Single(button => button.Content is "退出登录"));
+            Check(dialog.IsEffectivelyVisible && Feedback().Contains("请稍候"), "a pending submission blocks voluntary sign-out");
+            dialog.SessionExpired!.Invoke(new ConsoleApiException(401, "会话已失效"));
+            await Until(() => login.IsEffectivelyVisible && login.IsEffectivelyEnabled, "forced expiration returns to sign-in");
             oldAccount.Created("late-old-account");
             await Task.Delay(120);
             Check(!dialog.IsVisible && string.IsNullOrEmpty(Code().Text) && string.IsNullOrEmpty(Notice()) && fixture.RosterGetCount == 1,
@@ -250,11 +259,11 @@ internal static partial class Program
 
             void SelectSchool(string schoolId) => schools.SelectedItem = schools.Items.Cast<School>().Single(s => s.Id == schoolId);
 
-            async Task<ClassCreationWindow> OpenCreation()
+            async Task<ClassCreationView> OpenCreation()
             {
                 Click(entry);
-                await Until(() => desktop.Windows.OfType<ClassCreationWindow>().Any(window => window.IsVisible), "open the creation modal from its button");
-                var open = desktop.Windows.OfType<ClassCreationWindow>().Single();
+                var open = await AcademicPageAsync<ClassCreationView>(main);
+                Check(desktop.Windows.Count(w => w.IsVisible) == 1, "creation stays in the main window");
                 await Until(() => Find<ComboBox>(open, "CreationGrade").ItemCount > 0, "available grades");
                 return open;
             }
@@ -292,18 +301,23 @@ internal static partial class Program
     }
 
     private static T Find<T>(Control root, string name) where T : Control =>
-        (root switch
-        {
-            TeachingWindow teaching => (Control)teaching.Content!, GradeTeachingPlanWindow plan => plan.View,
-            TeacherAccountsWindow accounts => accounts.View, TeacherAccountForm form => form.View, _ => root
-        })
-            .FindControl<T>(name) ?? throw new InvalidDataException(name);
+        root.FindControl<T>(name) ?? throw new InvalidDataException(name);
     private static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static void LeaveCreation(ClassCreationView view)
+    {
+        view.Close();
+        if (view.IsVisible && Find<Border>(view, "CreationExit").IsVisible)
+            Click(Find<Button>(view, "CreationDiscard"));
+    }
 
     private static async Task<T> AcademicPageAsync<T>(MainWindow main) where T : UserControl
     {
         await Until(() => main.GetVisualDescendants().OfType<T>().Any(view => view.IsEffectivelyVisible), typeof(T).Name + " visible in the main window");
-        return main.GetVisualDescendants().OfType<T>().Single(view => view.IsEffectivelyVisible);
+        var current = main.GetVisualDescendants().OfType<T>().Single(view => view.IsEffectivelyVisible);
+        Check(TopLevel.GetTopLevel(current) == main && !main.OwnedWindows.Any(window => window.IsVisible),
+            typeof(T).Name + " must stay in the original main window");
+        return current;
     }
 
     private static Task Capture(UserControl view, string output, string name) => Capture((Window)TopLevel.GetTopLevel(view)!, output, name);
@@ -350,17 +364,23 @@ internal static partial class Program
         public Access Access { get; }
         public bool ClassMade { get; set; }
         public bool FailNextSchoolList { get; set; }
+        public TaskCompletionSource? DirectoryRequested { get; set; }
+        public TaskCompletionSource DirectoryRelease { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public bool NewTerm { get; set; }
+        public bool TransferReadOnly { get; set; }
+        public TaskCompletionSource<IResult>? SeatingResponse { get; set; }
         public int RosterGetCount { get; private set; }
         public string? LastRosterClass { get; private set; }
 
-        public Fixture()
+        public Fixture(bool navigation = false)
         {
             var builder = WebApplication.CreateSlimBuilder();
             builder.Logging.ClearProviders();
             builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
             _app = builder.Build();
-            string TermId(string schoolId) => schoolId == "main" ? "term-main" : NewTerm ? "term-next" : "term-empty";
+            if (navigation) MapShellNavigation(_app, this);
+            string TermId(string schoolId) => schoolId == "main" && !(navigation && NewTerm) ? "term-main" :
+                NewTerm ? "term-next" : "term-empty";
             _app.MapPost("/accounts/local/login", () => Envelope(new { access_token = "fixture-access" }));
             _app.MapPost("/accounts/logout", () => Envelope(new { }));
             _app.MapGet("/api/v2/me/schools", () => Envelope(new[] { "main", "empty" }.Select(id => new
@@ -368,8 +388,17 @@ internal static partial class Program
                 role = "ADMIN", school = new { id, name = id == "main" ? "演练学校" : "零班学校", terms = new[] { new { id = TermId(id), status = "ACTIVE" } } }
             })));
             const string schoolPath = "/api/v2/admin/schools/{schoolId}";
-            _app.MapGet(schoolPath + "/classroom-screens", () =>
+            _app.MapGet(schoolPath + "/classroom-screens", async (string schoolId) =>
             {
+                if (navigation && schoolId == "main")
+                {
+                    if (DirectoryRequested is { } requested)
+                    {
+                        requested.TrySetResult();
+                        await DirectoryRelease.Task.WaitAsync(TimeSpan.FromSeconds(8));
+                    }
+                    return Envelope(NavigationBindings());
+                }
                 if (!FailNextSchoolList) return Envelope(Array.Empty<object>());
                 FailNextSchoolList = false;
                 return Results.StatusCode(503);
@@ -378,7 +407,8 @@ internal static partial class Program
             _app.MapGet(schoolPath + "/academic-structure", (string schoolId) => Envelope(new
             {
                 term = new { id = TermId(schoolId), status = "ACTIVE" },
-                administrativeClasses = schoolId == "main" || ClassMade ?
+                administrativeClasses = navigation && schoolId == "main" ? NavigationClasses() :
+                    schoolId == "main" || ClassMade ?
                     new[] { "same-name-class", schoolId == "empty" ? "new-class" : "older-class" }.Select(id => new
                     { id, name = "桌面新建班", isActive = true, grade = new { name = "高一" } }).Cast<object>().ToArray() : []
             }));

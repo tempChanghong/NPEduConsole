@@ -1,11 +1,11 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
              x:Class="NPEduConsole.App.SchoolPresetExportView"
              AutomationProperties.AutomationId="SchoolPresetExportView">
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}"
             BorderThickness="0,0,0,1" Padding="22,16">
       <StackPanel Spacing="5">
-        <TextBlock Text="导出学校接入配置" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="导出学校接入配置" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold" TextWrapping="Wrap" />
         <TextBlock Text="生成当前学校的配置文件，在教室端用 NPDownloader 导入。"
                    Classes="muted" TextWrapping="Wrap" />
       </StackPanel>
