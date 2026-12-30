@@ -141,7 +141,7 @@ export async function verifyClassSubjectRules({prisma, origin, fixture, director
   async function student(term, room, walking) {
     await page(async window => {
       await window.goto(site);
-      await window.getByRole('button', {name: /开始选班/}).click();
+      await window.getByRole('button', {name: /学生看作业/}).click();
       const dialog = window.getByRole('dialog').filter({hasText: '选择我的班级'});
       const choose = async (label, option) => {
         await dialog.locator('.v-select').filter({hasText: label}).locator('.v-field').click();

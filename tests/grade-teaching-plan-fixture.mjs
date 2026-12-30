@@ -281,7 +281,7 @@ export async function verifyGradeTeachingPlan({prisma, origin, fixture, director
         assert.deepEqual(checks, ['web-change', 'stale', 'applied', 'desktop-assignment-removed']);
         await page.reload({waitUntil: 'domcontentloaded'});
         await page.getByText(/请重新确认走班选择/).waitFor({state: 'visible', timeout: 20000});
-        await page.getByRole('button', {name: '修改选班', exact: true}).click();
+        await page.getByRole('button', {name: /^修改选班(?: · |$)/}).click();
         await dialog.waitFor({state: 'visible'});
         await dialog.locator('.v-select').filter({hasText: '物理（必须确认）'}).locator('.v-field').click();
         await page.getByRole('option', {name: '物理 A2', exact: true}).waitFor();

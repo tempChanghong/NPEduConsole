@@ -254,7 +254,7 @@ async function verify({prisma, origin, fixture, directory, evidence, web, fromKv
       try {
         await page.route('**/*', request => new URL(request.request().url()).origin === url ? request.continue() : request.abort());
         await page.goto(url);
-        await page.getByRole('button', {name: /开始选班/}).click();
+        await page.getByRole('button', {name: /学生看作业/}).click();
         const dialog = page.getByRole('dialog').filter({hasText: '选择我的班级'});
         const choose = async (label, name) => {
           await dialog.locator('.v-select').filter({hasText: label}).locator('.v-field').click();

@@ -17,7 +17,7 @@ public sealed class OverviewScreenItem
     public bool Attention => Native.Attention || Banjian.Attention;
     public bool Pending => Native.Pending || Banjian.Pending;
     public bool Unknown => Native.State == "UNKNOWN" || Banjian.State == "UNKNOWN";
-    public string SearchText { get; }
+    public string SearchText { get; private set; } = "";
     public string? GradeName { get; }
     public string? ClassCode { get; }
     public string Identifier => string.IsNullOrWhiteSpace(ClassCode) ? BindingCaption : $"{ClassCode}  ·  {BindingCaption}";
@@ -41,7 +41,12 @@ public sealed class OverviewScreenItem
         DisplayName = includesId ? screen.ScreenName[..^suffix.Length] : screen.ScreenName;
         ShowBinding = duplicateName || includesId;
         Title = $"{ClassCaption} · {DisplayName}" + (ShowBinding ? $"（{BindingCaption}）" : "");
-        var devices = room?.Screens.FirstOrDefault(s => s.Id == screen.ScreenId)?.Devices ?? [];
+        UpdateDeviceSearch(room);
+    }
+
+    internal void UpdateDeviceSearch(Classroom? room)
+    {
+        var devices = room?.Screens.FirstOrDefault(s => s.Id == ScreenId)?.Devices ?? [];
         SearchText = $"{GradeName} {Title} {ScreenId} " + string.Join(" ", devices.Select(d => $"{d.Name} {d.Id}"));
     }
 }

@@ -317,8 +317,11 @@ internal static partial class Program
                 "class filter and roster access survive the device directory outage");
             var screenCards = Find<StackPanel>(main, "ScreenCards");
             // ClassPicker keeps its pending row while the detail cards receive the settled device read.
-            await Until(() => screenCards.GetVisualDescendants().OfType<TextBlock>().Count(label => label.Text == "设备状态暂不可用") == 2 &&
-                !screenCards.GetVisualDescendants().OfType<Button>().Any(button => Equals(button.Content, "配置口令接入")),
+            bool UnverifiedScreens(int page) =>
+                screenCards.GetVisualDescendants().OfType<TextBlock>().Count(label =>
+                    label.Text?.Contains($"设备状态暂不可用 · 第 {page} 页读取失败") == true) == 2 &&
+                !screenCards.GetVisualDescendants().OfType<Button>().Any(button => Equals(button.Content, "配置口令接入"));
+            await Until(() => UnverifiedScreens(2),
                 "an incomplete device list is never presented as a confirmed unpaired screen");
             Click(rosterEntry);
             var rosterPage = await AcademicPageAsync<ClassRosterView>(main);
@@ -330,8 +333,7 @@ internal static partial class Program
             await Command("devicedenied");
             Click(refreshClasses);
             await Until(() => classes.SelectedItem is Classroom { Id: var selectedId } && selectedId == access.ClassEightId &&
-                screenCards.GetVisualDescendants().OfType<TextBlock>().Count(label => label.Text == "设备状态暂不可用") == 2 &&
-                !screenCards.GetVisualDescendants().OfType<Button>().Any(button => Equals(button.Content, "配置口令接入")),
+                UnverifiedScreens(1),
                 "device-only denial preserves authoritative registrations without offering pairing");
             await Command("structurefailed");
             Click(refreshClasses);
@@ -454,11 +456,15 @@ internal static partial class Program
             await Command("held");
             classQuery.Text = "上个学校的班";
             picker.Open();
-            picker.SearchText = "后排";
-            Check(picker.Results.Any(item => item.ScreenId == access.WaitingScreenId), "school-scoped object picker includes the rear binding");
+            Check(picker.ScopeMessage.Contains("仅显示已停用") && picker.Results.All(item => !item.IsScreen),
+                "inactive-only directory excludes active screen bindings");
+            picker.SearchText = "学校总览";
+            await Until(() => picker.Results is [{ SchoolId: var id, Destination: ShellDestination.Overview }] && id == access.SchoolId,
+                "the inactive directory still offers shortcuts scoped to the previous school");
             SelectSchool(access.OtherSchoolId);
             Check(string.IsNullOrEmpty(classQuery.Text), "switching schools clears the previous class query");
-            Check(inactive.IsChecked == false && !picker.IsOpen && picker.Results.All(item => item.ScreenId != access.WaitingScreenId),
+            Check(inactive.IsChecked == false && !picker.IsOpen && string.IsNullOrEmpty(picker.SearchText) &&
+                picker.Results.All(item => item.SchoolId != access.SchoolId),
                 "switching schools resets the inactive filter and clears the open picker immediately");
             Check(nativeFilter.SelectedIndex == 0 && browserFilter.SelectedIndex == 0 && string.IsNullOrEmpty(deviceSearch.Text),
                 "switching schools clears both device filters and the previous school's search");

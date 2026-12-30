@@ -204,8 +204,19 @@ internal static partial class Program
             search.Open();
             search.SearchText = "前屏";
             await WaitFor(() => search.Results is [var result] && result.ScreenId == Binding(first), "reopened query was not applied");
+            var directory = Find<SchoolDeviceDirectoryView>(window, "DeviceDirectory");
+            directory.SetSnapshot(new SchoolOverview(a, new(first + "-1", "当前学期", "ACTIVE"), new(1, 2, 1),
+                [new(first + "-class", "行政班", Binding(first), "前屏", new("UNKNOWN", null), new("UNKNOWN", null))],
+                [], DateTimeOffset.UtcNow), "正在核对");
+            var query = Find<TextBox>(directory, "DeviceSearch");
+            var matches = Find<ListBox>(directory, "DeviceDirectoryRows");
+            query.Text = "高一 终端";
+            await WaitFor(() => matches.ItemCount == 0, "device name must not match before verification");
             current.Released.TrySetResult();
             await WaitFor(() => ScreenText().Contains("dir-a 终端"), "matching evidence should paint the active screen");
+            await WaitFor(() => matches.Items.OfType<OverviewScreenItem>().SingleOrDefault()?.ScreenId == Binding(first),
+                "an already entered device name must match when the directory settles");
+            query.Clear();
             Check(ReferenceEquals(firstCard, screenCards.Children.Single()) && search.IsOpen && search.SearchText == "前屏" &&
                 (classes.SelectedItem as Classroom)?.Id == first + "-class", "device completion must keep the existing screen card, selected class and search");
             search.Close();

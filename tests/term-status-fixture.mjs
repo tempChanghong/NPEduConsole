@@ -232,7 +232,7 @@ async function edgePage(browser, url) {
 
 async function studentSchool(page, url, school) {
   await page.goto(url);
-  await page.getByRole('button', {name: /开始选班/}).click();
+  await page.getByRole('button', {name: /学生看作业/}).click();
   const dialog = page.getByRole('dialog').filter({hasText: '选择我的班级'});
   await dialog.locator('.v-select').filter({hasText: /^学校/}).locator('.v-field').click();
   const term = page.waitForResponse(response => response.url().includes('/catalog/terms/current?'));

@@ -144,13 +144,23 @@ public sealed partial class SchoolDeviceDirectoryView : UserControl
         BindRows();
     }
 
-    internal void SetClassIndex(string? schoolId, IReadOnlyList<Classroom> rooms)
+    internal void SetClassIndex(string? schoolId, IReadOnlyList<Classroom> rooms, bool devicesOnly = false)
     {
         _indexSchool = schoolId;
         _classes = rooms.GroupBy(room => room.Id, StringComparer.Ordinal).Where(group => group.Count() == 1)
             .ToDictionary(group => group.Key, group => group.Single(), StringComparer.Ordinal);
-        BindRows();
+        if (devicesOnly && _snapshot is { } snapshot)
+        {
+            // Preserve the focused row while the optional device pages finish loading.
+            foreach (var row in _rows) row.UpdateDeviceSearch(IndexedRoom(snapshot, row.ClassId));
+            if (!string.IsNullOrWhiteSpace(DeviceSearch.Text)) Render();
+        }
+        else BindRows();
     }
+
+    private Classroom? IndexedRoom(SchoolOverview snapshot, string classId) =>
+        snapshot.School.Id == _indexSchool && _classes.TryGetValue(classId, out var indexed) &&
+        snapshot.Term is { } term && indexed.TermId == term.Id ? indexed : null;
 
     private void BindRows()
     {
@@ -164,8 +174,7 @@ public sealed partial class SchoolDeviceDirectoryView : UserControl
             _rows = snapshot.Screens.Select(screen =>
             {
                 string caption = screen.ClassName;
-                var room = snapshot.School.Id == _indexSchool && _classes.TryGetValue(screen.ClassId, out var indexed) &&
-                    snapshot.Term is { } term && indexed.TermId == term.Id ? indexed : null;
+                var room = IndexedRoom(snapshot, screen.ClassId);
                 if (!string.IsNullOrWhiteSpace(room?.Code))
                     caption += $" · {room.Code}";
                 else if (sameNames.Contains(screen.ClassName)) caption += $" · {screen.ClassId}";

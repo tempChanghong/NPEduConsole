@@ -93,6 +93,8 @@ dotnet run --project src/NPEduConsole.App --no-launch-profile
 
 ## 本地联调
 
+跨版本联调见 [C² 第六轮联合验收与试点清单](docs/c2-integration-round-6.md)。Windows 上运行 `tests/live-kv.mjs` 需要 PowerShell 7，脚本在写入测试数据前检查临时目录权限。
+
 使用已安装依赖并生成 Prisma 客户端的 NPClassworksKV 工作副本，以及 PostgreSQL 的 bin 目录。下面的命令在临时目录启动独立数据库和 KV，准备三个示例班级，通过设备接口模拟教室上报，验证实际客户端、学校权限、策略写入及设备回执，然后关闭测试环境。
 
 ```powershell

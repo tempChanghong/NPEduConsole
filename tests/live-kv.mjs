@@ -65,7 +65,10 @@ import {verifyStudyDisplay} from './study-display-fixture.mjs';
 import {verifyDeviceFieldActions} from './device-field-actions-fixture.mjs';
 import {verifyClassroomActionPolicyConsole} from './classroom-action-policy-fixture.mjs';
 
-const [checkout, binaries, mode, policySmokeAssembly, ...extra] = process.argv.slice(2);
+const [checkout, binaries, mode, option, ...extra] = process.argv.slice(2);
+const rollout = mode === '--teaching-rollout-db';
+const policySmokeAssembly = rollout ? undefined : option;
+if (rollout) assert.ok(option && resolve(option) !== resolve(checkout), 'Pass the previous KV checkout as the fourth argument.');
 const studyPolicyChecks = new Map([
   ['--study-banjian-policy-projection', '--verify-policy-projection'],
   ['--study-banjian-policy-capability', '--verify-capability-handshake'],
@@ -73,7 +76,7 @@ const studyPolicyChecks = new Map([
 assert.ok(!extra.length && (!policySmokeAssembly ||
   ((mode === '--policy-compatibility' || studyPolicyChecks.has(mode)) && policySmokeAssembly.endsWith('.dll'))),
   'An optional prebuilt smoke DLL is supported only by the policy compatibility checks.');
-assert.ok(checkout && binaries && (!mode || ['--device-operation-recovery', '--study-editor-receipt', '--policy-compatibility', ...studyPolicyChecks.keys(), '--website-policy', '--website-policy-product', '--classroom-action-native', '--classroom-credential-progress', '--classroom-action-policy', '--classroom-action-policy-db', '--serve', '--local-authorization', '--serve-local-authorization',
+assert.ok(checkout && binaries && (!mode || rollout || ['--device-operation-recovery', '--study-editor-receipt', '--policy-compatibility', ...studyPolicyChecks.keys(), '--website-policy', '--website-policy-product', '--classroom-action-native', '--classroom-credential-progress', '--classroom-action-policy', '--classroom-action-policy-db', '--serve', '--local-authorization', '--serve-local-authorization',
   '--software-update', '--serve-software-update', '--class-admission', '--serve-class-admission',
   '--class-study', '--serve-class-study', '--server-status', '--school-audit', '--serve-school-audit', '--class-roster', '--serve-class-roster',
   '--class-creation', '--serve-class-creation', '--grade-creation', '--grade-rename', '--class-batch', '--class-maintenance', '--school-overview', '--school-opening', '--staff-configuration',
@@ -170,16 +173,20 @@ async function loseWriteReply(origin, matches, method = 'POST', dropStatus = 200
   return { server: relay, origin: 'http://127.0.0.1:' + relay.address().port, count: () => committedRequests, attempts: () => attempts, received };
 }
 
-function run(command, args, env = process.env, logName = basename(command) + '.log') {
+function run(command, args, env = process.env, logName = basename(command) + '.log', cwd = kv) {
   const logfile = join(directory, logName);
   const log = openSync(logfile, 'a');
   let result;
   try {
-    result = spawnSync(command, args, { cwd: kv, env, windowsHide: true, stdio: ['ignore', log, log] });
+    result = spawnSync(command, args, { cwd, env, windowsHide: true, stdio: ['ignore', log, log] });
   } finally {
     closeSync(log);
   }
   if (result.error || result.status !== 0) throw new Error(`${basename(command)} failed. Log: ${logfile}`);
+}
+
+function migrate(root) {
+  run(process.execPath, ['node_modules/prisma/build/index.js', 'migrate', 'deploy'], process.env, 'migrate.log', root);
 }
 
 function startDatabase(port) {
@@ -249,7 +256,7 @@ async function createDatabase() {
   } finally {
     await db.end();
   }
-  run(process.execPath, ['node_modules/prisma/build/index.js', 'migrate', 'deploy']);
+  migrate(rollout ? resolve(option) : kv);
   return port;
 }
 
@@ -559,10 +566,10 @@ async function runFixture() {
   // Node's POSIX file modes have no ACL equivalent on Windows. Restrict the
   // new directory before any credentials, database files, or logs are written.
   if (process.platform === 'win32') {
-    const account = spawnSync('whoami', [], { windowsHide: true, encoding: 'utf8' });
-    assert.equal(account.status, 0);
-    const restricted = spawnSync('icacls', [directory, '/inheritance:r', '/grant:r',
-      account.stdout.trim() + ':(OI)(CI)F', '*S-1-5-18:(OI)(CI)F'], { windowsHide: true });
+    const script = fileURLToPath(new URL('./Protect-KvFixture.ps1', import.meta.url));
+    const restricted = spawnSync('pwsh', ['-NoProfile', '-NonInteractive', '-File', script, directory],
+      { windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] });
+    if (restricted.error) throw restricted.error;
     assert.equal(restricted.status, 0, 'Could not restrict temporary fixture access');
   }
   const databasePort = await createDatabase();
@@ -671,6 +678,10 @@ async function runFixture() {
   }
   const emptySetup = ['--school-login-profile-setup', '--school-transfer-target', '--first-school-console', '--windows-release-oobe', '--organization-retirement-setup'].includes(mode) || termStatusDatabase;
   const fixture = emptySetup ? null : await seed();
+  if (rollout) {
+    const {verifyTeachingRollout} = await import('./teaching-rollout-fixture.mjs');
+    return verifyTeachingRollout({prisma, fixture, fromKv, previous: resolve(option), upgrade: () => migrate(kv)});
+  }
   let transferIdentity;
   if (mode === '--school-transfer-target') {
     assert.ok(process.send, 'Start this target through the school-transfer test mode');

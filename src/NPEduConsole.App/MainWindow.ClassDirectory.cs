@@ -138,6 +138,7 @@ public sealed partial class MainWindow
                 }).ToArray();
             }
             _directoryClasses = rooms;
+            DeviceDirectory.SetClassIndex(school.Id, rooms, devicesOnly: true);
             if (rooms.FirstOrDefault()?.DeviceOverviewFailedPage is { } page)
             {
                 DevicePageNotice.Text = $"设备第 {page} 页读取失败。班级可用，请刷新目录重试。";

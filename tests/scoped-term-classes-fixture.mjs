@@ -66,7 +66,7 @@ export async function verifyScopedTermClasses({prisma, origin, fixture, director
     try {
       await page.route('**/*', route => new URL(route.request().url()).origin === site ? route.continue() : route.abort());
       await page.goto(site);
-      await page.getByRole('button', {name: /开始选班/}).click();
+      await page.getByRole('button', {name: /学生看作业/}).click();
       const dialog = page.getByRole('dialog').filter({hasText: '选择我的班级'});
       const choose = async (label, item) => {
         await dialog.locator('.v-select').filter({hasText: label}).locator('.v-field').click();
