@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using NPEduConsole.Core;
 
 namespace NPEduConsole.App;
@@ -88,6 +89,7 @@ public sealed partial class SchoolConnectionSetupView : UserControl
         catch (ConsoleApiException error)
         {
             SetupConnectionStatus.Text = error.Message;
+            RevealFeedback(input);
             return;
         }
 
@@ -110,8 +112,19 @@ public sealed partial class SchoolConnectionSetupView : UserControl
             {
                 _request = null;
                 Render();
+                RevealFeedback(input);
             }
         }
+    }
+
+    private void RevealFeedback(AddressInput input)
+    {
+        // Wait for the footer to wrap and the declaration to acquire its final height.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!IsEffectivelyVisible || !ReferenceEquals(_checkedInput, input)) return;
+            SetupFeedback.BringIntoView();
+        }, DispatcherPriority.Loaded);
     }
 
     private static async Task<KvCheck> ReadStatusAsync(ConsoleClient client, CancellationToken ct)
@@ -141,6 +154,8 @@ public sealed partial class SchoolConnectionSetupView : UserControl
         SetupCheckedOrigin.Text = $"KV 目标  {result.Kv.AbsoluteUri}";
         SetupConnectionStatus.Text = DescribeStatus(result.KvRead);
         SetupDeclarationStatus.Text = DescribeDeclaration(result);
+        SetupDeclarationStatus.Classes.Set("school-server-warning",
+            result.Declaration is { State: DeploymentDeclarationState.Declared, ApiBaseUrl: { } api } && api != result.Kv);
         SetupOpenBrowserCheck.IsVisible = result.Website is not null;
         SetupOpenLegacy.IsVisible = result.Website is not null && result.Status?.State != "COMPLETED" &&
             (result.Status is { SupportsDesktopSetup: false } || result.KvRead.Error?.StatusCode == 404) &&
@@ -166,8 +181,8 @@ public sealed partial class SchoolConnectionSetupView : UserControl
         { Status.SupportsDesktopSetup: false } => "当前 KV 未提供桌面初始化能力。可使用原网页流程，或请部署人员升级。",
         { Status: { CanStart: false, State: "NEW" or "CONFIGURING" } status } => "服务器暂不能初始化。" +
             string.Join("；", (status.Checks ?? []).Where(check => !check.Ok && check.Severity == "ERROR").Select(check => check.Message)),
-        { Status.State: "NEW" } => "此服务器尚未建校。可新建学校，或从加密迁移包恢复。",
-        { Status.State: "CONFIGURING" } => "检测到未完成的初始化。可在原服务器继续。",
+        { Status.State: "NEW" } => "此服务器尚未建校。",
+        { Status.State: "CONFIGURING" } => "检测到未完成的初始化。",
         _ => "无法识别 KV 返回的初始化状态，请核对版本。",
     };
 

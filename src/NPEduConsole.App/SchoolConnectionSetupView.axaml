@@ -21,11 +21,11 @@
             </local:FormField>
           </StackPanel>
         </Border>
-        <StackPanel Spacing="8">
+        <StackPanel x:Name="SetupFeedback" Spacing="8">
           <TextBlock x:Name="SetupConnectionStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
           <StackPanel x:Name="SetupConnectionDetails" Spacing="4" IsVisible="False">
             <TextBlock x:Name="SetupCheckedOrigin" Classes="label" TextWrapping="Wrap"/>
-            <TextBlock x:Name="SetupDeclarationStatus" Classes="muted" TextWrapping="Wrap"/>
+            <TextBlock x:Name="SetupDeclarationStatus" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             <CheckBox x:Name="SetupLegacyAcknowledged" IsCheckedChanged="AcknowledgementChanged" IsVisible="False">
               <TextBlock Text="我已另外核对网页与此 KV 的对应关系" TextWrapping="Wrap"/>
             </CheckBox>

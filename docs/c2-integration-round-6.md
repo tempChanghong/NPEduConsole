@@ -20,6 +20,31 @@
 - 总览、值守、作业设置、账号、设备换机与现场处置、网站与课堂策略、自习回执、班笺策略协商及回读通过。旧网页大屏登录返回 410，原生班笺登录和 Tools 配对分别记录。
 - 本地 Windows x64 测试包 `0.1.16-test.c2`，安装器文件版本 `0.1.16.5`。ZIP 长度与 SHA-256 符合清单，安装器 SHA-256 符合随附校验文件。安装生命周期检查程序已编译，未执行安装。
 
+## 收尾验收
+
+在 Console `a8ed106` 上复测便携包时发现，840 × 480 DIP 窗口的操作栏遮住了网页与 KV 地址不一致的说明。已在连接检查结束并完成布局后显示反馈区，输入改变后旧检查不会再次拉动页面。仅报告实际服务器状态，避免地址未核实时提示可以建校。
+
+修复后本地测试版本为 `0.1.16-test.c2.1`，安装器文件版本为 `0.1.16.6`。已核对 ZIP 和安装器校验值。安装器尚未在新用户环境运行。
+
+| 检查 | 实测结果 |
+| --- | --- |
+| 首次建校专项 | Windows 150% 缩放，840 × 480 和 1160 × 780 DIP。验证地址不一致时提示完整可见、不能继续初始化，迟到的部署声明不能覆盖新检查，并走到首班及名单 |
+| 自包含 ZIP | 从独立解压目录启动 4 次，核对加载的运行时模块，保留 9 张窗口截图。验证同源建校、分域续办和普通登录。迁入流程只验证到授权后的文件选择入口 |
+| 数据核对 | 两个独立的 PostgreSQL 测试库各初始化一次。分域重启后继续原学校，两个库都确认了所有者登录 |
+
+复测前关闭其他 Console 实例。Windows 验收脚本运行期间独占当前用户的 `last-server.txt`，避免真实地址进入截图或被测试地址覆盖。此项不验证安装升级时的设置保留。两个测试分别在可交互桌面串行运行，`$Package` 指向含一个 ZIP 及对应清单的目录，`$Evidence` 是独立的证据目录。
+
+~~~powershell
+$env:NP_CONSOLE_TRANSFER_EVIDENCE = Join-Path $Evidence 'setup'
+node tests/live-kv.mjs $Kv $PgBin --first-school-console
+if ($LASTEXITCODE) { throw 'School setup verification failed' }
+$env:NP_CONSOLE_RELEASE_ZIP = (Get-Item "$Package/NPEduConsole-*-win-x64.zip").FullName
+$env:NP_CONSOLE_RELEASE_MANIFEST = Join-Path $Package 'console-release.json'
+$env:NP_CONSOLE_RELEASE_EVIDENCE = Join-Path $Evidence 'zip'
+node tests/live-kv.mjs $Kv $PgBin --windows-release-oobe
+if ($LASTEXITCODE) { throw 'ZIP verification failed' }
+~~~
+
 ## 复测入口
 
 使用交互式 Windows、.NET 10、Node.js 24、PowerShell 7、Edge、PostgreSQL 17。两个 KV 工作副本各自安装依赖并生成 Prisma 客户端，分别准备同级的 `NPClassworks` 目录及依赖。用 `git rev-parse --short HEAD` 核对各仓库。设置独立可写的临时目录，保留脱敏结果，避免上传包含会话信息的原始日志。

@@ -50,7 +50,6 @@ $moduleEvidence = [Collections.Generic.List[object]]::new()
 $screenEvidence = [Collections.Generic.List[object]]::new()
 $script:appProcess = $null
 $preference = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)) 'NPEduConsole/last-server.txt'
-$previousPreference = if (Test-Path -LiteralPath $preference -PathType Leaf) { [IO.File]::ReadAllText($preference) } else { $null }
 
 function Wait-For([string] $checkpoint, [scriptblock] $condition, [int] $seconds = 18) {
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -244,6 +243,17 @@ function Complete-School($instance) {
 
 try {
     [IO.Compression.ZipFile]::ExtractToDirectory($zipItem.FullName, $expanded)
+    # Exercise first use without reading a real endpoint into screenshots or overwriting
+    # a user's preference. The portable client supports an unavailable preference file.
+    if (Get-Process -Name 'NPEduConsole.App' -ErrorAction SilentlyContinue) {
+        throw 'Close other Console instances before running Windows release acceptance.'
+    }
+    $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($preference))
+    $preferenceLease = if (Test-Path -LiteralPath $preference -PathType Leaf) {
+        [IO.File]::Open($preference, 'Open', 'Read', 'None')
+    } else {
+        [IO.FileStream]::new($preference, 'CreateNew', 'ReadWrite', 'None', 4096, 'DeleteOnClose')
+    }
     Start-ReleaseConsole
     if ($OwnerRecovery) {
         $credential = [Console]::In.ReadToEnd() | ConvertFrom-Json
@@ -318,6 +328,12 @@ try {
     Invoke-Control 'SetupCheckConnection'
     Wait-Text 'SetupConnectionStatus' '尚未建校'
     Wait-Text 'SetupDeclarationStatus' '地址不一致'
+    $null = Wait-For 'the declaration mismatch above the narrow action bar' {
+        $message = Get-Control 'SetupDeclarationStatus' -Onscreen
+        $action = Get-Control 'SetupCheckConnection' -Onscreen
+        $message -and $action -and $message.Current.BoundingRectangle.Height -gt 0 -and
+            $message.Current.BoundingRectangle.Bottom -le $action.Current.BoundingRectangle.Top - 8 * $script:dpi / 96
+    }
     foreach ($action in @('InitializeNewSchool', 'RestoreSchoolTransfer', 'ResumeSchoolSetup')) {
         if (Get-Control $action -Onscreen -Enabled) { throw 'A mismatching API accepted initialization.' }
     }
@@ -376,14 +392,8 @@ try {
     Write-Output 'PASS: independently extracted release EXE, bundled runtime, same-origin creation, separate-API resume, migration entry and ordinary sign-in.'
 }
 finally {
-    Stop-ReleaseConsole
-    if (Test-Path -LiteralPath $preference -PathType Leaf) {
-        $written = [IO.File]::ReadAllText($preference).TrimEnd('/')
-        if ($written -in $origins) {
-            if ($null -eq $previousPreference) { Remove-Item -LiteralPath $preference }
-            else { [IO.File]::WriteAllText($preference, $previousPreference) }
-        }
-    }
+    try { Stop-ReleaseConsole }
+    finally { if ($preferenceLease) { $preferenceLease.Dispose() } }
     $actual = Get-Item -LiteralPath $expanded -ErrorAction SilentlyContinue
     if ($actual -and $actual.Parent.FullName -eq $evidence -and $actual.Name -match '^\.console-exe-[0-9a-f]{32}$' -and
         !($actual.Attributes -band [IO.FileAttributes]::ReparsePoint)) {

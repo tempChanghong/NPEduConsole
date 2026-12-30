@@ -54,6 +54,11 @@ internal static partial class Program
                 await CheckConnection(connection, "尚未建校");
                 Check(!Ready(connection, "InitializeNewSchool") && Text(connection, "SetupDeclarationStatus").Contains("地址不一致"),
                     "an otherwise healthy KV with a different declared API cannot receive a key");
+                var feedback = Find<StackPanel>(connection, "SetupFeedback");
+                var viewport = feedback.GetVisualAncestors().OfType<ScrollViewer>().First();
+                await Until(() => feedback.TranslatePoint(default, viewport) is { } point &&
+                    point.Y >= -1 && point.Y + feedback.Bounds.Height <= viewport.Viewport.Height + 1 &&
+                    feedback.Bounds.Height > 0, "the full address mismatch is visible above the narrow footer without scrolling");
                 Click(Find<Button>(connection, "InitializeNewSchool"));
                 Check(!Find<ContentControl>(main, "SchoolSetupHost").IsVisible, "even a routed click cannot bypass the mismatch");
                 Click(Find<Button>(connection, "SetupOpenBrowserCheck"));
