@@ -47,6 +47,7 @@ internal static partial class Program
         await Until(() => save.IsEffectivelyEnabled && rows.Children.Count == 2, "edit replaces a cell");
         Click(RowAction("移除"));
         await Until(() => save.IsEffectivelyEnabled && rows.Children.Count == 1, "remove a single item");
+        await Until(() => Find<Button>(matrix, "BatchReview").IsFocused, "removal returns keyboard focus to non-destructive review");
         Click(Find<Button>(matrix, "BatchBack"));
         await Until(() => grades.IsEffectivelyEnabled && grades.IsEffectivelyVisible, "return to timetable");
         grades.SelectedItem = grades.Items.OfType<GradePlanLabel>().Single(g => g.Id == access.GradeId);

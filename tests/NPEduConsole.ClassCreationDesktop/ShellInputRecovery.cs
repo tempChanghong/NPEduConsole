@@ -14,7 +14,8 @@ internal static partial class Program
         AppBuilder.Configure<ConsoleApplication>().UseHeadless(new AvaloniaHeadlessPlatformOptions()).SetupWithoutStarting();
         int failures = 0;
         Run("C11 search activation and scrolling", CheckSearchInput);
-        Run("C12 school migration at 150%", CheckSidebarInput);
+        foreach (double scale in new[] { 1.25, 1.5 })
+            Run($"C12 school migration at {scale:P0}", () => CheckSidebarInput(scale));
         return failures == 0 ? 0 : 1;
 
         void Run(string title, Action check)
@@ -109,7 +110,7 @@ internal static partial class Program
         }
     }
 
-    private static void CheckSidebarInput()
+    private static void CheckSidebarInput(double scale)
     {
         var window = new MainWindow { Width = 840, Height = 450 };
         var workspace = Find<Grid>(window, "Workspace");
@@ -124,18 +125,18 @@ internal static partial class Program
         try
         {
             window.Show();
-            window.SetRenderScaling(1.5);
+            window.SetRenderScaling(scale);
             Settle(window);
-            Check(window.ClientSize is { Width: 840, Height: 450 } && window.RenderScaling == 1.5,
-                "short test must run at 840×450 DIP and 150%");
+            Check(window.ClientSize is { Width: 840, Height: 450 } && window.RenderScaling == scale,
+                $"short test must run at 840×450 DIP and {scale:P0}");
 
             Check(FullyInViewport(migration) && migration.Bounds.Height >= 45.5 && migration.Bounds.Width >= 44,
-                $"840×450 DIP at 150% must show the full hit target immediately (target={migration.Bounds.Size})");
+                $"840×450 DIP at {scale:P0} must show the full hit target immediately (target={migration.Bounds.Size})");
             TapMigration();
             Check(activations == 1, "the system entry must receive a real touch tap");
             // Navigating the unauthenticated test shell resets school-scoped actions.
             status.IsEnabled = migration.IsEnabled = true;
-            Console.WriteLine($"Sidebar 840×450: target={migration.Bounds.Size}, scale={window.RenderScaling:F1}.");
+            Console.WriteLine($"Sidebar 840×450: target={migration.Bounds.Size}, scale={window.RenderScaling:F2}.");
 
             // A smaller effective viewport still needs a usable fallback, e.g. if more navigation entries are added.
             window.MinHeight = 320;
@@ -185,7 +186,7 @@ internal static partial class Program
             Check(FullyInViewport(migration) && migration.IsEffectivelyVisible, "transfer entry in the system page");
             TapMigration();
             Check(transfers == 1, "the transfer action must receive one touch on the compact system page");
-            Console.WriteLine("Sidebar and system page transfer passed at 150%.");
+            Console.WriteLine($"Sidebar and system page transfer passed at {scale:P0}.");
         }
         finally { window.Close(); }
 

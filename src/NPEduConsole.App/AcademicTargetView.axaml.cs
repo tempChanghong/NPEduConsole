@@ -58,8 +58,8 @@ public sealed partial class AcademicTargetView : UserControl
         };
         TargetSearch.PlaceholderText = grade ? "查找年级或编号" : "查找班级、年级或编号";
         TargetScope.Text = _school.Name;
-        TargetGrade.IsVisible = _kind == AcademicTargetKind.ClassStaff;
-        var gradeId = (TargetGrade.SelectedItem as GradeChoice)?.Id;
+        TargetGrade.IsVisible = !grade;
+        var gradeId = grade ? null : (TargetGrade.SelectedItem as GradeChoice)?.Id;
         var selectedId = TargetRows.SelectedItem is AcademicTarget previous && _context is not null ? previous.Id : null;
         var priorTerm = _context?.TermId;
         _context = null;
@@ -81,7 +81,7 @@ public sealed partial class AcademicTargetView : UserControl
                 _rows = context.Grades.Select(g => new AcademicTarget(g.Id, g.Name, null, g.Code)).ToArray();
             else
             {
-                var rooms = await _client.GetClassroomsAsync(_school.Id, ct);
+                var rooms = await _client.GetAcademicClassesAsync(context, ct);
                 if (_ended) return;
                 if (rooms.Any(r => r.IsActive && r.TermId != term))
                 {
@@ -93,7 +93,8 @@ public sealed partial class AcademicTargetView : UserControl
             var grades = _rows.Where(row => row.GradeId is not null).DistinctBy(row => row.GradeId)
                 .Select(row => new GradeChoice(row.GradeId, row.Grade ?? row.GradeId!)).Prepend(new(null, "全部年级")).ToArray();
             TargetGrade.ItemsSource = grades;
-            TargetGrade.SelectedItem = grades.FirstOrDefault(row => row.Id == gradeId) ?? grades[0];
+            TargetGrade.SelectedItem = grades.FirstOrDefault(row => priorTerm == term && row.Id == gradeId) ?? grades[0];
+            if (priorTerm is not null && priorTerm != term) TargetSearch.Clear();
             _context = context;
             Filter(priorTerm == term ? selectedId : null);
         }
@@ -140,6 +141,7 @@ public sealed partial class AcademicTargetView : UserControl
         if (_kind == kind || _loading) return;
         _kind = kind;
         TargetRows.SelectedIndex = -1;
+        TargetGrade.SelectedIndex = 0;
         TargetSearch.Clear();
         await LoadAsync();
     }
@@ -175,7 +177,22 @@ public sealed partial class AcademicTargetView : UserControl
 
     private async void SearchKeyDown(object? sender, KeyEventArgs args)
     {
-        if (args.Key != Key.Enter || _loading) return;
+        if (_loading || _context is null) return;
+        if (args.Key == Key.Escape && TargetClear.IsVisible)
+        {
+            args.Handled = true;
+            ClearClicked(sender, args);
+            return;
+        }
+        if (args.Key == Key.Down && TargetRows.ItemCount > 0)
+        {
+            args.Handled = true;
+            if (TargetRows.SelectedIndex < 0) TargetRows.SelectedIndex = 0;
+            TargetRows.ScrollIntoView(TargetRows.SelectedIndex);
+            (TargetRows.ContainerFromIndex(TargetRows.SelectedIndex) ?? TargetRows).Focus(NavigationMethod.Tab);
+            return;
+        }
+        if (args.Key != Key.Enter) return;
         args.Handled = true;
         Filter();
         if (TargetRows.ItemCount == 1)

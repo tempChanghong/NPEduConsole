@@ -452,6 +452,9 @@ internal static partial class Program
                 main.Width = width;
                 main.Height = height;
                 await Capture(main, output, "overview-" + width);
+                var termTitle = Find<TextBlock>(main, "ShellTermName");
+                Check(termTitle.Text?.Contains("第一学期") == true && !termTitle.TextLayout.TextLines.Any(line => line.HasCollapsed),
+                    "term visible without truncation at " + width);
                 var entries = new[] { "SchoolOverview", "ClassWorkspace", "DeviceDirectory", "StudyWorkspace", "PeopleWorkspace", "SchoolAudit" }.Select(Nav).ToArray();
                 Check(entries.All(button => button.IsEffectivelyVisible && button.IsEffectivelyEnabled &&
                     button.TranslatePoint(default, main) is { } p && p.Y >= 0 && p.Y + button.Bounds.Height <= main.Bounds.Height),
@@ -775,6 +778,15 @@ internal static partial class Program
         var list = Find<ListBox>(view, "TargetRows");
         var search = Find<TextBox>(view, "TargetSearch");
         await Until(() => list.ItemCount == 4, "loaded active classes");
+        var grades = Find<ComboBox>(view, "TargetGrade");
+        Check(grades.IsEffectivelyVisible && grades.ItemCount > 1, "teaching targets can be filtered by grade");
+        grades.SelectedIndex = 1;
+        await Until(() => list.ItemCount is > 0 and < 4, "teaching grade filter narrows candidates");
+        search.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Down, Source = search });
+        await Until(() => list.SelectedIndex == 0, "keyboard enters the filtered list");
+        search.Focus();
+        search.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, Source = search });
+        await Until(() => list.ItemCount == 4 && grades.SelectedIndex == 0, "escape clears the grade filter");
         search.Text = "实验班";
         await Until(() => list.ItemCount == 2, "two same-name classes");
         Check(list.Items.OfType<AcademicTarget>().Select(row => row.Code).Distinct().Count() == 2, "distinguish names by code");

@@ -111,6 +111,8 @@ public sealed partial class MainWindow
         var evidenceRead = _classroomEvidenceRead;
         _classroomEvidenceRead = null;
         evidenceRead?.Cancel();
+        _pendingClassroomDeviceSelection = null;
+        DevicePageNotice.IsVisible = false;
         _retiredWhileReadingEvidence.Clear();
         _directoryClasses = null;
         ClassDirectoryCount.Text = "";
@@ -136,6 +138,11 @@ public sealed partial class MainWindow
                 }).ToArray();
             }
             _directoryClasses = rooms;
+            if (rooms.FirstOrDefault()?.DeviceOverviewFailedPage is { } page)
+            {
+                DevicePageNotice.Text = $"设备第 {page} 页读取失败。班级可用，请刷新目录重试。";
+                DevicePageNotice.IsVisible = true;
+            }
             // Class and search controls already show the authoritative names and IDs. Keep their focus,
             // selection and query as the optional device section settles.
             if (_classroom is not { } selected || rooms.FirstOrDefault(room => room.Id == selected.Id && room.TermId == selected.TermId) is not { } settled)

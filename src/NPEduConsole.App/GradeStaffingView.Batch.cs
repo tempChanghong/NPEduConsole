@@ -26,7 +26,7 @@ public sealed partial class GradeStaffingView
 
     private async void OpenBatch(object? sender, RoutedEventArgs e)
     {
-        if (_busy || _ended || _basket.Entries.Count == 0) return;
+        if (_busy || _ended || _checking || _basket.Entries.Count == 0) return;
         _receipt = false;
         MatrixBody.IsVisible = false;
         BatchBody.IsVisible = true;
@@ -53,9 +53,10 @@ public sealed partial class GradeStaffingView
 
     private async Task CheckAsync(bool save)
     {
-        if (_ended || _checking || _receipt || _basket.Term is not { } term || _basket.Entries.Count == 0) return;
+        if (_ended || _checking || !BatchBody.IsVisible || _receipt || _basket.Term is not { } term || _basket.Entries.Count == 0) return;
         bool firstSubmission = save && _basket.Pending is null;
         if (save && (!SupportsTeachingBatches || (firstSubmission ? !CanSave : !_retryAllowed))) return;
+        bool restoreFocus = BatchBody.IsKeyboardFocusWithin;
         _retryAllowed = false;
         var items = _basket.Entries.Select(entry => entry.Item).ToArray();
         bool drawn = false;
@@ -168,6 +169,8 @@ public sealed partial class GradeStaffingView
                 BatchSummary.Text = _receipt ? "返回任课表查看最新安排" : _basket.Pending is { } retry ? $"原编号  {retry.Id}"
                     : "草稿仅在本次登录中保留";
                 UpdateBatchButton();
+                if (restoreFocus && BatchBody.IsEffectivelyVisible && !BatchBody.IsKeyboardFocusWithin)
+                    (_receipt ? BatchBack : BatchReview).Focus(NavigationMethod.Tab);
             }
         }
     }
@@ -253,9 +256,13 @@ public sealed partial class GradeStaffingView
     private async void RemoveEntry(object? sender, RoutedEventArgs e)
     {
         if (_checking || _ended || _basket.Pending is not null || sender is not Button { Tag: BatchEntry entry }) return;
-        _basket.Entries.Remove(entry);
+        if (!_basket.Entries.Remove(entry)) return;
         _review = null;
         if (_basket.Entries.Count == 0) await ReturnToMatrixAsync();
-        else await CheckAsync(false);
+        else
+        {
+            await CheckAsync(false);
+            if (!_ended && BatchReview.IsEffectivelyVisible) BatchReview.Focus(NavigationMethod.Tab);
+        }
     }
 }

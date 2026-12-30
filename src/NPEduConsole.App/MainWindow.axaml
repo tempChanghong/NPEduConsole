@@ -219,7 +219,7 @@
               <Button x:Name="ScopeDetailsButton" Grid.Column="1" Classes="chrome" MinHeight="32" MinWidth="32" Padding="6,2" HorizontalContentAlignment="Stretch"
                       WindowDecorationProperties.ElementRole="User" AutomationProperties.Name="查看学校、学期和登录身份" ToolTip.Tip="查看学校、学期和登录身份">
                 <Grid ColumnDefinitions="*,Auto">
-                  <TextBlock x:Name="ShellTermName" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="ShellTermName" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                   <Path Grid.Column="1" Margin="6,0,2,0" Data="M1 1 L5 5 L9 1" Stroke="{DynamicResource MutedBrush}"
                         StrokeThickness="1.4" VerticalAlignment="Center"/>
                 </Grid>
@@ -228,7 +228,7 @@
                     <StackPanel Width="300" Spacing="6">
                       <TextBlock Text="当前学校" Classes="muted"/>
                       <TextBlock x:Name="ScopeSchool" Classes="label" TextWrapping="Wrap"/>
-                      <TextBlock x:Name="ScopeTerm" Text="{Binding #ShellTermName.Text}" TextWrapping="Wrap"/>
+                      <TextBlock x:Name="ScopeTerm" TextWrapping="Wrap"/>
                       <TextBlock Text="登录账号" Classes="muted" Margin="0,6,0,0"/>
                       <TextBlock x:Name="ScopeAccount" Text="{Binding #AccountName.Text}" TextWrapping="Wrap"/>
                     </StackPanel>
@@ -396,6 +396,8 @@
                           Click="OpenClassCreationClicked" IsEnabled="False" />
                 </Grid>
                 <StackPanel Grid.Row="3" Spacing="6">
+                  <TextBlock x:Name="DevicePageNotice" TextWrapping="Wrap" IsVisible="False"
+                             FontSize="{x:Static local:ConsoleType.Caption}" AutomationProperties.LiveSetting="Polite" />
                   <ComboBox x:Name="DirectoryGrade" HorizontalAlignment="Stretch" IsVisible="False" MinHeight="34"
                             AutomationProperties.Name="按年级筛选班级" SelectionChanged="DirectoryGradeChanged"/>
                   <TextBox x:Name="ClassSearch" Classes="search-field" PlaceholderText="搜索班级" ToolTip.Tip="输入班名、年级或代码" MinHeight="36"

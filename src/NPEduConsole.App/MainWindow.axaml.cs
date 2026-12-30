@@ -282,7 +282,7 @@ public sealed partial class MainWindow : Window
     }
 
     private async Task<bool> LoadSchoolAsync(School? school, string? restoredClass = null,
-        DeviceSelection? restoredDevice = null, bool selectDefaultDevice = true, bool requireDeviceEvidence = false, IReadOnlyList<Classroom>? verifiedRooms = null)
+        DeviceSelection? restoredDevice = null, bool selectDefaultDevice = true, bool requireDeviceEvidence = false, ClassroomDirectory? verifiedDirectory = null)
     {
         if (_client is not { } client) return false;
         using var request = StartRequest();
@@ -320,7 +320,8 @@ public sealed partial class MainWindow : Window
             return false;
         }
 
-        if (!inactiveOnly && verifiedRooms is null) SetSearchRooms([], "正在读取该学校的班级和大屏。");
+        if (inactiveOnly) SetSearchRooms([], "仅显示已停用班级。请切回启用班级后查找大屏。");
+        else if (verifiedDirectory is null) SetSearchRooms([], "正在读取该学校的班级和大屏。");
         WorkspaceProgress.IsVisible = true;
         SetWorkspaceMessage("正在读取该学校的班级…");
         Classroom? selected = null;
@@ -331,7 +332,7 @@ public sealed partial class MainWindow : Window
             IReadOnlyList<Classroom> rooms = inactiveOnly
                 ? (await client.GetInactiveCurrentClassesAsync(school.Id, request.Token)).Select(row =>
                     new Classroom(row.Id, row.Name, row.GradeName, []) { TermId = row.TermId, Code = row.Code, IsActive = false }).ToArray()
-                : verifiedRooms ?? (directory = await client.GetClassroomDirectoryAsync(school.Id, request.Token)).Rooms;
+                : (directory = verifiedDirectory ?? await client.GetClassroomDirectoryAsync(school.Id, request.Token)).Rooms;
             if (!IsCurrent(request)) return false;
             var termId = directory?.TermId ?? rooms.FirstOrDefault()?.TermId;
             bool termChanged = _directoryTermId != termId;
@@ -420,6 +421,7 @@ public sealed partial class MainWindow : Window
         SetWorkspaceMessage(room.Screens.Count > 0 || room.CanPrepareFirstScreen ? "" : room.HasInactiveScreens
             ? "本班有停用的大屏记录，请核对原有大屏。" : room.DeviceOverviewPending
                 ? "本班尚无已登记大屏，正在核对设备状态。"
+                : room.DeviceOverviewFailedPage is not null ? "设备目录不完整，请刷新班级后再办理首次接入。"
                 : "本班暂无可用大屏。可刷新班级，核对当前大屏状态。");
 
     private Task SelectPreferredClassroomDeviceAsync(DeviceSelection? restoredDevice, bool userRefresh, bool selectDefaultDevice)
@@ -505,7 +507,9 @@ public sealed partial class MainWindow : Window
         }
         if (screen.DeviceOverviewUnavailable)
         {
-            list.Children.Add(new TextBlock { Text = screen.DeviceOverviewPending ? "正在读取设备状态…" : "设备状态暂不可用", Classes = { "muted" } });
+            list.Children.Add(new TextBlock { Text = screen.DeviceOverviewPending ? "正在读取设备状态…" :
+                _classroom?.DeviceOverviewFailedPage is { } page ? $"设备状态暂不可用 · 第 {page} 页读取失败，请刷新重试。" : "设备状态暂不可用，请刷新核对绑定。",
+                TextWrapping = TextWrapping.Wrap, Classes = { "muted" } });
             return;
         }
         if (screen.Devices.Count == 0)

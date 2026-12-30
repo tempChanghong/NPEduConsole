@@ -47,7 +47,9 @@ public sealed partial class MainWindow
         Workspace.Classes.Set("tall", size.Height >= 560);
         Workspace.Classes.Set("condensed", size.Width < 1150);
         Workspace.ColumnDefinitions[0].Width = new GridLength(compact ? 61 : rail ? 76 : 184);
-        ShellBrand.IsVisible = size.Width >= 950;
+        ShellBrand.IsVisible = size.Width >= 1000;
+        SchoolPicker.MaxWidth = size.Width < 800 ? 166 : 218;
+        LayoutTermCaption(size.Width);
         ToggleNavigation.IsVisible = !compact;
         var hint = rail ? "展开导航" : "收起导航";
         ToolTip.SetTip(ToggleNavigation, hint);
@@ -135,6 +137,7 @@ public sealed partial class MainWindow
         SchoolOverviewPanel.IsVisible = scoped && !academicPage && _showSchoolOverview;
         UpdateFirstClassSetup();
         ScopeSchool.Text = SchoolLabel(_school);
+        UpdateScopeDescription();
         SchoolAuditWorkspace.IsVisible = scoped && !academicPage && _showSchoolAudit;
         ClassWorkspaceLayout.IsVisible = scoped && !academicPage && _page is ShellPage.Classes or ShellPage.Screen;
         DeviceDirectory.IsVisible = scoped && !academicPage && _page == ShellPage.Devices;
@@ -259,10 +262,32 @@ public sealed partial class MainWindow
             _firstClassSetup = null;
         UpdateFirstClassSetup();
         if (_page == ShellPage.Classes && !_showClassStudy) UpdateClassContext();
-        ShellTermName.Text = snapshot?.Term?.Name ?? (snapshot is not null ? "暂无启用学期" :
-            _school is null ? "登录身份" : "学期待核对");
+        SetTermCaption(snapshot?.Term?.Name ?? (snapshot is not null ? "暂无启用学期" :
+            _school is null ? "登录身份" : "学期待核对"));
         DeviceDirectory.SetSnapshot(snapshot, status);
         UpdateScreenEvidence();
+    }
+
+    private void SetTermCaption(string term)
+    {
+        ScopeTerm.Text = term;
+        LayoutTermCaption(Workspace.Bounds.Width);
+        UpdateScopeDescription();
+    }
+
+    private void LayoutTermCaption(double width)
+    {
+        var text = ScopeTerm.Text ?? "";
+        int year = text.IndexOf("学年", StringComparison.Ordinal);
+        ShellTermName.Text = width is > 0 and < 800 && year > 0 && year + 2 < text.Length
+            ? text[..(year + 2)] + "\n" + text[(year + 2)..].TrimStart() : text;
+    }
+
+    private void UpdateScopeDescription()
+    {
+        var description = $"{ScopeSchool.Text} · {ScopeTerm.Text}";
+        AutomationProperties.SetName(ScopeDetailsButton, $"查看学校、学期和登录身份 · {description}");
+        ToolTip.SetTip(ScopeDetailsButton, description);
     }
 
     private void SetSearchRooms(IReadOnlyList<Classroom> rooms, string message)
@@ -460,7 +485,9 @@ public sealed partial class MainWindow
         ScreenBrowserEvidence.Content = row?.Banjian ?? DeviceEvidence.Unknown;
         ScreenEvidenceTime.Text = DeviceDirectory.EvidenceStatus(row is not null);
         bool deviceKnown = !screen.DeviceOverviewUnavailable;
-        ScreenBindingState.Text = !deviceKnown ? "待核对" : screen.Devices.Count == 0 ? "暂无绑定设备" : $"已绑定 {screen.Devices.Count} 台设备";
+        ScreenBindingState.Text = screen.DeviceOverviewPending ? "正在读取设备状态…" :
+            room.DeviceOverviewFailedPage is { } page ? $"设备第 {page} 页读取失败，请刷新" :
+            !deviceKnown ? "绑定待核对" : screen.Devices.Count == 0 ? "暂无绑定设备" : $"已绑定 {screen.Devices.Count} 台设备";
         ScreenEmblem.Classes.Set("attention", row?.Attention == true);
         ScreenEmblem.Classes.Set("pending", row?.Pending == true);
         bool pairing = row?.Native.State is "AWAITING_PAIRING" or "REPAIR_REQUIRED";
@@ -568,12 +595,17 @@ public sealed partial class MainWindow
         }
         try
         {
+            if (source == ShellPage.Screen && EditingScreen)
+            {
+                NavigationError("请先完成或关闭当前大屏的编辑，再切换大屏。");
+                return;
+            }
             // Read first, so a stale binding or revoked grant cannot select another class or clear the source filters.
             using var request = StartRequest();
-            IReadOnlyList<Classroom> rooms;
+            ClassroomDirectory directory;
             try
             {
-                rooms = await client.GetClassroomsAsync(school.Id, request.Token);
+                directory = await client.GetClassroomDirectoryAsync(school.Id, request.Token);
                 if (!IsCurrent(request) || !Current()) return;
             }
             catch (OperationCanceledException) when (request.IsCancellationRequested) { return; }
@@ -582,7 +614,7 @@ public sealed partial class MainWindow
                 if (!IsCurrent(request) || !Current() || ReturnToLoginIfExpired(error)) return;
                 if (error is ConsoleApiException { StatusCode: 403, Code: "SCHOOL_ADMIN_REQUIRED" } denied)
                     AcademicScopeUnavailable(denied, client, school);
-                else NavigationError("班级目录读取失败，请刷新后重试。");
+                else NavigationError(error is ConsoleApiException { StatusCode: 409 } ? error.Message : "班级目录读取失败，请刷新后重试。");
                 return;
             }
             finally { FinishRequest(request); }
@@ -591,7 +623,7 @@ public sealed partial class MainWindow
                 NavigationError("请先完成或关闭当前大屏的编辑，再切换大屏。");
                 return;
             }
-            if (rooms.Count(room => room.Id == classId && room.TermId == termId &&
+            if (directory.Rooms.Count(room => room.Id == classId && room.TermId == termId &&
                 (screenId is null || room.Screens.Count(screen => screen.Id == screenId) == 1)) != 1)
             {
                 NavigationError("班级、大屏或启用学期已变化，请刷新后重新查找。");
@@ -605,7 +637,7 @@ public sealed partial class MainWindow
                 if (!Current()) return;
             }
             SetInactiveClassesFilter(false);
-            await LoadSchoolAsync(school, classId, selectDefaultDevice: false, verifiedRooms: rooms);
+            await LoadSchoolAsync(school, classId, selectDefaultDevice: false, verifiedDirectory: directory);
             if (!Current() || _classroom?.Id != classId || _classroom.TermId != termId ||
                 (screenId is not null && !_overviewScreenCards.ContainsKey(screenId))) return;
             if (fromSearch && source == ShellPage.Devices) DeviceDirectory.ForgetPosition();

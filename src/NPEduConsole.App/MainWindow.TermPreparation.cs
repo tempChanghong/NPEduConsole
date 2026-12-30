@@ -23,7 +23,7 @@ public sealed partial class MainWindow
             SessionExpired = error => AcademicScopeUnavailable(error, client, school),
             ActiveTermRead = active =>
             {
-                if (_client == client && _school == school) ShellTermName.Text = active?.Name ?? "暂无启用学期";
+                if (_client == client && _school == school) SetTermCaption(active?.Name ?? "暂无启用学期");
             },
             OpenPlacement = (termId, bindingId, round) => ShowTermScreenPlacementAsync(client, school, termId, bindingId, round, "返回回执"),
             OpenOrganizationImport = initialDraftCheck is null ? term => ShowOrganizationImportAsync(client, school, term.Id, term.Status == "ARCHIVED") : null,

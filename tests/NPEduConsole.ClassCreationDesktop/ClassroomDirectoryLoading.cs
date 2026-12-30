@@ -15,14 +15,19 @@ using NPEduConsole.Core;
 
 internal static partial class Program
 {
-    private static int CheckClassroomDirectoryLoading()
+    private static int CheckClassroomDirectoryLoading(bool benchmark = false)
     {
         AppBuilder.Configure<ConsoleApplication>().UseHeadless(new AvaloniaHeadlessPlatformOptions()).SetupWithoutStarting();
-        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var end = new CancellationTokenSource(TimeSpan.FromSeconds(benchmark ? 90 : 25));
         int result = 1;
         Dispatcher.UIThread.Post(async () =>
         {
-            try { await ExerciseClassroomDirectoryAsync(end.Token); result = 0; }
+            try
+            {
+                if (benchmark) await BenchmarkClassroomDirectoryAsync(end.Token);
+                else await ExerciseClassroomDirectoryAsync(end.Token);
+                result = 0;
+            }
             catch (Exception error) { Console.Error.WriteLine(error); }
             finally { await end.CancelAsync(); }
         });
@@ -51,6 +56,9 @@ internal static partial class Program
         var denied = new DeviceDirectoryGate();
         var gates = new[] { outage, wrongBinding, current, handover, oldSchool, oldTerm, oldLogin, denied };
         int firstReads = 0;
+        int scenario = 0;
+        var pageTwo = new DeviceDirectoryGate();
+        var aborted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, 0));
@@ -72,12 +80,18 @@ internal static partial class Program
                 }
             }
         }));
-        service.MapGet("/api/v2/me/schools", () => Payload(new[]
+        service.MapGet("/api/v2/me/schools", () => Volatile.Read(ref scenario) switch
         {
-            new { role = "OWNER", school = SchoolRow(first, Volatile.Read(ref revision)) },
-            new { role = "OWNER", school = SchoolRow(second, 1) }
-        }));
-        service.MapGet("/api/v2/admin/schools/{school}/classroom-screens", (string school) => Payload(new[]
+            4 => Payload(Array.Empty<object>()),
+            5 => Results.StatusCode(401),
+            _ => Payload(new[]
+            {
+                new { role = "OWNER", school = SchoolRow(first, Volatile.Read(ref revision)) },
+                new { role = "OWNER", school = SchoolRow(second, 1) }
+            })
+        });
+        service.MapGet("/api/v2/admin/schools/{school}/classroom-screens", (string school) =>
+            Volatile.Read(ref scenario) >= 4 ? Results.StatusCode(503) : Payload(new[]
         {
             new { id = Binding(school), schoolId = school, administrativeClassId = school + "-class", name = school + " 前屏",
                 isActive = true, npepBindingRevision = 4 }
@@ -93,9 +107,32 @@ internal static partial class Program
         }));
         service.MapGet("/api/v2/npep/schools/{school}/device-overview", async (HttpContext ctx, string school) =>
         {
+            int mode = Volatile.Read(ref scenario);
+            if (school == second && mode != 0)
+            {
+                bool next = ctx.Request.Query.ContainsKey("cursor");
+                if (next && mode == 1)
+                {
+                    pageTwo.Started.TrySetResult();
+                    await pageTwo.Released.Task.WaitAsync(token);
+                    return Results.StatusCode(503);
+                }
+                return Results.Json(new
+                {
+                    protocolVersion = "0.1", requestId = ctx.Request.Headers["X-Request-Id"].ToString(),
+                    serverTime = DateTimeOffset.UtcNow, data = new
+                    {
+                        items = new[] { new { deviceId = native, schoolId = school, administrativeClassId = school + "-class",
+                            screenBindingId = Binding(school), bindingRevision = 4, bindingChanged = mode == 3,
+                            deviceName = "未核实终端", state = "ACTIVE", connectivity = "ONLINE", lastSeenAt = DateTimeOffset.UtcNow } },
+                        nextCursor = mode == 3 ? null : native
+                    }
+                });
+            }
             int index = school == first ? Interlocked.Increment(ref firstReads) - 1 : -1;
             if (index >= 0 && index < gates.Length)
             {
+                if (gates[index] == oldSchool) ctx.RequestAborted.Register(() => aborted.TrySetResult());
                 gates[index].Started.TrySetResult();
                 await gates[index].Released.Task;
             }
@@ -193,10 +230,55 @@ internal static partial class Program
             await ChangeSchool(b);
             await OpenClassPage();
             ChooseClass(second);
+            await aborted.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
             oldSchool.Released.TrySetResult();
             await WaitFor(() => ScreenText().Contains("dir-b 终端"), "second school did not receive its device evidence");
             Check(!ScreenText().Contains("dir-a 终端") && search.Results.All(row => row.ClassId.StartsWith(second, StringComparison.Ordinal)),
                 "late old-school response leaked into the new school");
+
+            Volatile.Write(ref scenario, 1);
+            var navigate = (Task)type.GetMethod("OpenShellTargetAsync", hidden)!.Invoke(window,
+                [second + "-class", null, second + "-1", true, null])!;
+            await pageTwo.Started.Task.WaitAsync(token);
+            await navigate.WaitAsync(TimeSpan.FromSeconds(2), token);
+            Check(classes.IsEffectivelyEnabled && classes.SelectedItem is Classroom { Id: "dir-b-class" } &&
+                ScreenText().Contains("正在读取设备状态") && !ScreenText().Contains("未核实终端"),
+                "search navigation must not wait for page two or expose first-page devices");
+            pageTwo.Released.TrySetResult();
+            var warning = Find<TextBlock>(window, "DevicePageNotice");
+            await WaitFor(() => warning.IsVisible && ScreenText().Contains("第 2 页"), "page-two failure is explicit");
+            Check(!ScreenText().Contains("未核实终端") && !ScreenText().Contains("暂无有效绑定") &&
+                !screenCards.GetLogicalDescendants().OfType<Button>().Any(b => b.Content as string == "配置口令接入"),
+                "missing evidence must not authorize pairing or equipment actions");
+            var refresh = Find<Button>(window, "RefreshClassDirectoryButton");
+            Volatile.Write(ref scenario, 2);
+            Click(refresh);
+            await WaitFor(() => warning.IsVisible && ScreenText().Contains("第 2 页"), "repeated cursor invalidates snapshot");
+            Volatile.Write(ref scenario, 3);
+            Click(refresh);
+            await WaitFor(() => !warning.IsVisible && ScreenText().Contains("绑定"), "changed binding is not a vacant device");
+            Check(ScreenText().Contains("设备状态暂不可用"), "changed binding must be explicit");
+            Volatile.Write(ref scenario, 0);
+            Click(refresh);
+            await WaitFor(() => ScreenText().Contains("dir-b 终端") && !warning.IsVisible, "refresh restores verified devices");
+            Console.WriteLine("PASS canceled stale lookup, delayed second page, partial failure, cursor loop, changed binding and retry.");
+
+            foreach (int failure in new[] { 4, 5 })
+            {
+                Volatile.Write(ref scenario, failure);
+                try
+                {
+                    await client.GetClassroomDirectoryAsync(second, token);
+                    throw new InvalidOperationException("grant loss must invalidate directory");
+                }
+                catch (ConsoleApiException error)
+                {
+                    Check(failure == 4 ? error is { StatusCode: 403, Code: "SCHOOL_ADMIN_REQUIRED" } : error.StatusCode == 401,
+                        "screen registration 503 cannot hide concurrent loss of membership or login");
+                }
+            }
+            Volatile.Write(ref scenario, 0);
+            Console.WriteLine("PASS grant loss and login expiry take priority over registration outage.");
 
             await ChangeSchool(a);
             await oldTerm.Started.Task.WaitAsync(token);
@@ -231,6 +313,7 @@ internal static partial class Program
         }
         finally
         {
+            pageTwo.Released.TrySetResult();
             foreach (var gate in gates) gate.Released.TrySetResult();
             type.GetField("_client", hidden)!.SetValue(window, null);
             window.Close();

@@ -22,6 +22,8 @@ internal static partial class Program
     {
         if (args is ["--browser-login-recovery" or "--browser-discovery-recovery"])
             return CheckBrowserLoginRecovery(discovery: args[0] == "--browser-discovery-recovery");
+        if (args is ["--classroom-directory-benchmark"])
+            return CheckClassroomDirectoryLoading(benchmark: true);
         if (args is ["--classroom-directory-loading"])
             return CheckClassroomDirectoryLoading();
         if (args is ["--shell-input-recovery"])
