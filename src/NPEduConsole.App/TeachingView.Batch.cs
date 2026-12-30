@@ -41,6 +41,7 @@ internal sealed class TeachingBasket
     {
         if (Pending is not null) return "上次保存的结果尚未确认。请先返回任课表核对。";
         if (Entries.Count > 0 && Term != term) return "草稿属于其他学期。请先返回任课表处理原草稿。";
+        if (entries.Length == 0 || !entries.Any(entry => entry.Item.ClassId == origin)) return "请选择当前班级后再加入草稿。";
         var peers = entries.Where(e => e.Item.ClassId != origin && Find(term, e.Item.ClassId, e.Item.SubjectId) is not null).ToArray();
         if (peers.Length > 0) return $"{peers[0].Room}已有这门课的草稿，请取消勾选后单独修改。";
         var original = Find(term, origin, entries[0].Item.SubjectId);

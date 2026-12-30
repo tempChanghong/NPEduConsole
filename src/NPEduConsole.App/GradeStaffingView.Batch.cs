@@ -13,7 +13,7 @@ public sealed partial class GradeStaffingView
 {
     private readonly TeachingBasket _basket = null!;
     private TeachingBatchReview? _review;
-    private bool _checking, _receipt;
+    private bool _checking, _receipt, _retryAllowed;
     internal string? TermLabel { get; private set; }
     internal bool CanClose() => !_checking;
 
@@ -35,7 +35,9 @@ public sealed partial class GradeStaffingView
         await CheckAsync(false);
     }
 
-    private async void BackToMatrix(object? sender, RoutedEventArgs e)
+    private async void BackToMatrix(object? sender, RoutedEventArgs e) => await ReturnToMatrixAsync();
+
+    private async Task ReturnToMatrixAsync()
     {
         if (_checking || _ended) return;
         BatchBody.IsVisible = false;
@@ -52,7 +54,9 @@ public sealed partial class GradeStaffingView
     private async Task CheckAsync(bool save)
     {
         if (_ended || _checking || _receipt || _basket.Term is not { } term || _basket.Entries.Count == 0) return;
-        if (save && _basket.Pending is null && !CanSave) return;
+        bool firstSubmission = save && _basket.Pending is null;
+        if (save && (!SupportsTeachingBatches || (firstSubmission ? !CanSave : !_retryAllowed))) return;
+        _retryAllowed = false;
         var items = _basket.Entries.Select(entry => entry.Item).ToArray();
         bool drawn = false;
         if (save) _basket.Pending ??= new(Guid.NewGuid(), items, _review!);
@@ -73,8 +77,18 @@ public sealed partial class GradeStaffingView
                         result = await _client.SaveTeachingBatchAsync(_school.Id, term, pending.Items, pending.Review,
                             pending.Id, _lifetime.Token);
                     }
+                    catch (ConsoleApiException error) when (
+                        firstSubmission && error.StatusCode is 400 or 404 or 405 or 426 or 429 ||
+                        error is { StatusCode: 422, Code: "TEACHING_DRAFT_INVALID" } or
+                            { StatusCode: 409, Code: "TEACHING_TERM_CHANGED" or "TEACHING_CLASS_CHANGED" or "TEACHING_SUBJECT_CHANGED" })
+                    {
+                        // A rejected POST is distinct from an unavailable receipt lookup.
+                        _basket.Pending = null;
+                        _review = null;
+                        throw;
+                    }
                     catch (Exception error) when (!_ended && error is HttpRequestException or OperationCanceledException
-                        or ConsoleApiException { StatusCode: 0 or >= 500 }) { }
+                        or ConsoleApiException { StatusCode: 0 or 408 or >= 500 }) { }
                 }
                 if (result is null && !_ended)
                 {
@@ -83,7 +97,9 @@ public sealed partial class GradeStaffingView
                         pending.Id, _lifetime.Token);
                     if (result is null)
                     {
-                        BatchNotice.Text = "暂未查到回执。按原编号重试会取回回执，或在安排未变化时完成保存。";
+                        _retryAllowed = SupportsTeachingBatches;
+                        BatchNotice.Text = _retryAllowed ? "暂未查到回执。按原编号重试会取回回执，或在安排未变化时完成保存。"
+                            : "暂未查到回执。当前服务器不支持跨班保存，请稍后再查询。";
                         return;
                     }
                 }
@@ -110,6 +126,11 @@ public sealed partial class GradeStaffingView
             else
             {
                 _review = null;
+                if (!SupportsTeachingBatches)
+                {
+                    BatchNotice.Text = "当前服务器不支持跨班保存。可返回班级详情，逐班办理。";
+                    return;
+                }
                 var review = await _client.ReviewTeachingBatchAsync(_school.Id, term, items, _lifetime.Token);
                 if (_ended) return;
                 _review = review;
@@ -126,12 +147,8 @@ public sealed partial class GradeStaffingView
         catch (Exception error) when (error is ConsoleApiException or HttpRequestException or OperationCanceledException)
         {
             if (_ended) return;
-            if (error is ConsoleApiException { StatusCode: 409 or 422 } conflict && conflict.Code != "TEACHING_BATCH_MISMATCH")
-            {
-                _basket.Pending = null;
-                _review = null;
-            }
-            BatchNotice.Text = _basket.Pending is not null ? "保存结果尚未确认。请按原编号重试，勿另行提交。"
+            BatchNotice.Text = error is ConsoleApiException { Code: "TEACHING_BATCH_MISMATCH" } mismatch ? mismatch.Message
+                : _basket.Pending is not null ? "保存结果尚未确认。请查询原回执，勿另行提交。"
                 : error is ConsoleApiException { StatusCode: 404 or 405 or 426 } ? "当前服务器不支持跨班保存。可返回班级详情，逐班办理。"
                 : error is ConsoleApiException api ? api.Message : "暂时无法读取任课，请重新核对。";
         }
@@ -145,8 +162,8 @@ public sealed partial class GradeStaffingView
                 BatchReview.IsEnabled = true;
                 BatchReview.IsVisible = !_receipt;
                 BatchReview.Content = _basket.Pending is null ? "重新核对" : "查询回执";
-                BatchSave.IsVisible = !_receipt;
-                BatchSave.IsEnabled = _basket.Pending is not null || CanSave;
+                BatchSave.IsVisible = !_receipt && (_basket.Pending is null || _retryAllowed);
+                BatchSave.IsEnabled = _basket.Pending is not null ? _retryAllowed : CanSave;
                 BatchSave.Content = _basket.Pending is not null ? "按原编号重试" : "确认保存";
                 BatchSummary.Text = _receipt ? "返回任课表查看最新安排" : _basket.Pending is { } retry ? $"原编号  {retry.Id}"
                     : "草稿仅在本次登录中保留";
@@ -213,7 +230,7 @@ public sealed partial class GradeStaffingView
                     button.Click += handler;
                     actions.Children.Add(button);
                 }
-                if (_term == _basket.Term) Action("修改", EditEntry);
+                if (SupportsTeachingBatches && _term == _basket.Term) Action("修改", EditEntry);
                 Action("移除", RemoveEntry);
             }
             var line = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Child = grid };
@@ -224,11 +241,12 @@ public sealed partial class GradeStaffingView
 
     private async void EditEntry(object? sender, RoutedEventArgs e)
     {
-        if (_checking || _ended || _basket.Pending is not null || sender is not Button { Tag: BatchEntry entry } ||
+        if (!SupportsTeachingBatches || _checking || _ended || _basket.Pending is not null || sender is not Button { Tag: BatchEntry entry } ||
             _term != _basket.Term || _term is null || OpenItem is null) return;
         _review = null;
         var item = entry.Item;
         await OpenItem(new(Target.Subject, item.ClassId, item.SubjectId, entry.Subject, entry.Room), _term, item.GradeId);
+        _basket.ReviewOnReturn = false;
         if (!_ended && IsEffectivelyVisible) await CheckAsync(false);
     }
 
@@ -237,7 +255,7 @@ public sealed partial class GradeStaffingView
         if (_checking || _ended || _basket.Pending is not null || sender is not Button { Tag: BatchEntry entry }) return;
         _basket.Entries.Remove(entry);
         _review = null;
-        if (_basket.Entries.Count == 0) BackToMatrix(this, e);
+        if (_basket.Entries.Count == 0) await ReturnToMatrixAsync();
         else await CheckAsync(false);
     }
 }

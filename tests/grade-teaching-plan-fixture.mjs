@@ -81,8 +81,9 @@ export async function verifyGradeTeachingPlan({prisma, origin, fixture, director
       return;
     }
     if (step === 'batch-saved') {
-      assert.equal(batchPosts, 3);
-      assert.equal(batchReads, 1);
+      assert.equal(batchPosts, 4);
+      assert.equal(batchReads, 3);
+      assert.equal(missingId, batchReceipt);
       assert.ok(batchReceipt);
       assert.equal(await batchCount(), 2);
       for (const [room, subject] of [[seven, math], [batchRoom, physics]]) {
@@ -200,7 +201,7 @@ export async function verifyGradeTeachingPlan({prisma, origin, fixture, director
     } finally { await page.close(); }
   }
 
-  let batchPosts = 0, batchReads = 0, batchReceipt;
+  let batchPosts = 0, batchReads = 0, batchReceipt, missingId;
   const batchCount = () => prisma.teachingAssignment.count({where: {accountId: batchTeacher.id, isActive: true}});
   const backend = new URL(origin);
   const relay = createServer(async (req, res) => {
@@ -209,13 +210,25 @@ export async function verifyGradeTeachingPlan({prisma, origin, fixture, director
       catch (error) { console.error(error); res.writeHead(500).end(); }
       return;
     }
-    if (req.method === 'GET' && req.url === schoolPath + '/current-term/teaching-batches/receipts/' + batchReceipt &&
-        ++batchReads === 1) {
-      res.writeHead(503).end();
+    const batchPath = schoolPath + '/current-term/teaching-batches';
+    if (req.method === 'GET' && req.url.startsWith(batchPath + '/receipts/')) {
+      batchReads++;
+      if (batchReads === 1) missingId = req.url.split('/').at(-1);
+      if (batchReads === 2) {
+        // A proxy error during receipt lookup must never unlock another POST.
+        res.writeHead(404).end();
+        return;
+      }
+    }
+    const batch = req.method === 'POST' && req.url === batchPath;
+    if (batch) batchPosts++;
+    if (batch && (batchPosts === 1 || batchPosts === 3)) {
+      // First reject the new request, then simulate a dropped write before KV.
+      req.resume();
+      res.writeHead(batchPosts === 1 ? 426 : 503).end();
       return;
     }
-    const batch = req.method === 'POST' && req.url === schoolPath + '/current-term/teaching-batches';
-    if (batch && ++batchPosts === 1) {
+    if (batch && batchPosts === 2) {
       await prisma.workspaceMember.create({data: {workspaceId: batchRoom.id, accountId: batchTeacher.id, role: 'ASSISTANT'}});
     }
     const save = req.method === 'POST' && req.url === planPath;

@@ -27,7 +27,11 @@ public sealed partial class ConsoleClient
         {
             var row = rows[i];
             if (row is null || row.ClassId != items[i].ClassId || row.SubjectId != items[i].SubjectId ||
-                row.Version?.Length != 64 || row.Assignments is null || row.Message is null ||
+                row.Version?.Length != 64 || !row.Version.All(char.IsAsciiHexDigitLower) ||
+                string.IsNullOrWhiteSpace(row.ClassName) || string.IsNullOrWhiteSpace(row.SubjectName) || row.Message is null ||
+                row.Assignments is null || row.Assignments.Any(a => a is null || string.IsNullOrWhiteSpace(a.Id) ||
+                    string.IsNullOrWhiteSpace(a.AccountId) || a.Position is not ("PRIMARY" or "CO_TEACHER")) ||
+                row.Changed && (items[i].Action == "ASSIGN" ? "ADD" : items[i].Action) != row.State ||
                 !row.Blocked && !row.Changed && row.State is not ("UNCHANGED" or "ALREADY_REMOVED")) throw InvalidResponse();
         }
     }
@@ -59,6 +63,7 @@ public sealed partial class ConsoleClient
     public async Task<TeachingBatchResult?> ReadTeachingBatchAsync(string school, string termId, TeachingBatchItem[] items,
         TeachingBatchReview review, Guid requestId, CancellationToken ct)
     {
+        CheckBatch(items, review.Rows);
         var session = CurrentSession;
         TeachingBatchResult reply;
         try

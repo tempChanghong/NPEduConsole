@@ -58,15 +58,25 @@ internal static partial class Program
         await Until(() => main.Bounds.Width <= 720 && save.IsEffectivelyVisible, "review at compact size");
         await Capture(main, output, "batch-compact");
         Click(save);
+        await Until(() => notice.Text?.Contains("不支持跨班保存") == true && !save.IsEnabled, "new submission rejected during downgrade");
+        Check(rows.GetVisualDescendants().OfType<Button>().Any(), "rejected POST restores editable draft");
+        var query = Find<Button>(matrix, "BatchReview");
+        Click(query);
+        await Until(() => save.IsEffectivelyEnabled, "review after server recovery");
+        Click(save);
         await Until(() => notice.Text?.Contains("整批未保存") == true && !save.IsEnabled, "stale batch blocked");
         await signal("batch-stale");
         await Capture(main, output, "batch-conflict");
         Click(Find<Button>(matrix, "BatchReview"));
         await Until(() => save.IsEffectivelyEnabled, "batch reviewed again");
         Click(save);
-        await Until(() => save.IsEffectivelyEnabled && save.Content?.ToString() == "按原编号重试", "unknown result preserves batch");
+        await Until(() => save.IsEffectivelyEnabled && save.Content?.ToString() == "按原编号重试", "typed absence allows replay");
         Check(!rows.GetVisualDescendants().OfType<Button>().Any(), "pending request is immutable");
         Click(save);
+        await Until(() => query.IsEffectivelyEnabled && query.Content?.ToString() == "查询回执" && !save.IsVisible,
+            "unavailable lookup permits only querying the original request");
+        Check(!rows.GetVisualDescendants().OfType<Button>().Any(), "unavailable lookup retains immutable pending draft");
+        Click(query);
         await Until(() => notice.Text?.Contains("回执编号") == true, "same submission confirmed");
         await signal("batch-saved");
         main.Width = 1160;
