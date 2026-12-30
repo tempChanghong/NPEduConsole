@@ -460,7 +460,7 @@ public sealed partial class MainWindow : Window
         Grid.SetColumn(replacement, 2);
         summary.Children.Add(replacement);
         list.Children.Add(summary);
-        var web = new Button { Content = "网页账号与值守", Classes = { "class-link" } };
+        var web = new Button { Content = "班笺账号", Classes = { "class-link" } };
         AutomationProperties.SetAutomationId(web, "ClassScreenDuty-" + screen.Id);
         web.Click += async (_, _) =>
         {

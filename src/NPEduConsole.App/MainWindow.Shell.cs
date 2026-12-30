@@ -456,7 +456,7 @@ public sealed partial class MainWindow
         OpenScreenFieldButton.IsEnabled = !screen.DeviceOverviewUnavailable && screen.Devices.Count > 0;
         OpenScreenReportsButton.IsEnabled = OpenScreenFieldButton.IsEnabled;
         ScreenNativeEvidence.Content = row?.Native ?? DeviceEvidence.Unknown;
-        ScreenBrowserEvidence.Content = row?.Browser ?? DeviceEvidence.Unknown;
+        ScreenBrowserEvidence.Content = row?.Banjian ?? DeviceEvidence.Unknown;
         ScreenEvidenceTime.Text = DeviceDirectory.EvidenceStatus(row is not null);
         bool deviceKnown = !screen.DeviceOverviewUnavailable;
         ScreenBindingState.Text = !deviceKnown ? "待核对" : screen.Devices.Count == 0 ? "暂无绑定设备" : $"已绑定 {screen.Devices.Count} 台设备";
@@ -464,7 +464,7 @@ public sealed partial class MainWindow
         ScreenEmblem.Classes.Set("pending", row?.Pending == true);
         bool pairing = row?.Native.State is "AWAITING_PAIRING" or "REPAIR_REQUIRED";
         OpenScreenApprovalButton.IsVisible = room.IsActive && deviceKnown && screen.Devices.Count == 0 && pairing;
-        OpenScreenDutyButton.Classes.Set("accent", !pairing && row?.Browser is { Pending: true } or { Attention: true } or { State: "NOT_APPLICABLE" });
+        OpenScreenDutyButton.Classes.Set("accent", !pairing && row?.Banjian.State == "NOT_CONFIGURED");
         ScreenNextStep.Text = row switch
         {
             null => "暂时无法核对接入记录，请刷新后再查看。",
@@ -472,10 +472,9 @@ public sealed partial class MainWindow
             _ when pairing && screen.Devices.Count > 0 => "接入记录与设备绑定不一致，请刷新核对。",
             _ when pairing => "现场已发起接入申请时，请核对这块大屏上显示的 8 位短码。",
             { Native.State: "AWAITING_REPORT" } => "等待 NPEduTools 首次上报。请在教室端确认学校、班级和大屏。",
-            { Browser.State: "OFFLINE" or "DEGRADED" } => "请检查这台大屏的网页是否保持登录，并核对最近的值守记录。",
-            { Browser.State: "NOT_APPLICABLE" } => "如需网页值守，请先核对这块大屏的值守账号。",
-            { Browser.State: "AWAITING_LOGIN" } => "请在教室大屏上登录网页值守账号。",
-            { Browser.State: "AWAITING_HEARTBEAT" } => "网页已登录，等待首次值守心跳。",
+            { Banjian.State: "NOT_CONFIGURED" } => "如需使用班笺，可在大屏账号中配置短账号和 PIN。",
+            { Banjian.State: "CONFIGURED" } => "已配置班笺账号，请在教室设备上登录班笺。",
+            { Banjian.State: "BOUND" } => "设备已绑定，暂无可核对的班笺登录记录。",
             { Unknown: true } => "部分接入记录待核对，请刷新后再查看。",
             _ => ""
         };

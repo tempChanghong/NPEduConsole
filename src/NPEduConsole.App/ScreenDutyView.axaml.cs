@@ -33,12 +33,12 @@ public sealed partial class ScreenDutyView : UserControl
     private ScreenDutyDetail? _detail;
     private ScreenDutyPreview? _preview;
     private ScreenDutyPlan? _plan;
-    private string? _bindingId, _action, _commandType, _commandId, _defaultClass;
+    private string? _bindingId, _action, _defaultClass;
     private string? _expectedTerm, _expectedClass;
     private Guid? _submittedHere;
     private InitialPinDelivery<int>? _delivery;
     private Control? _anchor;
-    private bool _closed, _busy, _writing, _unavailable, _commandsExpanded, _directoryView, _applyingScope, _directoryInitialized, _canRetry;
+    private bool _closed, _busy, _writing, _unavailable, _directoryView, _applyingScope, _directoryInitialized, _canRetry;
     public bool Changed { get; private set; }
     public ScreenDutyDetail? Detail => _detail;
     public ScreenDutyDetail? NativeTarget { get; private set; }
@@ -102,7 +102,7 @@ public sealed partial class ScreenDutyView : UserControl
                 if (OtherPending)
                 {
                     await ReadAsync();
-                    if (!_closed) Notice("本校还有其他大屏操作待核对。请返回「教室设备 → 大屏账号与值守」查原回执。");
+                    if (!_closed) Notice("本校还有其他大屏操作待核对。请返回「教室设备 → 班笺账号与接入」查原回执。");
                     return;
                 }
                 await VerifyAsync(unresolved);
@@ -245,7 +245,7 @@ public sealed partial class ScreenDutyView : UserControl
     {
         if (_detail is not { } row)
         {
-            DutyHeading.Text = _inactiveTermId is null ? "大屏账号与值守" : "本班停用大屏";
+            DutyHeading.Text = _inactiveTermId is null ? "班笺账号与接入" : "本班停用大屏";
             var room = _inactiveTermId is not null ? _catalog?.Rooms.FirstOrDefault(InScope) : null;
             DutyIdentity.Text = room is null ? _school.Name : $"{_school.Name} · {room.TermName} · {room} · 停用 {DutyRows.ItemCount} 台";
             return;
@@ -259,29 +259,17 @@ public sealed partial class ScreenDutyView : UserControl
         DutyBindingIdentity.Text = row.Id;
         DutyIdentity.Text = $"{_school.Name} · {row.Room.TermLabel} · {row.Room}" +
             (row.Active ? "" : " · 绑定停用");
-        BrowserDutyState.Text = row.BrowserState switch
-        {
-            "NEEDS_ACCOUNT" => "网页账号待配置",
-            "AWAITING_LOGIN" => "等待使用网页账号登录",
-            "AWAITING_HEARTBEAT" => "等待当前网页值守心跳",
-            "ONLINE" => "近期收到网页值守心跳",
-            "DEGRADED" => "网页值守需关注",
-            "OFFLINE" => "近期未收到网页值守心跳",
-            "DISABLED" when !row.Room.Active => "原学期或班级未启用，无法网页登录",
-            "DISABLED" => "网页值守已停用",
-            _ => "网页值守待核对"
-        };
+        var login = row.LoginEvidence;
+        BrowserDutyState.Text = !row.Room.Active ? "原学期或班级未启用" : !row.Active ? "大屏已停用" :
+            DeviceEvidence.LabelFor(login.State);
+        var historical = row.PreviousHeartbeatAt ?? row.HeartbeatAt;
         DutyBrowserHistoryText.Text = string.Join("\n", new[]
         {
-            row.FirstLoginAt is { } first ? $"本屏历史首次登录 {Time(first)}" : null,
-            row.PreviousHeartbeatAt is { } before ? $"变更前最后心跳 {Time(before)}" : null
+            row.FirstLoginAt is { } first ? $"历史首次登录 {Time(first)}" : null,
+            historical is { } before ? $"历史心跳 {Time(before)}" : null
         }.OfType<string>());
-        DutyBrowserHistory.IsVisible = row.FirstLoginAt is not null || row.PreviousHeartbeatAt is not null;
-        BrowserDutyEvidence.Text = $"账号 {row.LoginCode ?? "未配置"} · {(row.BrowserBound ? "已绑定浏览器" : "暂无浏览器绑定")}\n" +
-            $"当前凭据心跳 {Time(row.HeartbeatAt)}" +
-            $"\n待上传 {(row.PendingUploads?.ToString() ?? "待核对")} · " +
-            (row.SyncProblem ? "心跳报告同步异常" : row.HeartbeatAt is null || row.BrowserState == "UNKNOWN" ?
-                "同步待核对" : "心跳未报告同步异常");
+        DutyBrowserHistory.IsVisible = row.FirstLoginAt is not null || historical is not null;
+        BrowserDutyEvidence.Text = $"账号 {row.LoginCode ?? "未配置"}\n班笺登录记录 {Time(login.LastReportedAt)}";
         NativeDutyState.Text = !row.Room.Active ? "原班当前不能接入，请核对学期或安排新班" :
             !row.Active ? "整台大屏已停用" : row.NativeState switch
         {
@@ -300,57 +288,19 @@ public sealed partial class ScreenDutyView : UserControl
             _ => "当前配对有效上报"
         };
         NativeDutyEvidence.Text = $"当前配对记录 {Time(row.NativePairedAt)}\n{reportLabel} {Time(row.NativeReportedAt)}";
-        var chosen = row.Commands.FirstOrDefault(item => item.Id == _commandId);
-        DutyCommandPicked.IsVisible = _commandId is not null;
-        DutyCommandPicked.Text = chosen is null ? "本次指令尚未读到状态，请继续核对。" : $"本次指令 · {CommandLabel(chosen)}";
-        DutyCommandHistory.Children.Clear();
-        foreach (var command in row.Commands)
-            DutyCommandHistory.Children.Add(new TextBlock
-            {
-                Text = $"{CommandLabel(command)} · 下发 {Time(command.CreatedAt)} · 到期 {Time(command.ExpiresAt)}" +
-                    (command.AcknowledgedAt is not null ? $" · 回执 {Time(command.AcknowledgedAt)}" :
-                        command.DeliveredAt is not null ? $" · 送达 {Time(command.DeliveredAt)}" : ""),
-                Classes = {"muted"}, TextWrapping = TextWrapping.Wrap
-            });
     }
 
     private static string Time(DateTimeOffset? value) => value is { } at ? at.ToLocalTime().ToString("MM-dd HH:mm:ss") : "暂无";
-    private static string CommandLabel(ScreenDutyCommand command) =>
-        (command.Type == "RELOAD_APP" ? "重载网页" : "刷新网页数据") + " · " + (command.State switch
-        {
-            "PENDING" => "等待网页接收",
-            "DELIVERED" => "已送达，等待回执",
-            "REFRESHED" => "已确认刷新数据",
-            "REFRESH_UNVERIFIED" => "已收到网页回执，数据刷新待核对",
-            "RELOAD_ACCEPTED" => "已接收，等待空闲重载",
-            "FAILED" => "网页报告执行失败",
-            "EXPIRED" => "已过期",
-            "SOURCE_CHANGED" => "原绑定范围已变化",
-            _ => "待核对"
-        });
-
     private void PrimaryClicked(object? sender, RoutedEventArgs args)
     {
         if (_detail is not { } row || _busy) return;
         if (!row.Active) { Begin("ENABLE", DutyPrimary); return; }
         if (!row.HasPin || row.LoginCode is null) { Begin("CONFIGURE", DutyPrimary); return; }
-        if (row.Room.Active) ToggleCommandsClicked(sender, args);
-    }
-
-    private void ToggleCommandsClicked(object? sender, RoutedEventArgs args)
-    {
-        _commandsExpanded = !_commandsExpanded;
-        Render();
-        if (_commandsExpanded) DutyCommandsPanel.BringIntoView();
     }
 
     private void MaintenanceClicked(object? sender, RoutedEventArgs args)
     {
         if (sender is Button {CommandParameter: string action} button) Begin(action, button);
-    }
-    private void CommandClicked(object? sender, RoutedEventArgs args)
-    {
-        if (sender is Button {CommandParameter: string command} button) Begin("COMMAND", button, command: command);
     }
     private void ToggleClicked(object? sender, RoutedEventArgs args) => Begin(_detail?.Active == true ? "DISABLE" : "ENABLE", DutyToggle);
     private void NewClicked(object? sender, RoutedEventArgs args) =>
@@ -371,13 +321,12 @@ public sealed partial class ScreenDutyView : UserControl
         });
     }
 
-    private void Begin(string action, Control? anchor, string? target = null, string? command = null)
+    private void Begin(string action, Control? anchor, string? target = null)
     {
         if (_closed || _unavailable || Pending is not null || _inactiveTermId is not null && action != "ENABLE") return;
         _delivery = null;
         _action = action;
         _anchor = anchor;
-        _commandType = command;
         _preview = null;
         _plan = null;
         _applyingScope = true;
@@ -387,7 +336,7 @@ public sealed partial class ScreenDutyView : UserControl
         DutyName.Text = action == "RENAME" ? _detail?.Name : "";
         DutyCode.Text = action == "CHANGE_LOGIN" ? _detail?.LoginCode : "";
         DutyPin.Text = "";
-        DutyEditTitle.Text = ActionLabel(action, command);
+        DutyEditTitle.Text = ActionLabel(action);
         Notice(LoginUnchanged ? UnchangedLogin : "");
         Render();
         var focus = DutyRoomFields.IsVisible ? DutyTargetSearch : DutyName.IsVisible ? DutyName :
@@ -418,18 +367,18 @@ public sealed partial class ScreenDutyView : UserControl
     }
 
     private static bool NeedsPin(string? action) => action is "CREATE" or "CONFIGURE" or "RESET_PIN";
-    private static string ActionLabel(string action, string? command) => action switch
+    private static string ActionLabel(string action) => action switch
     {
         "CREATE" => "登记另一台大屏",
-        "CONFIGURE" => "配置网页账号",
+        "CONFIGURE" => "配置班笺账号",
         "RENAME" => "修改大屏名称",
-        "CHANGE_LOGIN" => "修改网页短账号",
-        "RESET_PIN" => "重置网页 PIN",
-        "UNBIND_BROWSER" => "解除网页登录的浏览器绑定",
+        "CHANGE_LOGIN" => "修改班笺短账号",
+        "RESET_PIN" => "重置班笺 PIN",
+        "UNBIND_BROWSER" => "解除班笺设备绑定",
         "MOVE" => "调整大屏所属班级",
         "DISABLE" => "停用整台大屏",
         "ENABLE" => "恢复大屏",
-        _ => command == "RELOAD_APP" ? "重载网页" : "刷新网页数据"
+        _ => "大屏操作"
     };
 
     private ScreenDutyPlan ReadPlan()
@@ -439,7 +388,7 @@ public sealed partial class ScreenDutyView : UserControl
         return new(action, action == "CREATE" ? null : _bindingId,
             action is "CREATE" or "MOVE" ? (DutyTargetClass.SelectedItem as ScreenDutyRoom)?.Id : null,
             action is "CREATE" or "RENAME" ? DutyName.Text?.Trim() : null,
-            action is "CREATE" or "CONFIGURE" or "CHANGE_LOGIN" ? DutyCode.Text?.Trim().ToUpperInvariant() : null, _commandType,
+            action is "CREATE" or "CONFIGURE" or "CHANGE_LOGIN" ? DutyCode.Text?.Trim().ToUpperInvariant() : null, null,
             source?.TermId, source?.Id);
     }
 
@@ -453,7 +402,7 @@ public sealed partial class ScreenDutyView : UserControl
             if (LoginUnchanged) { Notice(UnchangedLogin); return; }
             var plan = ReadPlan();
             if (NeedsPin(plan.Action) && (DutyPin.Text is not {Length: >= 4 and <= 8} pin || pin.Any(ch => ch is < '0' or > '9')))
-            { Notice("请输入 4 至 8 位数字网页 PIN。", true); DutyPin.Focus(); return; }
+            { Notice("请输入 4 至 8 位数字班笺 PIN。", true); DutyPin.Focus(); return; }
             await RunAsync(async () =>
             {
                 var preview = await _client.PreviewScreenDutyAsync(_school.Id, plan, _lifetime.Token);
@@ -467,7 +416,7 @@ public sealed partial class ScreenDutyView : UserControl
                 _plan = plan;
                 _preview = preview;
                 ShowReview(preview, plan);
-                Notice("请核对大屏、班级和网页登录影响，再确认办理。");
+                Notice("请核对大屏、班级和班笺登录影响，再确认办理。");
             });
             if (!_closed && _preview is not null) FocusDutyReview();
             return;
@@ -488,7 +437,7 @@ public sealed partial class ScreenDutyView : UserControl
         if (_busy || OtherPending || !_canRetry || Pending is not { } intent) return;
         var pin = NeedsPin(intent.Plan.Action) ? DutyRetryPin.Text : null;
         if (NeedsPin(intent.Plan.Action) && (pin is not {Length: >= 4 and <= 8} || pin.Any(ch => ch is < '0' or > '9')))
-        { Notice("请重新输入原先确认的 4 至 8 位网页 PIN。", true); DutyRetryPin.Focus(); return; }
+        { Notice("请重新输入原先确认的 4 至 8 位班笺 PIN。", true); DutyRetryPin.Focus(); return; }
         DutyRetryPin.Text = "";
         await SubmitAsync(intent, pin);
     }
@@ -537,15 +486,15 @@ public sealed partial class ScreenDutyView : UserControl
 
     private void ShowReview(ScreenDutyPreview preview, ScreenDutyPlan plan)
     {
-        DutyReviewTitle.Text = ActionLabel(plan.Action, plan.CommandType);
+        DutyReviewTitle.Text = ActionLabel(plan.Action);
         DutyReviewObject.Text = preview.Screen is { } source ? $"{source.Room.TermLabel} · {source.Room} · {source.Name} · 编号 {source.Id}" : $"新屏 · {plan.Name}";
         if (plan.Name is not null && preview.Screen?.Name != plan.Name && plan.Action == "RENAME") DutyReviewObject.Text += $"\n新名称 {plan.Name}";
-        if (plan.LoginCode is not null) DutyReviewObject.Text += $"\n网页短账号 {plan.LoginCode}";
+        if (plan.LoginCode is not null) DutyReviewObject.Text += $"\n班笺短账号 {plan.LoginCode}";
         if (preview.Target is { } target) DutyReviewObject.Text += $"\n目标班 {target.TermLabel} · {target}";
         DutyReviewPeers.IsVisible = preview.Target is not null;
         DutyReviewPeers.Text = preview.TargetScreens.Length == 0 ? "目标班暂无其他大屏记录。" :
             "目标班已有大屏\n" + string.Join("\n", preview.TargetScreens.Select(row => $"{row.Name} · 编号 {row.Id}{(row.Active ? "" : " · 已停用")}"));
-        DutyReviewWeb.Text = $"网页登录 · {preview.Impact.Browser}";
+        DutyReviewWeb.Text = $"班笺登录 · {preview.Impact.Browser}";
         DutyReviewNative.Text = $"NPEduTools · {preview.Impact.Native}";
     }
 
@@ -582,13 +531,10 @@ public sealed partial class ScreenDutyView : UserControl
         if (_detail?.Id != receipt.BindingId)
         {
             _detail = null;
-            DutyHeading.Text = receipt.Action == "CREATE" ? "已登记大屏" : "大屏账号与值守";
+            DutyHeading.Text = receipt.Action == "CREATE" ? "已登记大屏" : "班笺账号与接入";
             DutyIdentity.Text = _school.Name;
             DutyBindingIdentity.Text = receipt.BindingId;
         }
-        _commandId = receipt.CommandId;
-        if (receipt.Action is "CREATE" or "MOVE" or "DISABLE" or "ENABLE") _commandsExpanded = false;
-        _commandsExpanded |= _commandId is not null;
         try { await ReadAsync(); }
         catch (ConsoleApiException error)
         {
@@ -600,11 +546,11 @@ public sealed partial class ScreenDutyView : UserControl
         }
         if (!_closed && NeedsPin(receipt.Action) && _delivery is null)
         {
-            Notice((recovered ? "已找回本人原回执。" : "服务器已确认办理。") + "本页没有可交付的 PIN。如需新的网页 PIN，可为本屏重置。");
+            Notice((recovered ? "已找回本人原回执。" : "服务器已确认办理。") + "本页没有可交付的 PIN。如需新的班笺 PIN，可为本屏重置。");
             return;
         }
         if (!_closed) Notice(recovered ? "已找回服务器确认的原回执。" :
-            receipt.CommandId is null ? "服务器已确认本次办理。" : "服务器已记录指令。以网页回执核对实际执行。");
+            "服务器已确认本次办理。");
     }
 
     private void ClearEditor()
@@ -612,7 +558,6 @@ public sealed partial class ScreenDutyView : UserControl
         _preview = null;
         _plan = null;
         _action = null;
-        _commandType = null;
         DutyPin.Text = "";
     }
 
@@ -638,8 +583,6 @@ public sealed partial class ScreenDutyView : UserControl
         {
             _delivery = null;
             _directoryView = true;
-            _commandsExpanded = false;
-            _commandId = null;
             Notice("");
             await RunAsync(ReadAsync);
             if (!_closed) RestoreDutyFocus(DutyRows);
@@ -688,7 +631,7 @@ public sealed partial class ScreenDutyView : UserControl
             SessionExpired?.Invoke(error);
             if (_closed) return;
             if (_action is null || quiet) _unavailable = true;
-            Notice(error is {StatusCode: 404, Code: null or "NOT_FOUND"} ? "当前 KV 不支持大屏账号与值守，请更新服务或使用原网页入口。" :
+            Notice(error is {StatusCode: 404, Code: null or "NOT_FOUND"} ? "当前 KV 不支持班笺账号与接入，请更新服务或使用原网页入口。" :
                 quiet || _unavailable ? $"读取失败，状态待核对。{error.Message}" : error.Message, true);
         }
         catch (ArgumentException error) when (!_closed) { Notice(error.Message, true); }
@@ -714,10 +657,10 @@ public sealed partial class ScreenDutyView : UserControl
         DutyNew.IsEnabled = !_busy && !_unavailable && Pending is null && _catalog?.Rooms.Length > 0;
         DutyHistory.IsVisible = _inactiveTermId is null && _defaultClass is null && _catalog?.SupportsHistorical == true;
         DutyOpen.IsEnabled = !_busy && !_unavailable && DutyRows.SelectedItem is Choice;
-        DutyPrimary.IsVisible = _detail is { } primary && (primary.Room.Active || !primary.Active);
+        DutyPrimary.IsVisible = _detail is { } primary && (!primary.Active ||
+            primary.Room.Active && (primary.LoginCode is null || !primary.HasPin));
         DutyPrimary.IsEnabled = canAct;
-        DutyPrimary.Content = _detail is { } row ? !row.Active ? "恢复整台大屏" : row.LoginCode is null || !row.HasPin ?
-            "配置网页账号" : _commandsExpanded ? "收起同步情况" : "查看同步情况" : "";
+        DutyPrimary.Content = _detail?.Active == false ? "恢复整台大屏" : "配置班笺账号";
         DutyMaintenance.IsVisible = _inactiveTermId is null;
         DutyMaintenance.IsEnabled = canAct;
         var roomActive = _detail?.Room.Active == true;
@@ -726,11 +669,8 @@ public sealed partial class ScreenDutyView : UserControl
         var active = canAct && _detail?.Active == true;
         var live = active && roomActive;
         var configured = canAct && (active || _catalog?.SupportsHistorical == true) && _detail?.HasPin == true && _detail.LoginCode is not null;
-        var legacyBrowser = live && !configured && _detail?.BrowserBound == true;
-        DutyLegacySync.IsVisible = legacyBrowser;
-        DutyLegacySync.Content = _commandsExpanded ? "收起同步情况" : "查看同步情况";
         DutyCodeChange.IsEnabled = DutyResetPin.IsEnabled = configured && roomActive;
-        DutyUnbindBrowser.IsEnabled = (configured || canAct && _catalog?.SupportsHistorical == true) && _detail?.BrowserBound == true;
+        DutyUnbindBrowser.IsEnabled = (configured || canAct && _catalog?.SupportsHistorical == true) && (_detail?.DeviceBound ?? _detail?.BrowserBound) == true;
         DutyMove.IsEnabled = active && _catalog?.Rooms.Any(room => room.Id != _detail!.Room.Id) == true && _detail!.PlacementTermId is null;
         DutyMove.IsVisible = roomActive || _catalog?.Rooms.Length > 0 && _detail?.PlacementTermId is null;
         DutyAnother.IsEnabled = live;
@@ -738,8 +678,6 @@ public sealed partial class ScreenDutyView : UserControl
         DutyPlacement.IsEnabled = canAct;
         DutyToggle.Content = _detail?.Active == true ? "停用整台大屏" : "恢复大屏";
         DutyNative.IsEnabled = live;
-        DutyCommandsPanel.IsVisible = _commandsExpanded && _detail?.Room.Active == true;
-        DutyRefreshData.IsEnabled = DutyReloadWeb.IsEnabled = live && configured || legacyBrowser;
         DutyEditPanel.IsVisible = editing;
         DutyRoomFields.IsVisible = _action is "CREATE" or "MOVE";
         DutyName.IsVisible = _action is "CREATE" or "RENAME";
@@ -756,7 +694,7 @@ public sealed partial class ScreenDutyView : UserControl
         DutyConfirm.IsVisible = (editing || reviewing || pending) && !OtherPending;
         DutyConfirm.IsEnabled = !_busy && (!editing || !LoginUnchanged);
         DutyConfirm.Content = pending ? "重试核对原回执" : reviewing ? (_action == "MOVE" && _preview?.Target is { } target ?
-            $"确认调到{target.Label}" : $"确认{ActionLabel(_action!, _commandType)}") : "核对影响";
+            $"确认调到{target.Label}" : $"确认{ActionLabel(_action!)}") : "核对影响";
         RenderDutySteps();
     }
 

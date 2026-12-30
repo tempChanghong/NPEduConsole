@@ -110,30 +110,15 @@ export async function verifySchoolOpening({prisma, origin, fixture, directory, e
         assert.ok(basename(verifiedDirectory).startsWith('isolated-opening-host-'));
         await rm(verifiedDirectory, {recursive: true, force: true});
       }
-      await browserPage(async page => {
-        await page.goto(site);
-        await page.getByRole('button', {name: /激活大屏/}).click();
-        const form = page.locator('.screen-login-card');
-        await form.waitFor({state: 'visible'});
-        if (!await form.locator('.v-select__selection-text').filter({hasText: school.name}).count()) {
-          await form.locator('.v-select .v-field').click();
-          await page.getByRole('option', {name: school.name, exact: true}).click();
-        }
-        await form.locator('.v-text-field').filter({hasText: '大屏账号'}).locator('input').fill(screenCode);
-        await form.locator('.v-text-field').filter({hasText: '大屏 PIN'}).locator('input').fill(pin);
-        const logged = event(page, '/api/v2/classroom-screens/login');
-        const pulse = event(page, '/api/v2/classroom-screens/heartbeat');
-        await form.getByRole('button', {name: '登录并进入大屏'}).click();
-        assert.equal((await (await logged).json()).data.binding.id, front.id);
-        await page.getByRole('button', {name: '完成并进入大屏', exact: true}).click();
-        await pulse;
-        await page.screenshot({path: join(evidence, 'edge-front-screen.png')});
-      });
+      const logged = await api('/api/v2/classroom-screens/login', {method: 'POST',
+        body: {schoolCode: school.code, loginCode: screenCode, pin, deviceFingerprint: randomUUID()}});
+      assert.equal(logged.binding.id, front.id);
       const observed = await api(path + '/screen-duty', {token: second});
       const rows = observed.screens.filter(row => [front.id, rear.id].includes(row.id));
-      connectionProof = rows.map(row => ({id: row.id, browser: row.browserState, heartbeatAt: row.heartbeatAt,
+      connectionProof = rows.map(row => ({id: row.id, banjian: row.banjian,
         native: row.nativeState, nativeReportedAt: row.nativeReportedAt}));
-      assert.equal(rows.find(row => row.id === front.id).browserState, 'ONLINE');
+      assert.equal(rows.find(row => row.id === front.id).banjian.state, 'LOGIN_RECORDED');
+      assert.equal(rows.find(row => row.id === rear.id).banjian.state, 'NOT_CONFIGURED');
       assert.equal(rows.find(row => row.id === front.id).nativeState, 'REPORTED');
       assert.equal(rows.find(row => row.id === rear.id).nativeState, 'AWAITING_PAIRING');
       process.env.FRONTEND_URL = site;

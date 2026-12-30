@@ -385,7 +385,7 @@
                 <Border Classes="flyout-divider" />
                 <TextBlock Text="运行与维护" Classes="flyout-group-header" />
                 <UniformGrid Columns="2" ColumnSpacing="6">
-                  <Button x:Name="DeviceDutyDirectory" Content="大屏账号与值守" Classes="flyout-item"
+                  <Button x:Name="DeviceDutyDirectory" Content="班笺账号与接入" Classes="flyout-item"
                         Click="OpenDutyDirectoryClicked" AutomationProperties.AutomationId="DeviceDutyDirectory" />
                   <Button x:Name="DeviceDiagnosticExport" Content="导出设备诊断…" Classes="flyout-item"
                         Click="OpenDiagnosticsClicked" AutomationProperties.AutomationId="DeviceDiagnosticExport" />
@@ -412,8 +412,8 @@
         <ComboBox x:Name="NativeFilter" HorizontalAlignment="Stretch" AutomationProperties.Name="筛选 NPEduTools 接入状态" />
       </StackPanel>
       <StackPanel Classes="browser-filter-field" Spacing="5">
-        <TextBlock Text="网页值守" Classes="column-caption" />
-        <ComboBox x:Name="BrowserFilter" HorizontalAlignment="Stretch" AutomationProperties.Name="筛选网页值守状态" />
+        <TextBlock Text="班笺登录" Classes="column-caption" />
+        <ComboBox x:Name="BrowserFilter" HorizontalAlignment="Stretch" AutomationProperties.Name="筛选班笺登录状态" />
       </StackPanel>
       <Button x:Name="ClearFilters" Grid.Column="3" Content="清除筛选" Classes="action"
               VerticalAlignment="Bottom" Click="ClearClicked" />
@@ -422,9 +422,9 @@
     <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
       <WrapPanel x:Name="QuickFilters" ItemSpacing="2" VerticalAlignment="Center">
         <Button x:Name="AllDevices" Classes="quick-filter" Click="QuickFilterClicked"/>
-        <Button x:Name="PendingDevices" Classes="quick-filter" Click="QuickFilterClicked" ToolTip.Tip="待配对、待上报、待登录或等待首次心跳"/>
-        <Button x:Name="ProblemDevices" Classes="quick-filter" Click="QuickFilterClicked" ToolTip.Tip="离线、心跳异常或需要重新配对"/>
-        <Button x:Name="UnknownDevices" Classes="quick-filter" Click="QuickFilterClicked" ToolTip.Tip="接入或网页值守状态尚未确认"/>
+        <Button x:Name="PendingDevices" Classes="quick-filter" Click="QuickFilterClicked" ToolTip.Tip="NPEduTools 待配对或待首次上报"/>
+        <Button x:Name="ProblemDevices" Classes="quick-filter" Click="QuickFilterClicked" ToolTip.Tip="NPEduTools 需要重新配对"/>
+        <Button x:Name="UnknownDevices" Classes="quick-filter" Click="QuickFilterClicked" ToolTip.Tip="接入或班笺登录状态尚未确认"/>
       </WrapPanel>
       <TextBlock Grid.Column="1" x:Name="DeviceDirectoryFeedback" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}"
                  ToolTip.Tip="{Binding #DeviceDirectoryFeedback.Text}" VerticalAlignment="Center" MaxLines="2" TextTrimming="CharacterEllipsis"
@@ -446,7 +446,7 @@
           <Grid ColumnDefinitions="1.2*,*,*,168" ColumnSpacing="12">
             <TextBlock Text="班级与大屏" Classes="column-caption" />
             <TextBlock Grid.Column="1" Text="NPEduTools 上报" Classes="column-caption" />
-            <TextBlock Grid.Column="2" Text="网页值守" Classes="column-caption" />
+            <TextBlock Grid.Column="2" Text="班笺登录" Classes="column-caption" />
           </Grid>
         </Border>
         <ListBox x:Name="DeviceDirectoryRows" Grid.Row="1" Background="Transparent" BorderThickness="0"
@@ -474,8 +474,8 @@
                                     VerticalAlignment="Center" />
                   </Grid>
                   <Grid Classes="row-browser-cell" ColumnDefinitions="Auto,*">
-                    <TextBlock Classes="compact-evidence-label" Text="网页值守" />
-                    <ContentControl Grid.Column="1" Classes="directory-browser-evidence" Content="{Binding Browser}"
+                    <TextBlock Classes="compact-evidence-label" Text="班笺登录" />
+                    <ContentControl Grid.Column="1" Classes="directory-browser-evidence" Content="{Binding Banjian}"
                                     ContentTemplate="{StaticResource DirectoryEvidenceTemplate}" HorizontalContentAlignment="Stretch"
                                     VerticalAlignment="Center" />
                   </Grid>
@@ -483,7 +483,7 @@
                               HorizontalAlignment="Right">
                     <Button Classes="row-action screen-detail-entry" Content="详情" Tag="{Binding}" Click="OpenClicked"
                             AutomationProperties.Name="{Binding Title}" AutomationProperties.AutomationId="{Binding AutomationId}" />
-                    <Button Classes="row-action screen-duty-entry" Content="账号与值守" Click="OpenDutyClicked" />
+                    <Button Classes="row-action screen-duty-entry" Content="班笺账号" Click="OpenDutyClicked" />
                   </StackPanel>
                 </Grid>
               </Border>
@@ -517,7 +517,7 @@
                         </Grid>
                         <TextBlock Text="{Binding BindingCaption}" IsVisible="{Binding ShowBinding}" TextWrapping="Wrap" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}"/>
                         <TextBlock Text="{Binding ToolsSummary}" Classes="channel" Classes.pending="{Binding Native.Pending}" Classes.attention="{Binding Native.Attention}" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding WebSummary}" Classes="channel" Classes.pending="{Binding Browser.Pending}" Classes.attention="{Binding Browser.Attention}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding LoginSummary}" Classes="channel" Classes.pending="{Binding Banjian.Pending}" Classes.attention="{Binding Banjian.Attention}" TextWrapping="Wrap"/>
                       </StackPanel>
                     </Button>
                   </DataTemplate>

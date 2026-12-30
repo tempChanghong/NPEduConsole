@@ -45,23 +45,20 @@ internal static partial class Program
             await Until(() => schools.Items.OfType<School>().Any(row => row.Id == access.SchoolId), "authorized school available");
             schools.SelectedItem = schools.Items.OfType<School>().Single(row => row.Id == access.SchoolId);
             var overview = Find<SchoolOverviewView>(main, "SchoolOverviewWorkspace");
-            var filter = overview.FindControl<ComboBox>("OverviewTaskFilter")!;
-            await Until(() => filter.IsEffectivelyVisible, "school overview queue rendered");
-            filter.SelectedIndex = 2;
-            var tasks = overview.FindControl<ListBox>("OverviewTasksList")!;
-            await Until(() => tasks.Items.OfType<OverviewTaskItem>().Any(row => row.Task.Code == "SCREEN_WEB_ACCOUNT_REQUIRED" &&
-                row.Task.ScreenId == access.RearId), "only the rear screen is missing the webpage account");
-            Check(tasks.Items.OfType<OverviewTaskItem>().All(row => row.Task.ScreenId != access.FrontId ||
-                row.Task.Code != "SCREEN_WEB_ACCOUNT_REQUIRED"), "the paired front screen's existing account is not missing");
-            var task = tasks.Items.OfType<OverviewTaskItem>().Single(row => row.Task.Code == "SCREEN_WEB_ACCOUNT_REQUIRED" && row.Task.ScreenId == access.RearId);
-            await Until(() => tasks.ContainerFromIndex(0) is ListBoxItem, "filtered device tasks arranged");
-            tasks.ScrollIntoView(task);
-            await Until(() => tasks.GetVisualDescendants().OfType<Button>().Any(row => ReferenceEquals(row.Tag, task)), "rear screen task action available");
-            Click(tasks.GetVisualDescendants().OfType<Button>().Single(row => ReferenceEquals(row.Tag, task)));
+            await Until(() => overview.IsEffectivelyVisible && Find<Button>(main, "OpenDeviceDirectoryButton").IsEffectivelyEnabled, "overview ready");
+            Click(Find<Button>(main, "OpenDeviceDirectoryButton"));
+            var directory = Find<SchoolDeviceDirectoryView>(main, "DeviceDirectory");
+            var dutyDirectory = DeviceDirectoryManagement(directory);
+            await Until(() => dutyDirectory.IsEffectivelyVisible, "device directory ready");
+            await ClickDeviceDirectoryAction(directory, "DeviceDutyDirectory");
             var window = await Workbench();
+            var activeRows = Find<ListBox>(window, "DutyRows");
+            await Until(() => activeRows.Items.Cast<object>().Any(row => row.ToString()!.Contains(access.RearId)), "rear screen in directory");
+            activeRows.SelectedItem = activeRows.Items.Cast<object>().Single(row => row.ToString()!.Contains(access.RearId));
+            Click(Find<Button>(window, "DutyOpen"));
             await Until(() => window.Detail?.Id == access.RearId && Label(window, "NativeDutyState").Contains("已有有效上报"),
                 "overview follows the rear binding without confusing the paired front");
-            await CaptureWithFrame(main, output, "01-wide-paired-no-web-account");
+            await CaptureWithFrame(main, output, "01-wide-paired-no-banjian-account");
             Click(Find<Button>(window, "DutyPrimary"));
             Find<TextBox>(window, "DutyCode").Text = "duty-rear";
             var pin = Find<TextBox>(window, "DutyPin");
@@ -76,40 +73,24 @@ internal static partial class Program
             {
                 window.SelectPinFile = _ => main.StorageProvider.TryGetFileFromPathAsync(new Uri(handoffFile));
                 await Until(() => Find<Button>(window, "DutySavePin").IsEffectivelyEnabled && Find<Button>(window, "DutySavePin").IsVisible,
-                    "fresh screen configuration offers only its own web PIN");
+                    "fresh screen configuration offers only its own Banjian PIN");
                 Click(Find<Button>(window, "DutySavePin"));
                 await Until(() => Label(window, "DutyNotice").Contains("已另存"), "screen handoff completed");
                 var text = await File.ReadAllTextAsync(handoffFile);
                 Check(text.Contains(access.SchoolCode) && text.Contains("duty-rear", StringComparison.OrdinalIgnoreCase) &&
                     text.EndsWith("PIN " + access.Pin) && !Find<Button>(window, "DutyCopyPin").IsVisible,
-                    "saved the intended binding's web account and original PIN exactly once");
+                    "saved the intended binding's Banjian account and original PIN exactly once");
             }
             finally { File.Delete(handoffFile); }
             await Signal("configured");
             await Refresh(window);
             Check(Label(window, "BrowserDutyEvidence").Contains("DUTY-REAR") &&
-                !Label(window, "BrowserDutyEvidence").Contains("当前凭据心跳 暂无"), "the browser's first heartbeat and the paired native report coexist");
+                Label(window, "BrowserDutyState").Contains("有登录记录") && window.FindControl<Button>("DutyReloadWeb") is null,
+                "Banjian login coexists with Tools reporting and has no browser commands");
             Check(Grid.GetColumn(Find<Border>(window, "NativeDutyCard")) == 1 &&
                 Find<Border>(window, "BrowserDutyCard").IsEffectivelyVisible &&
                 Find<Border>(window, "NativeDutyCard").IsEffectivelyVisible, "wide view shows both current states alongside");
-            await CaptureWithFrame(main, output, "02-wide-real-browser-heartbeat");
-
-            Click(Find<Button>(window, "DutyPrimary"));
-            await Apply(window, "DutyRefreshData");
-            await Signal("refresh");
-            await Refresh(window, () => Label(window, "DutyCommandPicked").Contains("已确认刷新数据"));
-            await Apply(window, "DutyRefreshData");
-            await Signal("expired");
-            await Refresh(window, () => Label(window, "DutyCommandPicked").Contains("已过期"));
-            await Signal("edit-begin");
-            await Apply(window, "DutyReloadWeb");
-            await Signal("editing-held");
-            await Refresh(window, () => Label(window, "DutyCommandPicked").Contains("已送达，等待回执"));
-            await CaptureWithFrame(main, output, "03-editing-saved-from-reload");
-            await Signal("reload-accepted");
-            await Refresh(window, () => Label(window, "DutyCommandPicked").Contains("已接收，等待空闲重载"));
-            await CaptureWithFrame(main, output, "04-reload-ack-is-not-page-navigation");
-            await Signal("reload-completed");
+            await CaptureWithFrame(main, output, "02-wide-banjian-login");
 
             main.Width = 840;
             main.Height = 480;
@@ -168,15 +149,7 @@ internal static partial class Program
             await CaptureWithFrame(main, output, "08-narrow-pin-rotation");
             await Apply(window, "DutyToggle");
             await Signal("inactive");
-            Click(Find<Button>(window, "DutyBack"));
-            await Until(() => !window.IsVisible && main.IsEnabled && filter.SelectedIndex == 2 && filter.IsFocused &&
-                tasks.Items.OfType<OverviewTaskItem>().All(row => row.Task.ScreenId != access.RearId ||
-                    row.Task.Code != "SCREEN_WEB_ACCOUNT_REQUIRED"),
-                "return re-reads the school and restores the filter when the original task has cleared");
-            Click(Find<Button>(main, "OpenDeviceDirectoryButton"));
-            var directory = Find<SchoolDeviceDirectoryView>(main, "DeviceDirectory");
-            var dutyDirectory = DeviceDirectoryManagement(directory);
-            await Until(() => dutyDirectory.IsEffectivelyVisible, "normal device directory visible");
+            await CloseDutyAndWaitForDirectory(window);
             await ClickDeviceDirectoryAction(directory, "DeviceDutyDirectory");
             window = await Workbench();
             var stopped = Find<CheckBox>(window, "DutyDisabledOnly");
@@ -193,14 +166,13 @@ internal static partial class Program
             await Apply(window, "DutyUnbindBrowser");
             await Signal("unbound");
             await Refresh(window);
-            Check(Label(window, "NativeDutyState").Contains("已有有效上报") && Label(window, "BrowserDutyState").Contains("等待使用网页账号登录"),
+            Check(Label(window, "NativeDutyState").Contains("已有有效上报") && Label(window, "BrowserDutyState").Contains("账号已配置"),
                 "browser unlink retains the restored native pairing");
-            Check(Label(window, "BrowserDutyEvidence").Contains("当前凭据心跳 暂无") &&
-                !Label(window, "BrowserDutyEvidence").Contains("变更前最后心跳") &&
-                Label(window, "DutyBrowserHistoryText").Contains("变更前最后心跳"), "old browser evidence appears only in history");
+            Check(window.Detail?.DeviceBound == false && Label(window, "BrowserDutyEvidence").Contains("班笺登录记录 暂无"),
+                "unbinding clears the current login evidence");
             await CaptureWithFrame(main, output, "08a-narrow-browser-unbound-native-still-reported");
             await ShowManagement(window);
-            await CaptureWithFrame(main, output, "08b-narrow-web-and-screen-management");
+            await CaptureWithFrame(main, output, "08b-narrow-banjian-and-screen-management");
             Click(Find<Button>(window, "DutyAnother"));
             SelectEight(window);
             Find<TextBox>(window, "DutyName").Text = "八班新增屏";
@@ -247,14 +219,14 @@ internal static partial class Program
             Click(Find<Button>(window, "DutyOpen"));
             await Until(() => window.Detail?.Room.Id == access.OriginalClassId && window.Detail.Room.TermId == access.ArchivedId,
                 "the historical screen opens under the original same-code class and term");
-            Check(!Find<Button>(window, "DutyRefreshData").IsEffectivelyEnabled && !Find<Button>(window, "DutyResetPin").IsVisible,
+            Check(window.FindControl<Button>("DutyRefreshData") is null && !Find<Button>(window, "DutyResetPin").IsVisible,
                 "historical controls offer neither current web commands nor historical PIN editing");
             main.Width = 1160;
             main.Height = 780;
             await CaptureWithFrame(main, output, "09-original-archived-binding-wide");
             Click(Find<Button>(window, "DutyUnbindBrowser"));
             await Review(window);
-            Check(Label(window, "DutyReviewWeb").Contains("归档期间无法网页登录") &&
+            Check(Label(window, "DutyReviewWeb").Contains("归档期间无法登录班笺") &&
                 !Label(window, "DutyReviewNative").Contains("可继续使用"), "unlink preview describes archival limits");
             main.Width = 840;
             main.Height = 480;
@@ -264,7 +236,7 @@ internal static partial class Program
             await Apply(window, "DutyToggle");
             Click(Find<Button>(window, "DutyPrimary"));
             await Review(window);
-            Check(Label(window, "DutyReviewWeb").Contains("仅恢复原绑定") && Label(window, "DutyReviewWeb").Contains("归档期间无法网页登录"),
+            Check(Label(window, "DutyReviewWeb").Contains("仅恢复原绑定") && Label(window, "DutyReviewWeb").Contains("归档期间无法登录班笺"),
                 "restoring a historical binding does not imply login is available");
             await Submit(window);
             await Signal("archived-restored");

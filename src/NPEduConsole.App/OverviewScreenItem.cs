@@ -14,18 +14,18 @@ public sealed class OverviewScreenItem
     public string BindingCaption => $"绑定 {ScreenId}";
     public string Title { get; }
     public string RowTitle => $"{Screen.ClassName} · {DisplayName}";
-    public bool Attention => Native.Attention || Browser.Attention;
-    public bool Pending => Native.Pending || Browser.Pending;
-    public bool Unknown => Native.State == "UNKNOWN" || Browser.State == "UNKNOWN";
+    public bool Attention => Native.Attention || Banjian.Attention;
+    public bool Pending => Native.Pending || Banjian.Pending;
+    public bool Unknown => Native.State == "UNKNOWN" || Banjian.State == "UNKNOWN";
     public string SearchText { get; }
     public string? GradeName { get; }
     public string? ClassCode { get; }
     public string Identifier => string.IsNullOrWhiteSpace(ClassCode) ? BindingCaption : $"{ClassCode}  ·  {BindingCaption}";
     public string ToolsSummary => $"工具　{Native.Label}";
-    public string WebSummary => $"网页　{Browser.Label}";
+    public string LoginSummary => $"班笺　{Banjian.Label}";
     public string AutomationId => "SchoolDevice-" + ScreenId;
     public DeviceEvidence Native { get; }
-    public DeviceEvidence Browser { get; }
+    public DeviceEvidence Banjian { get; }
 
     public OverviewScreenItem(SchoolOverviewScreen screen, bool duplicateName, string? classCaption = null, Classroom? room = null)
     {
@@ -34,7 +34,7 @@ public sealed class OverviewScreenItem
         ClassCode = room?.Code;
         GradeName = room?.GradeName;
         Native = new(screen.Native);
-        Browser = new(screen.Browser);
+        Banjian = new(screen.LoginEvidence);
         // KV appends this exact binding ID when screens in one class share a name.
         string suffix = $"（编号 {screen.ScreenId}）";
         bool includesId = screen.ScreenName.EndsWith(suffix, StringComparison.Ordinal);
@@ -53,9 +53,9 @@ public sealed class DeviceEvidence(SchoolScreenObservation observation)
     public static DeviceEvidence Unknown { get; } = new(new SchoolScreenObservation("UNKNOWN", null));
     public string State => observation.State;
     public string Label => LabelFor(State);
-    public bool Confirmed => State is "REPORTED" or "ONLINE";
-    public bool Pending => State is "AWAITING_LOGIN" or "AWAITING_HEARTBEAT" or "AWAITING_PAIRING" or "AWAITING_REPORT";
-    public bool Attention => State is "REPAIR_REQUIRED" or "DEGRADED" or "OFFLINE";
+    public bool Confirmed => State is "REPORTED" or "LOGIN_RECORDED";
+    public bool Pending => State is "AWAITING_PAIRING" or "AWAITING_REPORT";
+    public bool Attention => State is "REPAIR_REQUIRED";
     public bool HasRecord => observation.LastReportedAt.HasValue;
     public string? Record => observation.LastReportedAt is { } time
         ? (State == "REPAIR_REQUIRED" ? "原设备 " : "") + time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
@@ -64,11 +64,10 @@ public sealed class DeviceEvidence(SchoolScreenObservation observation)
     public static string LabelFor(string state) => state switch
     {
         "NOT_APPLICABLE" => "暂无接入记录",
-        "AWAITING_LOGIN" => "待首次登录",
-        "AWAITING_HEARTBEAT" => "待值守心跳",
-        "ONLINE" => "近期有值守心跳",
-        "DEGRADED" => "心跳报告异常",
-        "OFFLINE" => "近期未收到心跳",
+        "BOUND" => "设备已绑定",
+        "LOGIN_RECORDED" => "有登录记录",
+        "NOT_CONFIGURED" => "未配置账号",
+        "CONFIGURED" => "账号已配置",
         "AWAITING_PAIRING" => "待现场接入",
         "AWAITING_REPORT" => "待首次上报",
         "REPORTED" => "已收到有效上报",

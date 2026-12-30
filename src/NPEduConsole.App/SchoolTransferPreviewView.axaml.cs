@@ -117,8 +117,8 @@ public sealed partial class SchoolTransferPreviewView : UserControl
         foreach (var screen in screens)
         {
             var chips = new List<string> { screen.IsActive ? "在用" : "当前不可接入" };
-            if (screen.WebLogin) chips.Add("网页账号保留");
-            else if (screen.IsActive) chips.Add("网页账号尚未配置");
+            if (screen.WebLogin) chips.Add("班笺账号保留");
+            else if (screen.IsActive) chips.Add("班笺账号尚未配置");
             if (screen.NativeNeedsPairing) chips.Add("需到教室重新配对");
             if (screen.ClassSecretNeedsReset) chips.Add("班级口令需重设");
 

@@ -140,9 +140,9 @@ internal static partial class Program
             Check(screens.Items.Cast<OverviewScreenItem>().Any(row => row.ScreenId == access.ReadyScreenId &&
                 row.Native is { State: "REPORTED", HasRecord: true }) &&
                 !Has("SCREEN_AWAITING_REPORT", screen: access.ReadyScreenId) &&
-                Has("SCREEN_WEB_ACCOUNT_REQUIRED", screen: access.ReadyScreenId) &&
+                !Has("SCREEN_WEB_ACCOUNT_REQUIRED", screen: access.ReadyScreenId) &&
                 Has("SCREEN_REPAIR_REQUIRED", screen: access.RestoredScreenId),
-                "reported native screen still needs a browser account while the restored binding needs native re-pairing");
+                "no retired browser task while the restored binding needs native re-pairing");
             Check(screens.Items.Cast<OverviewScreenItem>().Count(row => row.Title.Contains("（8）")) == 2 &&
                 screens.Items.Cast<OverviewScreenItem>().All(row => !row.Title.Contains("往届")), "the archived same-code screen is isolated");
             await Capture(main, output, "01-classroom-tasks");
@@ -167,9 +167,9 @@ internal static partial class Program
             await Until(() => Tile(access.WaitingScreenId)?.IsFocused == true, "return focuses the original tile");
             Click(Find<Button>(screenDirectory, "ByScreen"));
             SelectStatus(nativeFilter, "AWAITING_PAIRING");
-            SelectStatus(browserFilter, "ONLINE");
+            SelectStatus(browserFilter, "LOGIN_RECORDED");
             deviceSearch.Text = "后排";
-            await Until(() => OnlyDirectoryScreen(access.WaitingScreenId), "native admission and browser heartbeat filters intersect by binding");
+            await Until(() => OnlyDirectoryScreen(access.WaitingScreenId), "native admission and Banjian login filters intersect by binding");
             main.Width = 840;
             main.Height = 480;
             await Capture(main, output, "02a-device-directory-compact");
@@ -178,9 +178,9 @@ internal static partial class Program
                 button.Tag is OverviewScreenItem row && row.ScreenId == access.WaitingScreenId);
             Check(compactOpen.TranslatePoint(new Point(compactOpen.Bounds.Width, compactOpen.Bounds.Height), main) is { } corner &&
                 corner.X <= main.Bounds.Width && corner.Y <= main.Bounds.Height, "the matching screen action fits in the compact viewport");
-            SelectStatus(browserFilter, "OFFLINE");
+            SelectStatus(browserFilter, "BOUND");
             Check(screens.ItemCount == 0 && clearDirectory.IsEnabled, "no result can be cleared without losing navigation");
-            SelectStatus(browserFilter, "ONLINE");
+            SelectStatus(browserFilter, "LOGIN_RECORDED");
             deviceSearch.Text = access.WaitingScreenId;
             await Until(() => OnlyDirectoryScreen(access.WaitingScreenId), "search matches a binding ID");
             deviceSearch.Text = "后排";
@@ -191,7 +191,7 @@ internal static partial class Program
             Check(Find<TextBlock>(main, "ClassWorkspaceTitle").Text == "后排待接入" &&
                 !Find<Button>(main, "OpenClassRosterButton").IsEffectivelyVisible, "the screen title names the binding and keeps class actions off the device page");
             Check(nativeRecord.Content is DeviceEvidence { State: "AWAITING_PAIRING", HasRecord: false } &&
-                browserRecord.Content is DeviceEvidence { State: "ONLINE", HasRecord: true }, "the same binding shows independent dated browser and native evidence");
+                browserRecord.Content is DeviceEvidence { State: "LOGIN_RECORDED", HasRecord: true }, "the same binding shows independent dated Banjian and Tools evidence");
             await Capture(main, output, "02b-single-screen-evidence");
             var approve = Find<Button>(main, "OpenScreenApprovalButton");
             Check(approve.IsEffectivelyVisible, "a waiting binding offers a scoped approval");
@@ -237,7 +237,7 @@ internal static partial class Program
                 !Find<ProgressBar>(main, "WorkspaceProgress").IsVisible,
                 "refresh drops prior status when the server cannot verify the detail");
             Click(Find<Button>(main, "RefreshButton"));
-            await Until(() => IsOnlyScreenVisible(access.WaitingScreenId) && browserRecord.Content is DeviceEvidence { State: "ONLINE" },
+            await Until(() => IsOnlyScreenVisible(access.WaitingScreenId) && browserRecord.Content is DeviceEvidence { State: "LOGIN_RECORDED" },
                 "retry restores server evidence");
             Click(Find<Button>(main, "OpenScreenClassButton"));
             Check(classes.IsEffectivelyVisible && (classes.SelectedItem as Classroom)?.Id == access.ClassEightId &&
@@ -316,7 +316,8 @@ internal static partial class Program
             Check(classQuery.Text == "高二 g2-8" && classes.ItemCount == 1 && rosterEntry.IsEffectivelyEnabled,
                 "class filter and roster access survive the device directory outage");
             var screenCards = Find<StackPanel>(main, "ScreenCards");
-            Check(screenCards.GetVisualDescendants().OfType<TextBlock>().Count(label => label.Text == "设备状态暂不可用") == 2 &&
+            // ClassPicker keeps its pending row while the detail cards receive the settled device read.
+            await Until(() => screenCards.GetVisualDescendants().OfType<TextBlock>().Count(label => label.Text == "设备状态暂不可用") == 2 &&
                 !screenCards.GetVisualDescendants().OfType<Button>().Any(button => Equals(button.Content, "配置口令接入")),
                 "an incomplete device list is never presented as a confirmed unpaired screen");
             Click(rosterEntry);
@@ -326,18 +327,22 @@ internal static partial class Program
             await Until(() => rosterEntry.IsFocused && classes.ItemCount == 1 && (classes.SelectedItem as Classroom)?.Id == access.ClassEightId,
                 "roster returns focus without clearing the class filter");
             await Capture(main, output, "class-with-device-service-down", includeFrame: true);
-            foreach (var failure in new[] { "devicedenied", "structurefailed" })
-            {
-                await Command(failure);
-                Click(refreshClasses);
-                await Until(() => Find<TextBlock>(main, "ClassListMessage").Text?.Contains("读取失败") == true &&
-                    classes.ItemCount == 0 && classes.SelectedItem is null, "no class data is presented after " + failure);
-                Click(refreshClasses);
-                await Until(() => classes.Items.OfType<Classroom>().Any(room => room.Id == access.ClassEightId &&
-                    room.Screens.Any(screen => screen.Id == access.ReadyScreenId && !screen.DeviceOverviewUnavailable && screen.Devices.Count == 1)),
-                    "refresh reads the confirmed front screen by ID");
-                classes.SelectedItem = classes.Items.OfType<Classroom>().Single(room => room.Id == access.ClassEightId);
-            }
+            await Command("devicedenied");
+            Click(refreshClasses);
+            await Until(() => classes.SelectedItem is Classroom { Id: var selectedId } && selectedId == access.ClassEightId &&
+                screenCards.GetVisualDescendants().OfType<TextBlock>().Count(label => label.Text == "设备状态暂不可用") == 2 &&
+                !screenCards.GetVisualDescendants().OfType<Button>().Any(button => Equals(button.Content, "配置口令接入")),
+                "device-only denial preserves authoritative registrations without offering pairing");
+            await Command("structurefailed");
+            Click(refreshClasses);
+            await Until(() => Find<TextBlock>(main, "ClassListMessage").Text?.Contains("读取失败") == true &&
+                classes.ItemCount == 0 && classes.SelectedItem is null, "failed class structure clears class data");
+            Click(refreshClasses);
+            await Until(() => classes.Items.OfType<Classroom>().Any(room => room.Id == access.ClassEightId), "class restored");
+            classes.SelectedItem = classes.Items.OfType<Classroom>().Single(room => room.Id == access.ClassEightId);
+            await Until(() => screenCards.GetVisualDescendants().OfType<Button>().Any(button =>
+                AutomationProperties.GetAutomationId(button)?.StartsWith("Equipment-" + access.ReadyScreenId + "-") == true),
+                "refresh reads the confirmed front screen by ID");
             var teacherEntry = Find<Button>(main, "OpenTeachingButton");
             Click(teacherEntry);
             var teaching = await AcademicPageAsync<TeachingView>(main);
@@ -597,7 +602,7 @@ internal static partial class Program
                 Find<TextBlock>(main, "SchoolSelectionMessage").Text?.Contains("没有可选的学校") == true,
                 "the final grant loss offers an actionable way to sign in again");
             await Capture(main, output, "13-no-remaining-school", includeFrame: true);
-            Finish("PASS: Windows shell, cross-class dual-status filters, binding search, shared class and directory detail, independent dated browser and native evidence, filtered return and keyboard focus, registration → pairing → report, failed and late reads, legacy entries, compact and high-contrast views.", 0);
+            Finish("PASS: Windows shell, cross-class dual-status filters, binding search, shared class and directory detail, independent dated Banjian and Tools evidence, filtered return and keyboard focus, registration → pairing → report, failed and late reads, legacy entries, compact and high-contrast views.", 0);
         }
         catch (Exception error) { Finish("FAIL: " + error, 1); }
 

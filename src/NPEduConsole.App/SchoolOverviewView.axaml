@@ -182,7 +182,7 @@
                   <StackPanel Spacing="3">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <Viewbox Width="18" Height="18"><Path Classes="shell-glyph" Data="{StaticResource ServerGlyph}" Stroke="{DynamicResource AccentBrush}"/></Viewbox>
-                      <TextBlock Text="网页值守在线" FontSize="{x:Static local:ConsoleType.Secondary}" VerticalAlignment="Center"/>
+                      <TextBlock Text="班笺登录记录" FontSize="{x:Static local:ConsoleType.Secondary}" VerticalAlignment="Center"/>
                     </StackPanel>
                     <TextBlock x:Name="DutyValue" Classes="stat"/>
                     <TextBlock x:Name="DutyNote" Classes="note"/>

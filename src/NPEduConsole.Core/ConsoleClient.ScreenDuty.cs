@@ -22,8 +22,10 @@ public sealed record ScreenDutyCommand(string Id, string Type, string State, Dat
 public sealed record ScreenDutyDetail(string Id, string Name, string? LoginCode, bool HasPin, bool Active, bool BrowserBound, ScreenDutyRoom Room,
     string BrowserState, DateTimeOffset? FirstLoginAt, DateTimeOffset? HeartbeatAt, DateTimeOffset? PreviousHeartbeatAt,
     int? PendingUploads, bool SyncProblem, string NativeState, DateTimeOffset? NativeReportedAt, DateTimeOffset? NativePairedAt,
-    ScreenDutyCommand[] Commands, int? CredentialVersion = null, string? PlacementTermId = null, Guid? ActivationRequestId = null)
+    ScreenDutyCommand[] Commands, int? CredentialVersion = null, string? PlacementTermId = null, Guid? ActivationRequestId = null,
+    DateTimeOffset? NativeScreenLoginAt = null, SchoolScreenObservation? Banjian = null, bool? DeviceBound = null)
 {
+    public SchoolScreenObservation LoginEvidence => SchoolScreenObservation.Login(Banjian, NativeScreenLoginAt);
     public string Display => $"{Room.TermLabel} · {Room} · {Name} · {Id}{(Active ? "" : " · 绑定停用")}";
 }
 public sealed record ScreenDutyCatalog(string SchoolId, string? TermId, ScreenDutyRoom[] Rooms, ScreenDutyDetail[] Screens,
@@ -61,23 +63,23 @@ public sealed partial class ConsoleClient
 
     private static ConsoleApiException ScreenDutyError(int status, string? code) => new(status, code switch
     {
-        "SCREEN_DUTY_STALE" => "大屏、网页凭据或目标班级已有变化，请重新核对。本次未写入。",
+        "SCREEN_DUTY_STALE" => "大屏、班笺凭据或目标班级已有变化，请重新核对。本次未写入。",
         "SCREEN_DUTY_CLASS_CHANGED" => "大屏或目标班级已不在当前启用班级，请重新核对。未匹配的大屏请使用学期安排入口。",
         "SCREEN_DUTY_PLACEMENT_REQUIRED" => "这台屏在本次启用的待安排清单中。请核对最新状态，再按原启用轮次办理。",
-        "SCREEN_DUTY_BROWSER_NOT_BOUND" => "这台屏没有待解除的浏览器绑定。",
+        "SCREEN_DUTY_BROWSER_NOT_BOUND" => "这台屏没有待解除的设备绑定。",
         "SCREEN_DUTY_TARGET_INVALID" => "请选择准确的大屏和目标班级，调班时请选择与原班不同的班级。",
         "SCREEN_DUTY_INACTIVE" => "大屏已停用，可先核对并恢复原大屏。",
         "SCREEN_DUTY_ALREADY_ACTIVE" => "大屏已经启用，请核对最新状态。",
-        "SCREEN_DUTY_ACCOUNT_EXISTS" => "网页账号已配置，可修改短账号或重置网页 PIN。",
-        "SCREEN_DUTY_ACCOUNT_REQUIRED" => "请先配置本屏的网页账号。",
+        "SCREEN_DUTY_ACCOUNT_EXISTS" => "班笺账号已配置，可修改短账号或重置班笺 PIN。",
+        "SCREEN_DUTY_ACCOUNT_REQUIRED" => "请先配置本屏的班笺账号。",
         "SCREEN_DUTY_LOGIN_UNCHANGED" => "短账号未变，无需保存。",
         "SCREEN_DUTY_REQUEST_CONFLICT" => "该请求编号已用于其他操作，请核对设备状态。",
         "SCREEN_DUTY_PREVIEW_REQUIRED" => "请先核对办理影响。",
         "SCREEN_DUTY_RECEIPT_NOT_FOUND" => "暂未找到本次大屏操作的回执。",
-        "SCREEN_LOGIN_CODE_EXISTS" => "本校已使用该网页短账号，请换一个短账号。",
+        "SCREEN_LOGIN_CODE_EXISTS" => "本校已使用该班笺短账号，请换一个短账号。",
         "SCREEN_LOGIN_CODE_INVALID" => "请输入 3 至 32 位字母、数字、点、横线或下划线，首位为字母或数字。",
         "SCREEN_NAME_INVALID" => "请输入 1 至 191 字的大屏名称。",
-        "SCREEN_PIN_INVALID" => "网页 PIN 需为 4 至 8 位数字。",
+        "SCREEN_PIN_INVALID" => "班笺 PIN 需为 4 至 8 位数字。",
         "SCREEN_BINDING_NOT_FOUND" => "未找到所选大屏，请刷新设备目录。",
         _ => HttpError(status, false).Message
     }, code);

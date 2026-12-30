@@ -3,7 +3,6 @@ import {randomBytes, randomUUID} from 'node:crypto';
 import {createServer, request} from 'node:http';
 import {cp, mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {basename, dirname, join, resolve} from 'node:path';
-import {verifyStudentBrowser} from './course-groups-fixture.mjs';
 
 export async function verifyScreenDuty(options) {
   const evidence = resolve(options.evidence);
@@ -16,7 +15,7 @@ export async function verifyScreenDuty(options) {
   }
 }
 
-async function verify({prisma, origin, fixture, directory, evidence, web, runDesktop, runNative, stateRoot}) {
+async function verify({prisma, origin, fixture, directory, evidence, runDesktop, runNative, stateRoot}) {
   const {school, term, pin, managerId} = fixture;
   const path = '/api/v2/admin/schools/' + school.id;
   const duty = path + '/screen-duty';
@@ -74,52 +73,16 @@ async function verify({prisma, origin, fixture, directory, evidence, web, runDes
   const rearBefore = await device(rear.id);
   const desktopApi = id => api(duty + '?bindingId=' + id, {token: admin}).then(data => data.screens[0]);
   const binding = id => prisma.classroomScreenBinding.findUniqueOrThrow({where: {id}});
-  const recent = async type => prisma.classroomScreenCommand.findFirstOrThrow({where: {screenBindingId: rear.id, type}, orderBy: {createdAt: 'desc'}});
-  const screenToken = page => page.evaluate(() => localStorage.getItem('classworks-v2-screen-token'));
-  const steps = [], commands = {};
-  let browser, site, rearTab, frontTab, rearWebToken, frontWebToken, changedWebToken, allowMove = false, lost = null;
-  let receiptReads = 0, movePosts = 0, navigations = 0, releaseReload, reloadGate;
+  const steps = [];
+  let rearBanjianToken, frontBanjianToken, changedBanjianToken, allowMove = false, lost = null;
+  let receiptReads = 0, movePosts = 0;
   let createRequestId = null, guardCreate = false, createAttempts = 0;
   let dropHistoryMove = false, historyReceipt = null, historyReads = 0, historyPosts = 0;
-  let rearFirstLoginAt;
-  let movedWebToken, nextWebToken, beforeLoginEdit, beforePinReset, pairingTicket, pinResetReportAt;
+  let movedBanjianToken, nextBanjianToken, beforeLoginEdit, beforePinReset, pairingTicket, pinResetReportAt;
   const rearCode = 'DUTY-REAR', newCode = 'DUTY-REAR-RENAMED';
   const resetPin = pin === '384167' ? '384168' : '384167';
-  const event = (page, path, method = 'POST') => page.waitForResponse(res =>
-    new URL(res.url()).pathname === path && res.request().method() === method, {timeout: 16000});
-  const tick = page => page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
-  const heartbeat = screenPath + '/heartbeat';
-  const loginAsExistingBrowser = async (row, code, password) => (await api(screenPath + '/login', {method: 'POST',
+  const loginBanjian = async (row, code, password) => (await api(screenPath + '/login', {method: 'POST',
     body: {schoolCode: school.code, loginCode: code, pin: password, deviceFingerprint: row.deviceFingerprint}})).token;
-
-  async function webLogin(page, code, pass) {
-    await page.goto(site, {waitUntil: 'domcontentloaded'});
-    await page.getByRole('button', {name: /激活大屏/}).click();
-    const form = page.locator('.screen-login-card');
-    await form.waitFor({state: 'visible'});
-    if (!await form.locator('.v-select__selection-text').filter({hasText: school.name}).count()) {
-      await form.locator('.v-select .v-field').click();
-      await page.getByRole('option', {name: school.name, exact: true}).click();
-    }
-    await form.locator('.v-text-field').filter({hasText: '大屏账号'}).locator('input').fill(code);
-    await form.locator('.v-text-field').filter({hasText: '大屏 PIN'}).locator('input').fill(pass);
-    const logged = event(page, screenPath + '/login');
-    const pulse = event(page, heartbeat);
-    const feed = event(page, screenPath + '/feed', 'GET');
-    await form.getByRole('button', {name: '登录并进入大屏'}).click();
-    assert.ok((await logged).ok());
-    await form.waitFor({state: 'hidden'});
-    await page.getByRole('button', {name: '完成并进入大屏', exact: true}).click();
-    assert.ok((await pulse).ok());
-    assert.ok((await feed).ok());
-    return screenToken(page);
-  }
-
-  async function pulse(page) {
-    const result = event(page, heartbeat);
-    await tick(page);
-    assert.ok((await result).ok());
-  }
 
   async function check(step) {
     switch (step) {
@@ -130,85 +93,11 @@ async function verify({prisma, origin, fixture, directory, evidence, web, runDes
         assert.equal(row.loginCode, rearCode);
         assert.equal(row.npepBindingRevision, rearBefore.bindingRevision);
         await runNative(['report-second', nativeFixture, nativeState]);
-        rearWebToken = await webLogin(rearTab, rearCode, pin);
-        rearTab.on('framenavigated', frame => { if (frame === rearTab.mainFrame()) navigations++; });
+        rearBanjianToken = await loginBanjian({deviceFingerprint: randomUUID()}, rearCode, pin);
         const state = await desktopApi(rear.id);
-        assert.equal(state.nativeState, 'REPORTED');
-        assert.ok(state.heartbeatAt && state.firstLoginAt);
-        rearFirstLoginAt = state.firstLoginAt;
-        await rearTab.screenshot({path: join(evidence, 'edge-rear-live.png')});
-        break;
-      }
-      case 'refresh': {
-        const command = await recent('REFRESH_DATA');
-        const seen = [];
-        const listener = response => {
-          const p = new URL(response.url()).pathname;
-          if (p === screenPath + '/feed' || p.endsWith('/' + command.id + '/ack')) seen.push(p);
-        };
-        rearTab.on('response', listener);
-        const ack = event(rearTab, screenPath + '/commands/' + command.id + '/ack');
-        await pulse(rearTab);
-        assert.ok((await ack).ok());
-        rearTab.off('response', listener);
-        assert.deepEqual(seen.slice(-2), [screenPath + '/feed', screenPath + '/commands/' + command.id + '/ack']);
-        assert.equal((await desktopApi(rear.id)).commands.find(item => item.id === command.id)?.state, 'REFRESHED');
-        assert.equal(await prisma.classroomScreenCommand.count({where: {screenBindingId: front.id}}), 0);
-        commands.refreshed = command.id;
-        await rearTab.context().setOffline(true);
-        break;
-      }
-      case 'expired': {
-        const command = await recent('REFRESH_DATA');
-        assert.notEqual(command.id, commands.refreshed);
-        assert.equal(command.status, 'PENDING');
-        await prisma.classroomScreenCommand.update({where: {id: command.id}, data: {expiresAt: new Date(Date.now() - 1000)}});
-        await rearTab.context().setOffline(false);
-        await pulse(rearTab);
-        assert.equal((await desktopApi(rear.id)).commands.find(item => item.id === command.id)?.state, 'EXPIRED');
-        commands.expired = command.id;
-        break;
-      }
-      case 'edit-begin': {
-        await rearTab.getByRole('button', {name: '录入作业', exact: true}).click();
-        const field = rearTab.locator('.screen-composer').locator('textarea:not([aria-hidden])').first();
-        await field.fill('仅隔离校验的未提交作业');
-        await rearTab.screenshot({path: join(evidence, 'edge-rear-editing.png')});
-        break;
-      }
-      case 'editing-held': {
-        const command = await recent('RELOAD_APP');
-        const before = navigations;
-        await pulse(rearTab);
-        const field = rearTab.locator('.screen-composer').locator('textarea:not([aria-hidden])').first();
-        assert.equal(await field.inputValue(), '仅隔离校验的未提交作业');
-        assert.equal(navigations, before);
-        assert.equal((await desktopApi(rear.id)).commands.find(item => item.id === command.id)?.state, 'DELIVERED');
-        commands.reload = command.id;
-        break;
-      }
-      case 'reload-accepted': {
-        reloadGate = new Promise(resolve => { releaseReload = resolve; });
-        const before = navigations;
-        await rearTab.route('**/api/v2/classroom-screens/session', async route => {
-          await reloadGate;
-          await route.continue();
-        });
-        await rearTab.locator('.screen-composer').getByRole('button', {name: '取消', exact: true}).click();
-        await rearTab.locator('.screen-composer').waitFor({state: 'hidden'});
-        const ack = event(rearTab, screenPath + '/commands/' + commands.reload + '/ack');
-        await pulse(rearTab);
-        assert.ok((await ack).ok());
-        assert.equal(navigations, before);
-        assert.equal((await desktopApi(rear.id)).commands.find(item => item.id === commands.reload)?.state, 'RELOAD_ACCEPTED');
-        break;
-      }
-      case 'reload-completed': {
-        const after = rearTab.waitForEvent('framenavigated', {predicate: frame => frame === rearTab.mainFrame(), timeout: 16000});
-        releaseReload();
-        await after;
-        await rearTab.unroute('**/api/v2/classroom-screens/session');
-        assert.ok(navigations > 0);
+        assert.equal(state.banjian.state, 'LOGIN_RECORDED');
+        assert.ok(state.deviceBound && state.nativeScreenLoginAt);
+        assert.equal(state.heartbeatAt, null);
         break;
       }
       case 'legacy-move': {
@@ -228,8 +117,8 @@ async function verify({prisma, origin, fixture, directory, evidence, web, runDes
         assert.equal((await binding(front.id)).administrativeClassId, seven.id);
         assert.equal((await binding(rear.id)).administrativeClassId, eight.id);
         assert.equal((await desktopApi(rear.id)).nativeState, 'REPAIR_REQUIRED');
-        await api(screenPath + '/session', {screenToken: rearWebToken, status: 401});
-        await api(screenPath + '/session', {screenToken: frontWebToken});
+        await api(screenPath + '/session', {screenToken: rearBanjianToken, status: 401});
+        await api(screenPath + '/session', {screenToken: frontBanjianToken});
         await runNative(['invalidated-second', nativeFixture, priorRoot]);
         await runNative(['report-first', nativeFixture, nativeState]);
         const frontAfter = await device(front.id);
@@ -237,7 +126,7 @@ async function verify({prisma, origin, fixture, directory, evidence, web, runDes
         assert.ok(frontAfter.lastReportedAt > frontBefore.lastReportedAt);
         await setScope(eight.id);
         beforeLoginEdit = await binding(rear.id);
-        movedWebToken = await loginAsExistingBrowser(beforeLoginEdit, rearCode, pin);
+        movedBanjianToken = await loginBanjian(beforeLoginEdit, rearCode, pin);
         break;
       }
       case 'unchanged-login': {
@@ -245,7 +134,7 @@ async function verify({prisma, origin, fixture, directory, evidence, web, runDes
         assert.equal(current.loginCode, beforeLoginEdit.loginCode);
         assert.equal(current.credentialVersion, beforeLoginEdit.credentialVersion);
         assert.equal(current.npepBindingRevision, beforeLoginEdit.npepBindingRevision);
-        await api(screenPath + '/session', {screenToken: movedWebToken});
+        await api(screenPath + '/session', {screenToken: movedBanjianToken});
         assert.equal(await prisma.classroomScreenManagementReceipt.count({where: {schoolId: school.id,
           result: {path: ['action'], equals: 'CHANGE_LOGIN'}}}), 0);
         break;
@@ -255,14 +144,14 @@ async function verify({prisma, origin, fixture, directory, evidence, web, runDes
         assert.equal(current.loginCode, newCode);
         assert.equal(current.credentialVersion, beforeLoginEdit.credentialVersion + 1);
         assert.equal(current.npepBindingRevision, beforeLoginEdit.npepBindingRevision);
-        await api(screenPath + '/session', {screenToken: movedWebToken, status: 401});
-        nextWebToken = await loginAsExistingBrowser(current, newCode, pin);
+        await api(screenPath + '/session', {screenToken: movedBanjianToken, status: 401});
+        nextBanjianToken = await loginBanjian(current, newCode, pin);
         const route = '/schools/' + school.id + '/class-management/' + rear.id;
         const scope = await npep(route, {token: admin, version: '0.16'});
         await npep(route, {token: admin, version: '0.16', data: {expectedClassId: scope.classId,
           expectedRevision: scope.revision, expectedBindingRevision: scope.bindingRevision, expectedPairingRevision: scope.pairingRevision,
           requireUnpaired: true, enabled: true, secret: 'isolated-screen-duty-class-management'}});
-        pairingTicket = await npep('/screen/pairing', {screenToken: nextWebToken, data: {}, status: 201});
+        pairingTicket = await npep('/screen/pairing', {screenToken: nextBanjianToken, data: {}, status: 201});
         await runNative(['repair-second', nativeFixture, nativeState]);
         await runNative(['report-second', nativeFixture, nativeState]);
         beforePinReset = await device(rear.id);
@@ -271,11 +160,11 @@ async function verify({prisma, origin, fixture, directory, evidence, web, runDes
       case 'inactive': {
         assert.equal((await binding(rear.id)).isActive, false);
         assert.equal((await binding(front.id)).isActive, true);
-        await api(screenPath + '/session', {screenToken: changedWebToken, status: 401});
+        await api(screenPath + '/session', {screenToken: changedBanjianToken, status: 401});
         break;
       }
       case 'restored': {
-        const restored = await api(screenPath + '/session', {screenToken: changedWebToken});
+        const restored = await api(screenPath + '/session', {screenToken: changedBanjianToken});
         assert.equal(restored.binding.id, rear.id);
         await runNative(['repair-second', nativeFixture, nativeState]);
         assert.equal((await desktopApi(rear.id)).nativeState, 'AWAITING_REPORT');
@@ -286,9 +175,9 @@ async function verify({prisma, origin, fixture, directory, evidence, web, runDes
         const updated = await binding(rear.id);
         assert.equal(updated.loginCode, newCode);
         assert.equal(updated.name, '八班后屏');
-        await api(screenPath + '/session', {screenToken: nextWebToken, status: 401});
-        changedWebToken = await loginAsExistingBrowser(updated, newCode, resetPin);
-        await api(screenPath + '/session', {screenToken: changedWebToken});
+        await api(screenPath + '/session', {screenToken: nextBanjianToken, status: 401});
+        changedBanjianToken = await loginBanjian(updated, newCode, resetPin);
+        await api(screenPath + '/session', {screenToken: changedBanjianToken});
         const {serverInstanceId, deploymentEpoch} = await npep('/info');
         const stalePairing = await npep('/pairings/claim', {status: 409, data: {serverInstanceId, deploymentEpoch,
           userCode: pairingTicket.userCode, installationId: randomUUID(), deviceName: '隔离验收候选机', appVersion: '1.1.10',
@@ -304,10 +193,10 @@ async function verify({prisma, origin, fixture, directory, evidence, web, runDes
       case 'unbound': {
         const updated = await binding(rear.id);
         assert.equal(updated.deviceFingerprint, null);
-        assert.equal((await desktopApi(rear.id)).firstLoginAt, rearFirstLoginAt);
-        await api(screenPath + '/session', {screenToken: changedWebToken, status: 401});
+        assert.equal((await desktopApi(rear.id)).banjian.state, 'CONFIGURED');
+        await api(screenPath + '/session', {screenToken: changedBanjianToken, status: 401});
         await runNative(['report-second', nativeFixture, nativeState]);
-        await api(screenPath + '/session', {screenToken: frontWebToken});
+        await api(screenPath + '/session', {screenToken: frontBanjianToken});
         guardCreate = true;
         break;
       }
@@ -340,7 +229,7 @@ async function verify({prisma, origin, fixture, directory, evidence, web, runDes
         assert.equal(current.deviceFingerprint, null);
         assert.equal(current.credentialVersion, history.credentialVersion + 1);
         assert.equal(current.npepBindingRevision, history.npepBindingRevision);
-        await api(screenPath + '/session', {screenToken: frontWebToken});
+        await api(screenPath + '/session', {screenToken: frontBanjianToken});
         await runNative(['report-first', nativeFixture, nativeState]);
         break;
       }
@@ -418,40 +307,30 @@ async function verify({prisma, origin, fixture, directory, evidence, web, runDes
     await writeFile(access, JSON.stringify({origin: 'http://127.0.0.1:' + relay.address().port, schoolCode: school.code,
       schoolId: school.id, pin, resetPin, frontId: front.id, rearId: rear.id, sevenId: seven.id, eightId: eight.id,
       archivedId: archived.id, originalClassId: original.id, historicalBindingId: history.id, allowWrites: true}), {mode: 0o600});
-    await verifyStudentBrowser({origin, web, directory, evidence, school, rooms: [], realtime: true, afterStudent: async (edge, webOrigin) => {
-      browser = edge; site = webOrigin;
-      async function openPage() {
-        const page = await browser.newPage({viewport: {width: 1360, height: 900}, serviceWorkers: 'block'});
-        await page.route('**/*', route => new URL(route.request().url()).origin === site ? route.continue() : route.abort());
-        return page;
-      }
-      try {
-        frontTab = await openPage();
-        frontWebToken = await webLogin(frontTab, 'duty-front', pin);
-        rearTab = await openPage();
-        await runDesktop(['--live-screen-duty', access, evidence]);
-      } catch (error) {
-        const failedPage = rearTab ?? frontTab;
-        if (failedPage && !failedPage.isClosed()) await failedPage.screenshot({path: join(evidence, 'edge-failure.png')}).catch(() => {});
-        throw error;
-      } finally { releaseReload?.(); }
-    }});
-    assert.equal(steps.length, 24);
+    frontBanjianToken = await loginBanjian({deviceFingerprint: randomUUID()}, 'duty-front', pin);
+    await runDesktop(['--live-screen-duty', access, evidence]);
+    assert.equal(steps.length, 18);
+    assert.equal(await prisma.classroomScreenCommand.count({where: {screenBindingId: {in: [front.id, rear.id]}}}), 0);
     assert.equal(steps.at(-1), 'own-history-receipt');
+    const replacement = await loginBanjian({deviceFingerprint: randomUUID()}, newCode, resetPin);
+    const session = await api(screenPath + '/session', {screenToken: replacement});
+    assert.equal(session.binding.id, rear.id);
+    await api(screenPath + '/session', {screenToken: changedBanjianToken, status: 401});
+    assert.equal((await desktopApi(rear.id)).banjian.state, 'LOGIN_RECORDED');
     const [finalFront, finalRear] = await Promise.all([device(front.id), device(rear.id)]);
-    await writeFile(join(evidence, 'screen-duty-cross-end.json'), JSON.stringify({passed: true, steps, commands,
+    await writeFile(join(evidence, 'screen-duty-cross-end.json'), JSON.stringify({passed: true, steps,
       screens: {
         front: {bindingId: front.id, originalClassId: seven.id, finalClassId: finalFront.administrativeClassId,
           originalReportAt: frontBefore.lastReportedAt, finalReportAt: finalFront.lastReportedAt},
         rear: {bindingId: rear.id, originalClassId: seven.id, finalClassId: finalRear.administrativeClassId,
-          originalReportAt: rearBefore.lastReportedAt, finalReportAt: finalRear.lastReportedAt, firstWebLoginAt: rearFirstLoginAt}
+          originalReportAt: rearBefore.lastReportedAt, finalReportAt: finalRear.lastReportedAt}
       },
       nativeFrontOriginalCredential: true, nativeRearOldCredentialRejected: true, moveWrites: movePosts, receiptReads,
       afterPinReset: {oldPairingCodeRejected: true, originalNativeCredentialReportedAt: pinResetReportAt},
-      createAttemptsWithSameId: createAttempts, observedPageReload: navigations > 0,
+      createAttemptsWithSameId: createAttempts,
       historical: {archiveId: archived.id, originalClassId: original.id, matchedCode: original.code, activeClassId: seven.id,
         bindingId: history.id, destinationClassId: eight.id, requestId: historyReceipt?.requestId, writes: historyPosts, reads: historyReads}}, null, 2));
-    console.log('PASS: Windows Console, real Edge screen login and commands, DPAPI native dual-screen credential checks.');
+    console.log('PASS: Windows Console, Banjian login protocol, DPAPI native dual-screen credential checks.');
   } finally {
     relay.closeAllConnections();
     await new Promise(resolve => relay.close(resolve));

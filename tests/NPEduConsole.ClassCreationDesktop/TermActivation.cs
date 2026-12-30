@@ -141,9 +141,8 @@ internal static partial class Program
                 row.Task.Code == "SCREEN_REPAIR_REQUIRED"), "new-term dashboard reloaded");
             Check(tasks.Items.Cast<OverviewTaskItem>().Any(row => row.Task.ScreenId == access.UnmatchedId &&
                 row.Task.Code == "TERM_SCREEN_RETAINED_ORIGINAL") &&
-                tasks.Items.Cast<OverviewTaskItem>().Where(row => row.Task.ScreenId == access.FirstId)
-                    .All(row => row.Task.Code == "SCREEN_WEB_ACCOUNT_REQUIRED"),
-                "the confirmed native screen has no native task; its unrelated missing web account may still be reported");
+                !tasks.Items.Cast<OverviewTaskItem>().Any(row => row.Task.ScreenId == access.FirstId),
+                "the confirmed native screen has no pairing or retired web tasks");
             await Capture(main, output, "10-school-overview");
             Click(Find<Button>(main, "OpenClassWorkspaceButton"));
             var schoolAffairs = Find<Button>(main, "OpenSchoolAffairsButton");

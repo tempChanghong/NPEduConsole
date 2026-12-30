@@ -70,12 +70,12 @@ public sealed partial class TermDiagnosticsView : UserControl
         DiagnosticsActiveTerm.Text = $"全校启用学期：{overview.ActiveTerm?.Name ?? "暂无"}";
         DiagnosticsScreens.Children.Add(Row(selected.Status == "ACTIVE" ?
             "以下为服务器读取时实际绑定到本学期的屏，观测时间来自对应设备。" :
-            "以下只列当前仍绑定到本学期班级的屏。网页时间是最近记录；无法据此还原历史值守或原生运行。"));
+            "以下只列当前仍绑定到本学期班级的屏。登录与上报时间仅供核对，无法据此判断在线状态。"));
         foreach (var screen in overview.Screens)
         {
-            var times = (screen.Browser.LastReportedAt, screen.Native.LastReportedAt);
+            var times = (screen.LoginEvidence.LastReportedAt, screen.Native.LastReportedAt);
             DiagnosticsScreens.Children.Add(Row($"{screen.ClassName} · {screen.ScreenName}（{screen.ScreenId}）" +
-                $"　网页：{Time(times.Item1)}　原生：{Time(times.Item2)}"));
+                $"　班笺登录：{Time(times.Item1)}　工具上报：{Time(times.Item2)}"));
         }
         if (overview.Screens.Count == 0) DiagnosticsScreens.Children.Add(Row("本次读取未找到仍绑定到所选学期班级的启用大屏。"));
     }

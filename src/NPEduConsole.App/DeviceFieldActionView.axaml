@@ -27,7 +27,7 @@
             <StackPanel Spacing="6">
               <TextBlock Text="设备授权" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" />
               <TextBlock x:Name="FieldAuthorizationState" TextWrapping="Wrap" />
-              <TextBlock Text="撤销只影响这次原生配对。网页账号、PIN、网页登录及其他大屏继续使用。" Classes="muted" TextWrapping="Wrap" />
+              <TextBlock Text="撤销只影响这次原生配对。班笺账号、PIN、班笺登录及其他大屏继续使用。" Classes="muted" TextWrapping="Wrap" />
               <Button x:Name="FieldRevoke" Content="撤销原生设备授权…" Classes="action" Click="RevokeClicked" HorizontalAlignment="Left" />
               <local:DeviceFieldActionConfirmation x:Name="FieldConfirmation" />
               <TextBlock x:Name="FieldRevokeReceipt" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />

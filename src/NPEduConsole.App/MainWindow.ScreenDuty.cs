@@ -42,7 +42,7 @@ public sealed partial class MainWindow
                 if (_screenDutyView is not { } active || !ShowsAcademicPage(active) ||
                     row.PlacementTermId is not { } term || row.ActivationRequestId is not { } round)
                     return false;
-                arranged = await ShowTermScreenPlacementAsync(client, school, term, row.Id, round, backLabel: "返回网页值守");
+                arranged = await ShowTermScreenPlacementAsync(client, school, term, row.Id, round, backLabel: "返回班笺账号");
                 return arranged is not null;
             }
         };

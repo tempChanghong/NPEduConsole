@@ -92,7 +92,7 @@ export async function verifyTermScreenPlacement({prisma, origin, school, termId,
         ].includes(row.code)));
       }
       assert.ok(view.tasks.some(row => row.screenId === rearId && row.code === 'SCREEN_REPAIR_REQUIRED'));
-      assert.ok(view.tasks.some(row => row.screenId === movedId && row.code === 'SCREEN_WEB_AWAITING_HEARTBEAT'));
+      assert.ok(!view.tasks.some(row => row.code.startsWith('SCREEN_WEB_')));
       break;
     }
     default: throw new Error('Unknown placement checkpoint');

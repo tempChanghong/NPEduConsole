@@ -167,8 +167,8 @@ internal static partial class Program
             Click(Find<Button>(view, "OpeningClassrooms"));
             var frontKey = $"screen/{data.FrontId}";
             var rearKey = $"screen/{data.RearId}";
-            Check(Rows(view).Single(row => row.Key == frontKey).Summary.Contains("待首次登录") &&
-                Rows(view).Single(row => row.Key == rearKey).Summary.Contains("待配置网页账号"),
+            Check(Rows(view).Single(row => row.Key == frontKey).Summary.Contains("账号已配置") &&
+                Rows(view).Single(row => row.Key == rearKey).Summary.Contains("未配置账号"),
                 "配置账号、登录、配对和上报未被当成同一件事");
             Select(view, rearKey);
             Click(Find<Button>(view, "OpeningShowDetail"));
@@ -194,9 +194,10 @@ internal static partial class Program
             Click(Find<Button>(screen, "DutyBack"));
             await WaitRow(view, rearKey);
             await Until(() => Rows(view).Single(row => row.Key == frontKey).Summary.Contains("已收到有效上报"), "前屏实测上报显示");
-            Check(Rows(view).Single(row => row.Key == rearKey).Summary.Contains("待现场接入") &&
+            Check(Rows(view).Single(row => row.Key == frontKey).Summary.Contains("有登录记录") &&
+                Rows(view).Single(row => row.Key == rearKey).Summary.Contains("待现场接入") &&
                 !Rows(view).Single(row => row.Key == rearKey).Evidence.Contains("已收到有效上报"),
-                "前屏的网页登录和 Host 上报不算后屏已接入");
+                "前屏的班笺登录和 Host 上报不算后屏已接入");
             await CaptureWithFrame(main, output, "05-narrow-rear-still-pending");
             Click(Find<Button>(view, "OpeningBackToList"));
             Select(view, frontKey);

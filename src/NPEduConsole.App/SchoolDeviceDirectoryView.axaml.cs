@@ -64,7 +64,7 @@ public sealed partial class SchoolDeviceDirectoryView : UserControl
     {
         InitializeComponent();
         SetChoices(NativeFilter, "AWAITING_PAIRING", "AWAITING_REPORT", "REPAIR_REQUIRED", "REPORTED", "UNKNOWN", "NOT_APPLICABLE");
-        SetChoices(BrowserFilter, "AWAITING_LOGIN", "AWAITING_HEARTBEAT", "ONLINE", "DEGRADED", "OFFLINE", "UNKNOWN", "NOT_APPLICABLE");
+        SetChoices(BrowserFilter, "LOGIN_RECORDED", "BOUND", "CONFIGURED", "NOT_CONFIGURED", "UNKNOWN");
         DeviceSearch.TextChanged += (_, _) => Render();
         NativeFilter.SelectionChanged += (_, _) => Render();
         BrowserFilter.SelectionChanged += (_, _) => Render();
@@ -270,7 +270,7 @@ public sealed partial class SchoolDeviceDirectoryView : UserControl
         bool filtered = words.Length != 0 || native is not null || browser is not null;
         QuickFilters.IsVisible = _rows.Count != 0;
         var candidates = !filtered ? _rows : _rows.Where(row =>
-            (native is null || row.Native.State == native) && (browser is null || row.Browser.State == browser) &&
+            (native is null || row.Native.State == native) && (browser is null || row.Banjian.State == browser) &&
             words.All(word => row.SearchText.Contains(word, StringComparison.OrdinalIgnoreCase))).ToArray();
         AllDevices.Content = $"全部 {candidates.Count}";
         PendingDevices.Content = $"待接入 {candidates.Count(Pending)}";

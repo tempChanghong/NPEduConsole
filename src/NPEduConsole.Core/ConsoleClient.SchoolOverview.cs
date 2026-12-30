@@ -6,9 +6,24 @@ public sealed record SchoolOverviewTerm(string Id, string Name, string? Status =
 }
 public sealed record SchoolOverviewCounts(int Grades, int AdministrativeClasses, int Screens);
 public sealed record SchoolOverviewMetrics(int CourseGroups, int Teachers, int OnlineScreens, int BrowserScreens, int Errors, int Warnings);
-public sealed record SchoolScreenObservation(string State, DateTimeOffset? LastReportedAt);
+public sealed record SchoolScreenObservation(string State, DateTimeOffset? LastReportedAt)
+{
+    // Old KV only supplied the matched native login date. Never infer it from browser activity.
+    public static SchoolScreenObservation Login(SchoolScreenObservation? evidence, DateTimeOffset? nativeScreenLoginAt) =>
+        evidence switch
+        {
+            { State: "LOGIN_RECORDED", LastReportedAt: not null } => evidence,
+            { State: "BOUND" or "CONFIGURED" or "NOT_CONFIGURED" } => evidence with { LastReportedAt = null },
+            null when nativeScreenLoginAt.HasValue => new("LOGIN_RECORDED", nativeScreenLoginAt),
+            _ => new("UNKNOWN", null)
+        };
+}
 public sealed record SchoolOverviewScreen(string ClassId, string ClassName, string ScreenId, string ScreenName,
-    SchoolScreenObservation Browser, SchoolScreenObservation Native);
+    SchoolScreenObservation Browser, SchoolScreenObservation Native, DateTimeOffset? NativeScreenLoginAt = null,
+    SchoolScreenObservation? Banjian = null)
+{
+    public SchoolScreenObservation LoginEvidence => SchoolScreenObservation.Login(Banjian, NativeScreenLoginAt);
+}
 public sealed record SchoolOverviewTask(string Code, string Source, string Severity, string Message, string Action,
     string? ClassId = null, string? ScreenId = null, string? TargetTab = null, DateTimeOffset? LastReportedAt = null, string? SubjectId = null,
     string? GradeId = null, string? AccountId = null, string? CourseGroupId = null, string? SourceTermId = null);
@@ -103,15 +118,12 @@ public sealed partial class ConsoleClient
             if (screen is null || string.IsNullOrWhiteSpace(screen.ClassId) || string.IsNullOrWhiteSpace(screen.ClassName) ||
                 string.IsNullOrWhiteSpace(screen.ScreenId) || string.IsNullOrWhiteSpace(screen.ScreenName) ||
                 !screens.TryAdd(screen.ScreenId, screen.ClassId) ||
-                screen.Browser?.State is not ("NOT_APPLICABLE" or "AWAITING_LOGIN" or "AWAITING_HEARTBEAT" or "ONLINE" or "DEGRADED" or "OFFLINE" or "UNKNOWN") ||
                 screen.Native?.State is not ("NOT_APPLICABLE" or "AWAITING_PAIRING" or "AWAITING_REPORT" or "REPORTED" or "REPAIR_REQUIRED" or "UNKNOWN") ||
                 screen.Native.State == "REPORTED" && screen.Native.LastReportedAt is null)
                 throw InvalidResponse();
         }
         if (overview.Metrics is { } metrics &&
-            (overview.Term is null || metrics.CourseGroups < 0 || metrics.Teachers < 0 || metrics.Errors < 0 || metrics.Warnings < 0 ||
-                metrics.OnlineScreens != overview.Screens.Count(screen => screen.Browser.State == "ONLINE") ||
-                metrics.BrowserScreens != overview.Screens.Count(screen => screen.Browser.State != "NOT_APPLICABLE")))
+            (overview.Term is null || metrics.CourseGroups < 0 || metrics.Teachers < 0 || metrics.Errors < 0 || metrics.Warnings < 0))
             throw InvalidResponse();
         foreach (var task in overview.Tasks)
         {
@@ -134,6 +146,18 @@ public sealed partial class ConsoleClient
                 task.Action is ("OPEN_SCREEN" or "OPEN_SCREEN_DUTY") && (task.ScreenId is null || !screens.TryGetValue(task.ScreenId, out var room) || room != task.ClassId))
                 throw InvalidResponse();
         }
-        return overview with {Tasks = overview.Tasks.Select(task => KnownOverviewAction(task.Action) ? task : task with {Action = "INSPECT"}).ToArray()};
+        var retired = overview.Tasks.Where(task => task.Code is "SCREEN_WEB_ACCOUNT_REQUIRED" or "SCREEN_NOT_ACTIVATED" or
+            "SCREEN_WEB_AWAITING_HEARTBEAT" or "SCREEN_OFFLINE" or "SCREEN_DEGRADED" or "SCREEN_WEB_NEEDS_VERIFICATION").ToArray();
+        return overview with
+        {
+            Tasks = overview.Tasks.Where(task => !retired.Contains(task))
+                .Select(task => KnownOverviewAction(task.Action) ? task : task with { Action = "INSPECT" }).ToArray(),
+            Metrics = overview.Metrics is { } original ? original with
+            {
+                OnlineScreens = 0, BrowserScreens = 0,
+                Errors = Math.Max(0, original.Errors - retired.Count(item => item.Severity == "ERROR")),
+                Warnings = Math.Max(0, original.Warnings - retired.Count(item => item.Severity == "WARNING"))
+            } : null
+        };
     }
 }

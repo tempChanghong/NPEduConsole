@@ -8,7 +8,7 @@ namespace NPEduConsole.App;
 
 /// <summary>
 /// 大屏值守页的窄窗布局：主布局与主流程在 ScreenDutyView.axaml(.cs)，
-/// 这里只负责「网页值守 / NPEduTools 接入」两张证据卡的并排与上下切换，
+/// 这里只负责「班笺登录 / NPEduTools 接入」两张证据卡的并排与上下切换，
 /// 以及预览转入影响确认、取消返回时的焦点落点。
 /// </summary>
 public sealed partial class ScreenDutyView

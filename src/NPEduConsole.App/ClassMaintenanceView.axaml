@@ -48,7 +48,7 @@
       <StackPanel Spacing="8">
         <ProgressBar x:Name="MaintenanceProgress" IsIndeterminate="True" IsVisible="False" Height="4" />
         <TextBlock x:Name="MaintenanceScreenEffect" IsVisible="False" TextWrapping="Wrap"
-                   Text="网页大屏在停用期间无法在线访问。已配对的 NPEduTools 会失去现有授权，重新启用班级后仍需到教室重新配对。班级和大屏记录会保留。" />
+                   Text="班笺在停用期间无法在线访问。已配对的 NPEduTools 会失去现有授权，重新启用班级后仍需到教室重新配对。班级和大屏记录会保留。" />
         <TextBlock x:Name="MaintenanceFeedback" Classes="muted" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite" />
         <WrapPanel x:Name="MaintenanceActions" HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
           <Button x:Name="CheckMaintenanceButton" Classes="action" Content="核对服务器班级" Click="CheckClicked" IsVisible="False" />

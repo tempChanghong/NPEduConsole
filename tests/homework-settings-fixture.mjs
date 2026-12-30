@@ -8,7 +8,6 @@ import {verifyStudentBrowser} from './course-groups-fixture.mjs';
 const label = '推导例题';
 const text = '完成课本物理例题推导';
 const deadlineLabel = '下周一 07:30';
-const monday = '2026-11-23T09:00:00+08:00';
 
 export async function verifyHomeworkSettings({prisma, origin, fixture, directory, evidence, web, runDesktop}) {
   const {school, other, term, pin, managerId, classes} = fixture;
@@ -30,8 +29,9 @@ export async function verifyHomeworkSettings({prisma, origin, fixture, directory
     boardDate: new Date('2026-11-23T00:00:00Z'), dueAt: new Date('2026-11-24T00:00:00Z'),
     targets: {create: {workspaceId: roomId}}}});
   const path = id => '/api/v2/admin/schools/' + id + '/homework-settings';
-  async function api(path, {method = 'GET', token, body, status = 200} = {}) {
+  async function api(path, {method = 'GET', token, screenToken, body, status = 200} = {}) {
     const response = await fetch(origin + path, {method, headers: {...(token ? {Authorization: 'Bearer ' + token} : {}),
+      ...(screenToken ? {'X-Classworks-Screen-Token': screenToken} : {}),
       ...(body ? {'Content-Type': 'application/json'} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
     const result = await response.json();
     assert.equal(response.status, status, path + ' ' + (result.code ?? result.message ?? ''));
@@ -44,7 +44,7 @@ export async function verifyHomeworkSettings({prisma, origin, fixture, directory
   await api('/api/v2/admin/schools/' + school.id + '/classroom-screen-accounts', {method: 'POST', token: admin.access_token, status: 201,
     body: {administrativeClassId: roomId, name: '作业验收大屏', loginCode: 'homework-screen', pin}});
   const checks = [];
-  let webPage, screenPage, teacherPage, edgeOrigin, releaseRead, readDelayed;
+  let webPage, teacherPage, edgeOrigin, releaseRead, readDelayed;
   let dropped = null, saveRequests = 0, receiptReads = 0, delayRead = false, allowReceipt = false;
   const receiptPaths = new Set();
   let conflictAttempt;
@@ -197,20 +197,18 @@ export async function verifyHomeworkSettings({prisma, origin, fixture, directory
           {name: 'classworks-v2-oobe', value: JSON.stringify({version: 1, completed: true, roleHint: 'teacher'})}
         ]}]}});
       webPage = await localPage(authenticated, site);
-      const screen = await edge.newContext({viewport: {width: 1360, height: 920}, serviceWorkers: 'block', timezoneId: 'Asia/Shanghai'});
-      screenPage = await localPage(screen, site);
-      await screenPage.clock.setFixedTime(new Date(monday));
       const teacherContext = await edge.newContext({viewport: {width: 1360, height: 920}, serviceWorkers: 'block'});
       teacherPage = await localPage(teacherContext, site);
       try {
         await webPage.goto(site + '/classworks-admin?section=screens&school=' + school.id + '&term=' + term.id);
         await webPage.getByRole('button', {name: '保存截止时间', exact: true}).waitFor();
-        await loginScreen();
+        const screen = await api('/api/v2/classroom-screens/login', {method: 'POST',
+          body: {schoolCode: school.code, loginCode: 'homework-screen', pin, deviceFingerprint: randomUUID()}});
         await runDesktop(['--live-homework-settings', access, evidence]);
-        await assertScreen();
+        await assertScreen(screen.token);
         await assertTeacher();
       } catch (error) {
-        for (const [page, name] of [[webPage, 'admin'], [screenPage, 'screen'], [teacherPage, 'teacher']])
+        for (const [page, name] of [[webPage, 'admin'], [teacherPage, 'teacher']])
           await page.screenshot({path: join(evidence, 'edge-failure-' + name + '.png')}).catch(() => {});
         throw error;
       }
@@ -218,7 +216,7 @@ export async function verifyHomeworkSettings({prisma, origin, fixture, directory
     assert.deepEqual(await prisma.publication.findUniqueOrThrow({where: {id: published.id}}), published);
     check('published homework retains its original body, deadline and revision');
     await writeFile(join(evidence, 'homework-settings-cross-end.json'), JSON.stringify({passed: true, checks, lostRequest: dropped,
-      receiptReads, screenshotViewport: [[1160, 780], [840, 480]], monday, resolvedDeadline: '2026-11-30T07:30'}, null, 2));
+      receiptReads, screenshotViewport: [[1160, 780], [840, 480]]}, null, 2));
   } finally {
     releaseRead?.();
     relay.closeAllConnections();
@@ -231,34 +229,14 @@ export async function verifyHomeworkSettings({prisma, origin, fixture, directory
     return page;
   }
 
-  async function loginScreen() {
-    await screenPage.goto(edgeOrigin, {waitUntil: 'domcontentloaded'});
-    await screenPage.getByRole('button', {name: /激活大屏/}).click();
-    const form = screenPage.locator('.screen-login-card');
-    await form.waitFor();
-    if (!await form.locator('.v-select__selection-text').filter({hasText: school.name}).count()) {
-      await form.locator('.v-select .v-field').click();
-      await screenPage.getByRole('option', {name: school.name, exact: true}).click();
-    }
-    await form.getByLabel('大屏账号').fill('homework-screen');
-    await form.getByLabel('大屏 PIN').fill(pin);
-    await form.getByRole('button', {name: '登录并进入大屏'}).click();
-    await screenPage.getByRole('button', {name: '完成并进入大屏', exact: true}).click();
-    await screenPage.getByRole('button', {name: '录入作业', exact: true}).waitFor();
-  }
-
-  async function assertScreen() {
-    await screenPage.reload();
-    await screenPage.getByRole('button', {name: '录入作业', exact: true}).click();
-    const panel = screenPage.locator('.screen-composer');
-    await panel.getByRole('button', {name: '物理', exact: true}).click();
-    await panel.getByRole('button', {name: label, exact: true}).click();
-    assert.equal(await panel.locator('.screen-content-input textarea:not([aria-hidden])').first().inputValue(), text);
-    await panel.getByRole('button', {name: deadlineLabel, exact: true}).click();
-    await panel.getByText(/更多设置/).click();
-    assert.equal(await panel.locator('input[type="datetime-local"]').inputValue(), '2026-11-30T07:30');
-    await screenPage.screenshot({path: join(evidence, 'edge-screen-monday-deadline.png')});
-    check('real Edge screen inserted the scoped word and resolved a Monday deadline to the next Monday');
+  async function assertScreen(screenToken) {
+    const {homeworkSettings} = await api('/api/v2/classroom-screens/session', {screenToken});
+    const latest = await snapshot(school.id);
+    assert.deepEqual(homeworkSettings.quickInputs, latest.quickInputs);
+    assert.deepEqual(homeworkSettings.quickDeadlines, latest.quickDeadlines);
+    assert.deepEqual(homeworkSettings.quickInputs.find(row => row.label === label)?.subjectIds, [physics.id]);
+    assert.equal(homeworkSettings.quickDeadlines.at(-1).label, deadlineLabel);
+    check('Banjian session receives current scoped quick inputs and deadlines after Console edits');
   }
 
   async function assertTeacher() {

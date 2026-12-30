@@ -21,8 +21,7 @@ public sealed record OverviewTaskItem(SchoolOverviewTask Task, string ActionLabe
     {
         "NO_ACTIVE_TERM" => "terms",
         "ADMIN_CLASS_SCREEN_INACTIVE" when task.ClassId is not null => "screens",
-        "SCREEN_NOT_ACTIVATED" or "SCREEN_WEB_AWAITING_HEARTBEAT" or "SCREEN_OFFLINE" or "SCREEN_DEGRADED" or
-            "SCREEN_WEB_NEEDS_VERIFICATION" or "TERM_SCREEN_RETAINED_ORIGINAL" when task.ScreenId is not null => "screens",
+        "TERM_SCREEN_RETAINED_ORIGINAL" when task.ScreenId is not null => "screens",
         "DISABLED_ACCOUNT_HAS_ASSIGNMENT" or "LOCAL_ACCOUNT_NEVER_LOGGED_IN" when task.AccountId is not null => "accounts",
         "DISABLED_TEACHER_ASSIGNED" or "TEACHER_ACCESS_MISSING" when task.ClassId is not null || task.CourseGroupId is not null => "teachers",
         "TEACHING_ASSIGNMENT_SUBJECT_CONFLICT" or "MULTIPLE_PRIMARY_TEACHERS" when
@@ -276,7 +275,7 @@ public sealed partial class SchoolOverviewView : UserControl
             "CREATE_CLASS" => "进入建班",
             "PREPARE_SCREEN" => "前往登记",
             "OPEN_SCREEN" => "定位大屏",
-            "OPEN_SCREEN_DUTY" => task.Code == "SCREEN_WEB_ACCOUNT_REQUIRED" ? "配置网页账号" : "查看网页值守",
+            "OPEN_SCREEN_DUTY" => "查看班笺账号",
             "OPEN_TEACHING" => "分配任课",
             "OPEN_TERM_TEACHING" => "核对本学期教学安排",
             "OPEN_COURSE_GROUP_TEACHING" => "分配走班任课",
@@ -294,9 +293,9 @@ public sealed partial class SchoolOverviewView : UserControl
         string source = task.Source switch
         {
             "TERM" => "学期与班级",
-            "SCREEN" when task.Action == "OPEN_WEB" && task.ScreenId is not null => "网页大屏",
+            "SCREEN" when task.Action == "OPEN_WEB" && task.ScreenId is not null => "大屏管理",
             "SCREEN" when task.Action == "OPEN_SCREEN" => "NPEduTools",
-            "SCREEN" when task.Action == "OPEN_SCREEN_DUTY" => "网页值守",
+            "SCREEN" when task.Action == "OPEN_SCREEN_DUTY" => "班笺账号",
             "SCREEN" => "教室大屏",
             "TEACHING" => "任课关系",
             "RESPONSIBILITY" => "教师职责",

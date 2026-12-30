@@ -45,12 +45,19 @@ internal static partial class Program
                 var seats = new SchoolOverviewScreen[]
                 {
                     new("class-1", "高二一班", "binding-front", "前排大屏", new("ONLINE", readAt), new("REPORTED", readAt.AddDays(-37))),
-                    new("class-1", "高二一班", "binding-rear", "后排待接入", new("ONLINE", readAt), new("AWAITING_PAIRING", null)),
+                    new("class-1", "高二一班", "binding-rear", "后排待接入", new("ONLINE", readAt), new("AWAITING_PAIRING", null), NativeScreenLoginAt: readAt),
                     new("class-2", "高二二班", "binding-2", "教室大屏", new("OFFLINE", readAt.AddHours(-3)), new("REPORTED", readAt)),
                     new("class-3", "高二三班", "binding-3", "教室大屏", new("AWAITING_LOGIN", null), new("AWAITING_PAIRING", null)),
                     new("class-4", "高二四班", "binding-4", "教室大屏", new("DEGRADED", readAt), new("REPAIR_REQUIRED", readAt.AddDays(-3))),
                     new("class-5", "高二五班", "binding-5", "教室大屏", new("ONLINE", readAt), new("AWAITING_REPORT", null))
                 };
+                Check(seats[0].LoginEvidence == new SchoolScreenObservation("UNKNOWN", null) &&
+                    seats[1].LoginEvidence == new SchoolScreenObservation("LOGIN_RECORDED", readAt),
+                    "older KV browser activity never substitutes for a Banjian login");
+                Check((seats[1] with { Banjian = new("FUTURE", readAt) }).LoginEvidence.State == "UNKNOWN" &&
+                    (seats[1] with { Banjian = new("LOGIN_RECORDED", null) }).LoginEvidence.State == "UNKNOWN" &&
+                    (seats[1] with { Banjian = new("BOUND", readAt) }).LoginEvidence == new SchoolScreenObservation("BOUND", null),
+                    "unknown or incomplete evidence cannot promote a binding to a recorded login");
                 var snapshot = new SchoolOverview(new School("local-layout", "教室设备验收学校"), new("term-test", "当前学期", "ACTIVE"),
                     new(1, 5, seats.Length), seats, [], readAt);
                 directory.SetSnapshot(snapshot, $"核对时间 {readAt:yyyy-MM-dd HH:mm:ss}");
@@ -117,7 +124,7 @@ internal static partial class Program
                 var first = (ListBoxItem)rows.ContainerFromIndex(0)!;
                 var labels = first.GetVisualDescendants().OfType<TextBlock>()
                     .Where(label => label.IsEffectivelyVisible).Select(label => label.Text).ToArray();
-                Check(labels.Contains("工具上报") && labels.Contains("网页值守"), "narrow rows identify both status columns locally");
+                Check(labels.Contains("工具上报") && labels.Contains("班笺登录"), "narrow rows identify both status columns locally");
                 var identity = RowPart<StackPanel>(first, "row-identity");
                 var rowActions = RowPart<StackPanel>(first, "row-actions");
                 var nativeEvidence = RowPart<Grid>(first, "row-native-cell");
@@ -143,7 +150,7 @@ internal static partial class Program
                     nativeFilterBounds.Right <= browserFilterBounds.Left + 1,
                     $"expanded status filters ({nativeFilterBounds}; {browserFilterBounds}) start under search ({searchBounds}) and occupy separate columns");
                 native.SelectedItem = native.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "AWAITING_PAIRING"));
-                browser.SelectedItem = browser.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "ONLINE"));
+                browser.SelectedItem = browser.Items.OfType<ComboBoxItem>().Single(item => Equals(item.Tag, "LOGIN_RECORDED"));
                 search.Text = "后排";
                 await Until(() => rows.Items.Cast<OverviewScreenItem>().SingleOrDefault()?.ScreenId == "binding-rear", "filters isolate the rear screen");
                 await CaptureViewport("04-device-directory-minimum-filters");

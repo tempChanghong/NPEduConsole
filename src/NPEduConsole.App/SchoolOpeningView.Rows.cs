@@ -27,7 +27,7 @@ internal sealed record SchoolOpeningSnapshot(SchoolOverview Overview, TeacherAll
             $"{staff.Teaching.Length} 条任课 · {staff.Duties.Length} 条岗位",
         OpeningStage.Teachers => "教师分配目录待核对。已读到的学校待办仍可查看。",
         OpeningStage.Classrooms when Overview.Term is null => "当前没有启用学期。教室接入待核对。",
-        OpeningStage.Classrooms => $"{Overview.Counts.Screens} 台启用大屏 · 按绑定核对网页登录、当前心跳、配对和上报" +
+        OpeningStage.Classrooms => $"{Overview.Counts.Screens} 台启用大屏 · 按绑定核对班笺登录、工具配对和上报" +
             (Devices is null ? " · 详细证据待核对" : ""),
         _ => "",
     };
@@ -171,20 +171,18 @@ internal sealed record SchoolOpeningSnapshot(SchoolOverview Overview, TeacherAll
         {
             var detail = details?.GetValueOrDefault((screen.ScreenId, screen.ClassId));
             if (detail is { Active: false }) detail = null;
-            var web = DeviceEvidence.LabelFor(detail?.BrowserState ?? screen.Browser.State);
-            if (detail?.BrowserState == "NEEDS_ACCOUNT") web = "待配置网页账号";
+            var login = detail?.LoginEvidence ?? screen.LoginEvidence;
+            var web = DeviceEvidence.LabelFor(login.State);
             var native = DeviceEvidence.LabelFor(detail?.NativeState ?? screen.Native.State);
-            var accounts = detail is null ? "网页账号和首次登录待核对" :
-                $"网页账号 {(detail is { HasPin: true, LoginCode: not null } ? $"已配置（{detail.LoginCode}）" : "待配置")} · " +
-                $"历史首次网页登录 {RecordTime(detail.FirstLoginAt)}";
+            var accounts = detail?.LoginCode is { } code ? $"班笺账号 {code}" : "暂无班笺账号记录";
             var paired = detail is null ? "当前配对时间待核对" : $"当前配对 {RecordTime(detail.NativePairedAt)}";
             var nativeAt = detail is null ? screen.Native.LastReportedAt : detail.NativeReportedAt;
-            var webAt = detail is null ? screen.Browser.LastReportedAt : detail.HeartbeatAt;
+            var webAt = login.LastReportedAt;
             var nativeTimestamp = (detail?.NativeState ?? screen.Native.State) == "REPAIR_REQUIRED" ? "原设备上报" : "有效上报记录";
-            var evidence = $"绑定 {screen.ScreenId}\n{accounts}\n网页值守：{web} · 当前心跳 {RecordTime(webAt)}\n" +
+            var evidence = $"绑定 {screen.ScreenId}\n{accounts}\n班笺：{web} · 登录记录 {RecordTime(webAt)}\n" +
                 $"NPEduTools：{native} · {paired}\n{nativeTimestamp} {RecordTime(nativeAt)}";
-            yield return new($"screen/{screen.ScreenId}", $"{screen.ClassName} · {screen.ScreenName}", $"网页：{web}　原生：{native}",
-                evidence, "打开该屏的值守与接入") { Target = new(OpeningAction.Screen, ClassId: screen.ClassId, BindingId: screen.ScreenId) };
+            yield return new($"screen/{screen.ScreenId}", $"{screen.ClassName} · {screen.ScreenName}", $"班笺：{web}　工具：{native}",
+                evidence, "打开班笺账号与接入") { Target = new(OpeningAction.Screen, ClassId: screen.ClassId, BindingId: screen.ScreenId) };
         }
     }
 

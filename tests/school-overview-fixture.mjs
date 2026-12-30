@@ -207,7 +207,7 @@ export async function verifySchoolOverview({prisma, origin, fixture, directory, 
     const historical = await get(prefix(school.id) + '?termId=' + oldTerm.id);
     assert.equal(historical.summary.screens, 1);
     assert.deepEqual(historical.screens.map(row => [row.classId, row.screenId]), [[oldSeven.id, oldScreen.id]]);
-    assert.ok(historical.diagnostics.some(task => task.screenId === oldScreen.id && task.targetTab === 'screens'));
+    assert.equal(historical.screens[0].browser.state, "NOT_APPLICABLE");
     const currentForWeb = await get(prefix(school.id) + '?termId=' + term.id);
     assert.ok(currentForWeb.diagnostics.some(task => task.code === 'ADMIN_CLASS_WITHOUT_SCREEN' && task.workspaceId === seven.id));
     assert.deepEqual(currentForWeb.screens.filter(row => row.classId === eight.id).map(row => row.screenId).sort(),
@@ -223,17 +223,25 @@ export async function verifySchoolOverview({prisma, origin, fixture, directory, 
     const observedWaitingScreen = async () => (await get(overviewPath)).screens.find(row => row.screenId === waiting.id);
     await browserRequest(`/api/v2/admin/schools/${school.id}/classroom-screens/${waiting.id}/account`,
       'PATCH', schoolHeader, {loginCode, pin: webPin});
-    assert.equal((await observedWaitingScreen()).browser.state, 'AWAITING_LOGIN');
-    const webSession = await browserRequest('/api/v2/classroom-screens/login', 'POST', {},
-      {schoolCode: school.code, loginCode, pin: webPin, deviceFingerprint: randomUUID()});
-    assert.equal(webSession.binding.id, waiting.id);
-    assert.equal((await observedWaitingScreen()).browser.state, 'AWAITING_HEARTBEAT');
-    const heartbeat = await browserRequest('/api/v2/classroom-screens/heartbeat', 'POST',
-      {'X-Classworks-Screen-Token': webSession.token}, {online: true, realtimeConnected: true});
-    const browserReady = await observedWaitingScreen();
-    assert.deepEqual(browserReady.browser, {state: 'ONLINE', lastReportedAt: heartbeat.receivedAt});
-    assert.deepEqual(browserReady.native, {state: 'AWAITING_PAIRING', lastReportedAt: null});
-    console.log('PASS: legacy browser login and first duty heartbeat leave NPEduTools pending on the same screen.');
+    assert.equal((await observedWaitingScreen()).banjian.state, 'CONFIGURED');
+    const credentials = {schoolCode: school.code, loginCode, pin: webPin, deviceFingerprint: randomUUID()};
+    const refused = await fetch(origin + '/api/v2/classroom-screens/login', {method: 'POST',
+      headers: {'Content-Type': 'application/json', Origin: origin}, body: JSON.stringify(credentials)});
+    assert.equal(refused.status, 410);
+    assert.equal((await refused.json()).code, 'BROWSER_SCREEN_RETIRED');
+    const session = await browserRequest('/api/v2/classroom-screens/login', 'POST', {}, credentials);
+    assert.equal(session.binding.id, waiting.id);
+    const current = await get(overviewPath);
+    const observed = await observedWaitingScreen();
+    assert.deepEqual(observed.browser, {state: 'NOT_APPLICABLE', lastReportedAt: null});
+    assert.equal(observed.banjian.state, 'LOGIN_RECORDED');
+    assert.ok(observed.banjian.lastReportedAt);
+    assert.equal(current.metrics.banjianLoginScreens, 1);
+    assert.equal(current.metrics.onlineScreens, 0);
+    assert.equal(current.metrics.browserScreens, 0);
+    assert.ok(!current.tasks.some(task => /^SCREEN_(WEB_|OFFLINE|DEGRADED|NOT_ACTIVATED)/.test(task.code)));
+    assert.deepEqual(observed.native, {state: 'AWAITING_PAIRING', lastReportedAt: null});
+    console.log('PASS: browser retired, Banjian login recorded independently of Tools pairing.');
     const access = join(directory, 'desktop.json');
     await writeFile(access, JSON.stringify({origin: 'http://127.0.0.1:' + relay.address().port, schoolId: school.id,
       schoolCode: school.code, username: 'admin', password: pin, otherSchoolId: other.id,

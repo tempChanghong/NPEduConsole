@@ -62,9 +62,10 @@ public sealed partial class SchoolOverviewView
         OverviewDirectories.IsVisible = current && hasTerm;
         CampusPanel.IsVisible = current && hasTerm;
         DiagnosticSummary.IsVisible = !current && hasTerm;
+        int logins = overview.Screens.Count(screen => screen.LoginEvidence.State == "LOGIN_RECORDED");
         DiagnosticSummary.Text = DiagnosticSummary.IsVisible
             ? $"{counts.Grades} 个年级  ·  {counts.AdministrativeClasses} 个行政班  ·  {counts.Screens} 台大屏" +
-              (metrics is null ? "" : $"  ·  任课教师 {metrics.Teachers} 人  ·  走班 {metrics.CourseGroups} 个  ·  网页值守在线 {metrics.OnlineScreens} / {metrics.BrowserScreens} 台")
+              (metrics is null ? "" : $"  ·  任课教师 {metrics.Teachers} 人  ·  走班 {metrics.CourseGroups} 个  ·  班笺有登录记录 {logins} 台")
             : null;
         if (!CampusPanel.IsVisible) return;
 
@@ -83,24 +84,25 @@ public sealed partial class SchoolOverviewView
             (_, 0) => $"{pending} 台待配对",
             _ => $"{pending} 台待配对 · {awaiting} 台待上报"
         };
-        DutyValue.Text = metrics is { BrowserScreens: > 0 } ? $"{metrics.OnlineScreens} / {metrics.BrowserScreens}" : "—";
-        DutyNote.Text = metrics is null ? "暂无值守统计" : metrics.BrowserScreens == 0 ? "暂无网页大屏" : "按近期心跳统计";
+        DutyValue.Text = counts.Screens == 0 ? "—" : $"{logins} / {counts.Screens}";
+        DutyNote.Text = "仅统计登录记录";
 
         EvidencePanel.IsVisible = overview.Screens.Count > 0;
         EvidenceRows.Children.Clear();
-        AddEvidence("网页值守", overview.Screens.Select(screen => screen.Browser), "在线", "待登录或心跳", "AccentBrush");
+        AddEvidence("班笺", overview.Screens.Select(screen => screen.LoginEvidence), "有登录记录", "已绑定", "AccentBrush", login: true);
         AddEvidence("NPEduTools", overview.Screens.Select(screen => screen.Native), "已上报", "待配对或上报", "TeachingBrush");
         RenderClassLinks();
     }
 
     // Each channel counts its own observations. Missing records are never classified as offline.
-    private void AddEvidence(string label, IEnumerable<SchoolScreenObservation> source, string ok, string pending, string color)
+    private void AddEvidence(string label, IEnumerable<SchoolScreenObservation> source, string ok, string pending, string color, bool login = false)
     {
         var evidence = source.Select(item => new DeviceEvidence(item));
-        var groups = evidence.GroupBy(item => item.Confirmed ? 0 : item.Attention ? 1 : item.Pending ? 2 : item.State == "NOT_APPLICABLE" ? 3 : 4)
+        var groups = evidence.GroupBy(item => login ? item.State switch
+            { "LOGIN_RECORDED" => 0, "BOUND" => 2, "CONFIGURED" => 3, "NOT_CONFIGURED" => 5, _ => 4 } : item.Confirmed ? 0 : item.Attention ? 1 : item.Pending ? 2 : item.State == "NOT_APPLICABLE" ? 3 : 4)
             .OrderBy(group => group.Key);
-        string[] names = [ok, "异常", pending, "无接入记录", "待核对"];
-        string[] brushes = [color, "ErrorBrush", "WarningBrush", "LineBrush", "MutedBrush"];
+        string[] names = [ok, "异常", pending, login ? "已配账号" : "无接入记录", "待核对", "未配账号"];
+        string[] brushes = [color, "ErrorBrush", login ? "MutedBrush" : "WarningBrush", "LineBrush", "MutedBrush", "LineBrush"];
         var bar = new Grid { Height = 7, ColumnSpacing = 3 };
         var details = new List<string>();
         foreach (var group in groups)

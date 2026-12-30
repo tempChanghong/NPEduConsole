@@ -128,13 +128,16 @@ internal static partial class Program
             return Envelope(new SchoolOverview(new School("main", "演练学校"), new("term-main", "2026–2027 学年第一学期", "ACTIVE"),
                 new(2, 4, 5),
                 [
-                    new("same-name-class", "高一（1）班", "a", "前排大屏", new("OFFLINE", now.AddHours(-3)), new("REPORTED", now)),
-                    new("older-class", "高一（2）班", "b", "教室大屏", new("ONLINE", now), new("AWAITING_PAIRING", null)),
-                    new("north", "实验班", "north-01", "演示屏", new("ONLINE", now), new("REPORTED", now)),
-                    new("south", "实验班", "south-01", "演示屏", new("ONLINE", now), new("REPORTED", now)),
+                    new("same-name-class", "高一（1）班", "a", "前排大屏", new("OFFLINE", now.AddHours(-3)), new("REPAIR_REQUIRED", now), Banjian: new("BOUND", null)),
+                    new("older-class", "高一（2）班", "b", "教室大屏", new("ONLINE", now), new("AWAITING_PAIRING", null), NativeScreenLoginAt: now),
+                    new("north", "实验班", "north-01", "演示屏", new("ONLINE", now), new("REPORTED", now), Banjian: new("CONFIGURED", null)),
+                    new("south", "实验班", "south-01", "演示屏", new("ONLINE", now), new("REPORTED", now), Banjian: new("LOGIN_RECORDED", now)),
                     new("south", "实验班", "south-02", "演示屏", new("UNKNOWN", null), new("REPORTED", now))
                 ],
                 [
+                    new("SCREEN_REPAIR_REQUIRED", "SCREEN", "ERROR", "高一（1）班的前排大屏需要重新配对", "OPEN_SCREEN_DUTY",
+                        "same-name-class", "a"),
+                    // Legacy KV may also send a browser alert for the same binding.
                     new("SCREEN_OFFLINE", "SCREEN", "ERROR", "高一（1）班的前排大屏已离线", "OPEN_SCREEN_DUTY",
                         "same-name-class", "a", LastReportedAt: now.AddHours(-3)),
                     new("ADMIN_CLASS_SUBJECT_WITHOUT_TEACHER", "TEACHING", "WARNING", "高一（2）班的数学课尚未安排任课教师",
@@ -143,7 +146,7 @@ internal static partial class Program
                     new("TEACHER_ACCESS_MISSING", "TEACHING", "WARNING", "高一（1）班的语文任课教师已调整，请核对原教师的访问权限",
                         "OPEN_TEACHER_ACCESS", "same-name-class", SubjectId: "chinese", AccountId: "teach"),
                     new("SCREEN_AWAITING_PAIRING", "SCREEN", "WARNING", "高一（2）班的教室大屏尚未配对", "OPEN_SCREEN", "older-class", "b")
-                ], now, Metrics: new(2, 6, 3, 5, 1, 4)));
+                ], now, Metrics: new(2, 6, 3, 5, 2, 4)));
         });
         app.MapGet("/api/v2/admin/schools/main/current-term/administrative-classes/older-class/teaching-assignments",
             (string termId) => Envelope(new TeachingCatalog("main", termId, new("older-class", "高一（2）班"),
@@ -380,7 +383,7 @@ internal static partial class Program
         main.Height = 780;
         Application.Current!.RequestedThemeVariant = ThemeVariant.Light;
         Click(Find<Button>(directory, "ProblemDevices"));
-        Check(rows.Items.OfType<OverviewScreenItem>().Single().ScreenId == "a", "offline screen shortcut");
+        Check(rows.Items.OfType<OverviewScreenItem>().Single().ScreenId == "a", "Tools re-pairing shortcut");
         Click(Find<Button>(directory, "AllDevices"));
         query.Text = "G2-S 演示屏";
         await Until(() => rows.ItemCount == 2, "device index matches class code");
@@ -434,6 +437,9 @@ internal static partial class Program
             var filter = Find<ComboBox>(overview, "OverviewTaskFilter");
             var queue = Find<ListBox>(overview, "OverviewTasksList");
             await Until(() => queue.ItemCount == 5, "populated overview");
+            Check(!queue.Items.OfType<OverviewTaskItem>().Any(row => row.Task.Code == "SCREEN_OFFLINE") &&
+                queue.Items.OfType<OverviewTaskItem>().Any(row => row.Task.Code == "SCREEN_REPAIR_REQUIRED"),
+                "legacy browser alert suppressed without hiding Tools repair on the same binding");
             foreach (var (width, height, dark) in new[] { (720, 450, true), (999, 620, false), (1000, 620, true), (1160, 780, false) })
             {
                 Application.Current!.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
@@ -453,9 +459,9 @@ internal static partial class Program
             var toggle = Find<Button>(main, "ToggleNavigation");
             var grade = Find<ComboBox>(overview, "GradeScope");
             var matrix = Find<ItemsControl>(overview, "OverviewClassLinks");
-            Check(Text(overview, "DutyValue") == "3 / 5" && Text(overview, "ScreensValue") == "5" &&
+            Check(Text(overview, "DutyValue") == "2 / 5" && Text(overview, "ScreensValue") == "5" &&
                 Text(overview, "ClassesValue") == "4" && Text(overview, "TeachersValue") == "6",
-                "current term metrics keep web and native counts distinct");
+                "current term metrics keep Banjian and Tools counts distinct");
             await Until(() => grade.ItemCount == 3 && matrix.ItemCount == 4, "all grades populated");
             grade.SelectedItem = grade.Items.Cast<object>().Single(item => item.ToString() == "高二");
             await Until(() => matrix.ItemCount == 2 && matrix.Items.Cast<Classroom>().All(room => room.GradeName == "高二"),

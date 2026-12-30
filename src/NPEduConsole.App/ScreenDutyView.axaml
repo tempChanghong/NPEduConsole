@@ -29,7 +29,7 @@
       <StackPanel Spacing="4">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Spacing="3">
-            <TextBlock x:Name="DutyHeading" FontSize="{x:Static local:ConsoleType.Heading}" FontWeight="SemiBold" Text="大屏账号与值守" TextWrapping="Wrap" />
+            <TextBlock x:Name="DutyHeading" FontSize="{x:Static local:ConsoleType.Heading}" FontWeight="SemiBold" Text="班笺账号与接入" TextWrapping="Wrap" />
             <TextBlock x:Name="DutyIdentity" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
           <Expander x:Name="DutyBindingDetails" Grid.Column="1" Header="绑定编号" IsVisible="False" VerticalAlignment="Top">
@@ -52,7 +52,7 @@
             <CheckBox x:Name="DutyHistory" Content="包含未启用学期与已停用班级" IsCheckedChanged="SearchChanged" IsVisible="False" />
           </WrapPanel>
           <ListBox x:Name="DutyRows" Classes="object-list" ItemsSource="{x:Null}" MaxHeight="430" SelectionChanged="DirectorySelectionChanged"
-                   AutomationProperties.Name="大屏账号与值守目录" />
+                   AutomationProperties.Name="班笺账号与接入目录" />
           <Button x:Name="DutyOpen" Content="打开所选大屏" Classes="action" Click="OpenClicked" />
         </StackPanel>
         <StackPanel x:Name="DutyDetailPanel" IsVisible="False" Spacing="8">
@@ -72,32 +72,21 @@
           <Grid x:Name="DutyEvidenceGrid" RowDefinitions="Auto,Auto" ColumnDefinitions="*,*" RowSpacing="8" ColumnSpacing="10">
             <Border x:Name="BrowserDutyCard" Classes="card duty-card" Padding="11" VerticalAlignment="Top">
               <Grid x:Name="BrowserDutyLayout" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="4" ColumnSpacing="8">
-                <TextBlock Text="网页值守" Classes="label" />
+                <TextBlock Text="班笺登录" Classes="label" />
                 <TextBlock x:Name="BrowserDutyState" Grid.Row="1" Classes="duty-state" TextWrapping="Wrap"
                            AutomationProperties.LiveSetting="Polite" />
                 <TextBlock x:Name="BrowserDutyEvidence" Grid.Row="2" Classes="muted duty-evidence" TextWrapping="Wrap" />
                 <WrapPanel x:Name="DutyHandoffActions" Grid.Row="3" Grid.ColumnSpan="2" IsVisible="False" ItemSpacing="6" LineSpacing="4">
-                  <Button x:Name="DutyCopyPin" Content="复制本次网页 PIN" Classes="action" IsVisible="False" Click="DeliverPinClicked" />
-                  <Button x:Name="DutySavePin" Content="另存本次网页 PIN" Classes="action" IsVisible="False" Click="DeliverPinClicked" />
+                  <Button x:Name="DutyCopyPin" Content="复制本次班笺 PIN" Classes="action" IsVisible="False" Click="DeliverPinClicked" />
+                  <Button x:Name="DutySavePin" Content="另存本次班笺 PIN" Classes="action" IsVisible="False" Click="DeliverPinClicked" />
                 </WrapPanel>
                 <StackPanel x:Name="DutyBrowserAside" Grid.Row="4" Spacing="4" VerticalAlignment="Center">
                   <WrapPanel ItemSpacing="6" LineSpacing="4">
                     <Button x:Name="DutyPrimary" Classes="action accent" Click="PrimaryClicked" />
-                    <Button x:Name="DutyLegacySync" Content="查看同步情况" Classes="action" IsVisible="False" Click="ToggleCommandsClicked" />
                   </WrapPanel>
-                  <Expander x:Name="DutyBrowserHistory" Header="网页历史记录" IsVisible="False">
+                  <Expander x:Name="DutyBrowserHistory" Header="旧网页记录" IsVisible="False">
                     <TextBlock x:Name="DutyBrowserHistoryText" Classes="muted" TextWrapping="Wrap" MaxWidth="190" />
                   </Expander>
-                </StackPanel>
-                <!-- 网页同步紧跟网页卡，无额外套卡，由 C# 独立控制 IsVisible -->
-                <StackPanel x:Name="DutyCommandsPanel" Grid.Row="5" Grid.ColumnSpan="2" Spacing="6" Margin="0,6,0,0" IsVisible="False">
-                  <Border Height="1" Background="{DynamicResource LineBrush}" />
-                  <WrapPanel ItemSpacing="6" LineSpacing="5">
-                    <Button x:Name="DutyRefreshData" Content="刷新网页数据" Classes="action" CommandParameter="REFRESH_DATA" Click="CommandClicked" />
-                    <Button x:Name="DutyReloadWeb" Content="重载网页" Classes="action" CommandParameter="RELOAD_APP" Click="CommandClicked" />
-                  </WrapPanel>
-                  <TextBlock x:Name="DutyCommandPicked" Classes="label" TextWrapping="Wrap" IsVisible="False" />
-                  <StackPanel x:Name="DutyCommandHistory" Spacing="4" />
                 </StackPanel>
               </Grid>
             </Border>
@@ -118,18 +107,18 @@
           <StackPanel x:Name="DutyManagePanel" Spacing="10">
             <StackPanel x:Name="DutyMaintenance" Spacing="10">
               <StackPanel x:Name="DutyWebManageGroup" Spacing="5">
-                <TextBlock Text="网页登录与浏览器绑定（仅影响网页值守，不影响 NPEduTools 配对）" Classes="muted duty-group-title" TextWrapping="Wrap" />
+                <TextBlock Text="班笺登录与设备绑定（保留 NPEduTools 配对）" Classes="muted duty-group-title" TextWrapping="Wrap" />
                 <WrapPanel ItemSpacing="6" LineSpacing="5">
-                  <Button x:Name="DutyCodeChange" Content="修改网页短账号" Classes="action" CommandParameter="CHANGE_LOGIN" Click="MaintenanceClicked" />
-                  <Button x:Name="DutyResetPin" Content="重置网页 PIN" Classes="action" CommandParameter="RESET_PIN" Click="MaintenanceClicked" />
-                  <Button x:Name="DutyUnbindBrowser" Content="解除网页登录的浏览器绑定" Classes="action" CommandParameter="UNBIND_BROWSER" Click="MaintenanceClicked" />
+                  <Button x:Name="DutyCodeChange" Content="修改班笺短账号" Classes="action" CommandParameter="CHANGE_LOGIN" Click="MaintenanceClicked" />
+                  <Button x:Name="DutyResetPin" Content="重置班笺 PIN" Classes="action" CommandParameter="RESET_PIN" Click="MaintenanceClicked" />
+                  <Button x:Name="DutyUnbindBrowser" Content="解除班笺设备绑定" Classes="action" CommandParameter="UNBIND_BROWSER" Click="MaintenanceClicked" />
                 </WrapPanel>
               </StackPanel>
 
               <Border Height="1" Background="{DynamicResource LineBrush}" />
 
               <StackPanel x:Name="DutyScreenManageGroup" Spacing="5">
-                <TextBlock Text="整台大屏归属与启停（调班或停用会同时影响网页值守与原生接入）" Classes="muted duty-group-title" TextWrapping="Wrap" />
+                <TextBlock Text="整台大屏归属与启停（调班或停用会同时影响班笺登录与工具接入）" Classes="muted duty-group-title" TextWrapping="Wrap" />
                 <WrapPanel ItemSpacing="6" LineSpacing="5">
                   <Button x:Name="DutyRename" Content="改名" Classes="action" CommandParameter="RENAME" Click="MaintenanceClicked" />
                   <Button x:Name="DutyMove" Content="调班" Classes="action" CommandParameter="MOVE" Click="MaintenanceClicked" />
@@ -149,8 +138,8 @@
               <ComboBox x:Name="DutyTargetClass" PlaceholderText="选择目标行政班" HorizontalAlignment="Stretch" AutomationProperties.Name="目标行政班" />
             </StackPanel>
             <TextBox x:Name="DutyName" MaxLength="191" PlaceholderText="大屏名称" AutomationProperties.Name="大屏名称" />
-            <TextBox x:Name="DutyCode" MaxLength="32" PlaceholderText="网页短账号" AutomationProperties.Name="网页短账号" TextChanged="LoginCodeChanged" />
-            <TextBox x:Name="DutyPin" MaxLength="8" PasswordChar="●" PlaceholderText="4 至 8 位数字网页 PIN" AutomationProperties.Name="网页 PIN" />
+            <TextBox x:Name="DutyCode" MaxLength="32" PlaceholderText="班笺短账号" AutomationProperties.Name="班笺短账号" TextChanged="LoginCodeChanged" />
+            <TextBox x:Name="DutyPin" MaxLength="8" PasswordChar="●" PlaceholderText="4 至 8 位数字班笺 PIN" AutomationProperties.Name="班笺 PIN" />
           </StackPanel>
         </Border>
         <Border x:Name="DutyReviewPanel" Classes="card" Padding="12" Focusable="True" IsVisible="False">
@@ -163,8 +152,8 @@
           </StackPanel>
         </Border>
         <StackPanel x:Name="DutyRetryPanel" IsVisible="False" Spacing="6">
-          <TextBox x:Name="DutyRetryPin" MaxLength="8" PasswordChar="●" PlaceholderText="重新输入原先确认的网页 PIN"
-                   AutomationProperties.Name="原先确认的网页 PIN" />
+          <TextBox x:Name="DutyRetryPin" MaxLength="8" PasswordChar="●" PlaceholderText="重新输入原先确认的班笺 PIN"
+                   AutomationProperties.Name="原先确认的班笺 PIN" />
           <Button x:Name="DutyRetryButton" Content="按原请求重试" Classes="action" Click="RetryClicked" />
         </StackPanel>
       </StackPanel>

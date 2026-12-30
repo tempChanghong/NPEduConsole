@@ -75,14 +75,15 @@ export async function verifyReleasedOverviewRetirement({prisma, origin, fixture,
     assert.equal(response.status, 200);
     return (await response.json()).data;
   }
-  const metricsFrom = ({courseGroups, teachers, onlineScreens, browserScreens, errors, warnings}) =>
-    ({courseGroups, teachers, onlineScreens, browserScreens, errors, warnings});
+  const metricsFrom = ({courseGroups, teachers, onlineScreens, browserScreens, banjianLoginScreens, errors, warnings}) =>
+    ({courseGroups, teachers, onlineScreens, browserScreens, banjianLoginScreens, errors, warnings});
   const active = await overview('/current?screenDuty=1&termPreparation=1');
   const scoped = await overview(`?desktop=1&termId=${archive.id}`);
   assert.deepEqual(active.metrics, metricsFrom((await overview('')).summary));
   assert.deepEqual(scoped.metrics, metricsFrom((await overview(`?termId=${archive.id}`)).summary));
-  assert.deepEqual([active.metrics.courseGroups, active.metrics.teachers, active.metrics.onlineScreens, active.metrics.browserScreens], [1, 1, 1, 2]);
-  assert.ok(active.tasks.some(task => task.code === 'SCREEN_WEB_ACCOUNT_REQUIRED'));
+  assert.deepEqual([active.metrics.courseGroups, active.metrics.teachers, active.metrics.onlineScreens, active.metrics.browserScreens], [1, 1, 0, 0]);
+  assert.equal(active.metrics.banjianLoginScreens, 0);
+  assert.ok(!active.tasks.some(task => task.code.startsWith('SCREEN_WEB_')));
   assert.equal(scoped.term.id, archive.id);
   assert.equal(scoped.activeTerm.id, term.id);
   assert.ok(scoped.tasks.some(task => task.classId === historicalClass.id));

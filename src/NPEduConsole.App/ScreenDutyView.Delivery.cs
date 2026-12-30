@@ -32,9 +32,9 @@ public sealed partial class ScreenDutyView
                 return true;
             }
             bool save = sender == DutySavePin;
-            if (!await delivery.DeliverAsync(owner, save, _school.Name, schoolCode, "大屏网页短账号", Verify, _lifetime.Token, SelectPinFile)) return;
+            if (!await delivery.DeliverAsync(owner, save, _school.Name, schoolCode, "大屏班笺短账号", Verify, _lifetime.Token, SelectPinFile)) return;
             _delivery = null;
-            if (!_closed) Notice(save ? "已另存本屏网页账号与 PIN。" : "已将本屏网页账号与 PIN 复制到剪贴板。");
+            if (!_closed) Notice(save ? "已另存本屏班笺账号与 PIN。" : "已将本屏班笺账号与 PIN 复制到剪贴板。");
         });
     }
 }
