@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" x:Class="NPEduConsole.App.ScreenDutyView">
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.ScreenDutyView">
   <UserControl.Styles>
     <Style Selector="Button.action.duty-step">
       <Setter Property="MinHeight" Value="30" />
@@ -10,17 +10,17 @@
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="TextBlock.duty-state">
-      <Setter Property="FontSize" Value="17" />
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Section}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="StackPanel#DutyDetailPanel.compact TextBlock.duty-state">
-      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Body}" />
     </Style>
     <Style Selector="StackPanel#DutyDetailPanel.compact Border.duty-card">
       <Setter Property="Padding" Value="9,7" />
     </Style>
     <Style Selector="TextBlock.duty-group-title">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Caption}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
   </UserControl.Styles>
@@ -29,7 +29,7 @@
       <StackPanel Spacing="4">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Spacing="3">
-            <TextBlock x:Name="DutyHeading" FontSize="21" FontWeight="SemiBold" Text="大屏账号与值守" TextWrapping="Wrap" />
+            <TextBlock x:Name="DutyHeading" FontSize="{x:Static local:ConsoleType.Heading}" FontWeight="SemiBold" Text="大屏账号与值守" TextWrapping="Wrap" />
             <TextBlock x:Name="DutyIdentity" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
           <Expander x:Name="DutyBindingDetails" Grid.Column="1" Header="绑定编号" IsVisible="False" VerticalAlignment="Top">
@@ -143,7 +143,7 @@
         </StackPanel>
         <Border x:Name="DutyEditPanel" Classes="card" Padding="12" IsVisible="False">
           <StackPanel Spacing="6">
-            <TextBlock x:Name="DutyEditTitle" Classes="label" FontSize="18" TextWrapping="Wrap" />
+            <TextBlock x:Name="DutyEditTitle" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" TextWrapping="Wrap" />
             <StackPanel x:Name="DutyRoomFields" Spacing="4">
               <TextBox x:Name="DutyTargetSearch" PlaceholderText="按年级、班名或代码查找目标班" TextChanged="TargetSearchChanged" />
               <ComboBox x:Name="DutyTargetClass" PlaceholderText="选择目标行政班" HorizontalAlignment="Stretch" AutomationProperties.Name="目标行政班" />
@@ -155,7 +155,7 @@
         </Border>
         <Border x:Name="DutyReviewPanel" Classes="card" Padding="12" Focusable="True" IsVisible="False">
           <StackPanel Spacing="5">
-            <TextBlock x:Name="DutyReviewTitle" Classes="label" FontSize="18" TextWrapping="Wrap" />
+            <TextBlock x:Name="DutyReviewTitle" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" TextWrapping="Wrap" />
             <TextBlock x:Name="DutyReviewObject" TextWrapping="Wrap" />
             <TextBlock x:Name="DutyReviewPeers" TextWrapping="Wrap" />
             <TextBlock x:Name="DutyReviewWeb" TextWrapping="Wrap" />

@@ -16,7 +16,7 @@ internal sealed record TeachingTeacherCandidate(TeachingTeacher Teacher, string 
 
 public sealed partial class TeachingView
 {
-    private Control TeacherChoiceAnchor => InWorkspace ? OpenTeachingTeacherChoice : TeachingTeacherPicker;
+    private Control TeacherChoiceAnchor => OpenTeachingTeacherChoice;
 
     private static string TeacherIdentity(TeachingTeacher teacher) => teacher.Username is { Length: > 0 } username
         ? "@" + username : "账号编号 " + teacher.Id;
@@ -34,7 +34,7 @@ public sealed partial class TeachingView
 
     private void MarkDraftChanged()
     {
-        if (!InWorkspace || _binding) return;
+        if (_binding) return;
         _draftChanged = true;
         TeachingKeepDraft.IsVisible = TeachingDiscard.IsVisible = false;
     }
@@ -48,7 +48,6 @@ public sealed partial class TeachingView
 
     private void ArrangeTeacherChoice()
     {
-        if (!InWorkspace) return;
         bool wide = Bounds.Width >= 875;
         bool choosing = TeachingTeacherChoiceLayer.IsVisible;
         TeachingTeacherChoice.HorizontalAlignment = wide ? HorizontalAlignment.Right : HorizontalAlignment.Stretch;

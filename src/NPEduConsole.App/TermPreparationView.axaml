@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
         xmlns:core="using:NPEduConsole.Core" x:Class="NPEduConsole.App.TermPreparationView">
   <UserControl.Styles>
     <Style Selector="TextBlock.term-notice.error">
@@ -25,7 +25,7 @@
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="20,10">
       <StackPanel Spacing="4">
-        <TextBlock x:Name="TermHeading" Text="学期管理" FontSize="24" FontWeight="SemiBold" MaxLines="1" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="TermHeading" Text="学期管理" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold" MaxLines="1" TextTrimming="CharacterEllipsis"/>
         <TextBlock x:Name="TermScope" Classes="muted" TextWrapping="Wrap"/>
         <!-- 核对/确认页把「要启用哪个学期、几台大屏要处理」固定在页头，窄窗滚到下面也还看得见。 -->
         <TextBlock x:Name="TermActivationHeadline" Classes="label" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" IsVisible="False"
@@ -40,12 +40,12 @@
             <Grid x:Name="TermDirectory">
               <Border x:Name="ActiveTermCard" Classes="card" Padding="12" VerticalAlignment="Top">
                 <StackPanel Spacing="7">
-                  <TextBlock Text="正在使用" FontSize="17" Classes="label"/>
-                  <TextBlock x:Name="ActiveTermName" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock Text="正在使用" FontSize="{x:Static local:ConsoleType.Section}" Classes="label"/>
+                  <TextBlock x:Name="ActiveTermName" FontSize="{x:Static local:ConsoleType.Heading}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                   <TextBlock x:Name="ActiveTermDates" Classes="muted" TextWrapping="Wrap"/>
                   <Separator/>
-                  <TextBlock Text="正在查看" FontSize="17" Classes="label"/>
-                  <TextBlock x:Name="ViewedTermName" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock Text="正在查看" FontSize="{x:Static local:ConsoleType.Section}" Classes="label"/>
+                  <TextBlock x:Name="ViewedTermName" FontSize="{x:Static local:ConsoleType.Heading}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                   <TextBlock x:Name="ViewedTermDetails" Classes="muted" TextWrapping="Wrap"/>
                   <WrapPanel ItemSpacing="8" LineSpacing="5">
                     <Button x:Name="TermManageClasses" Classes="action" Content="班级与名单" Click="TermManageClassesClicked" IsVisible="False"/>
@@ -57,23 +57,29 @@
                     <Button x:Name="TermStatusActivate" Classes="action" Content="预览启用" Click="StatusActivateClicked"/>
                     <Button x:Name="TermStatusReceiptButton" Classes="action" Content="核对学期操作" Click="StatusReceiptClicked" IsVisible="False"/>
                   </WrapPanel>
-                  <Expander x:Name="TermMoreActions" Header="更多操作" IsVisible="False" HorizontalAlignment="Stretch">
+                  <Expander x:Name="TermMoreActions" Header="更改学期状态" IsVisible="False" HorizontalAlignment="Stretch">
                     <StackPanel Margin="0,5,0,0" Spacing="6">
                       <WrapPanel ItemSpacing="8" LineSpacing="5">
                         <Button x:Name="TermStatusArchive" Classes="action" Content="单独归档" Click="StatusArchiveClicked"/>
                         <Button x:Name="TermStatusDraft" Classes="action" Content="转回草稿" Click="StatusDraftClicked"/>
                       </WrapPanel>
-                      <ComboBox x:Name="TermStatusHistoryPicker" HorizontalAlignment="Stretch" IsVisible="False"
-                                AutomationProperties.Name="本学期的本人历史操作"/>
-                      <Button x:Name="TermStatusHistoryOpen" Classes="action" Content="查看所选历史回执" IsVisible="False"
-                              Click="StatusHistoryClicked"/>
                     </StackPanel>
                   </Expander>
+                  <StackPanel x:Name="TermHistory" Spacing="6" IsVisible="False">
+                    <Separator/>
+                    <TextBlock Text="我在本学期的操作" Classes="label" FontSize="{x:Static local:ConsoleType.Emphasis}"/>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <ComboBox x:Name="TermStatusHistoryPicker" HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="本学期的操作回执"/>
+                      <Button Grid.Column="1" x:Name="TermStatusHistoryOpen" Classes="action" Content="查看回执"
+                              Click="StatusHistoryClicked"/>
+                    </Grid>
+                  </StackPanel>
                 </StackPanel>
               </Border>
               <Border x:Name="DraftTermsCard" Classes="card" Padding="12">
                 <StackPanel Spacing="7">
-                  <TextBlock Text="本校学期" FontSize="17" Classes="label"/>
+                  <TextBlock Text="本校学期" FontSize="{x:Static local:ConsoleType.Section}" Classes="label"/>
                   <ComboBox x:Name="TermFilter" SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="TermFilterChanged"
                             AutomationProperties.Name="按状态筛选学期">
                     <ComboBoxItem Content="全部"/><ComboBoxItem Content="启用中"/>
@@ -100,7 +106,7 @@
             <Grid x:Name="TermCreateView" IsVisible="False">
               <Border x:Name="TermSettingsCard" Classes="card" Padding="12">
                 <StackPanel Spacing="8">
-                  <TextBlock Text="草稿信息" FontSize="17" Classes="label"/>
+                  <TextBlock Text="草稿信息" FontSize="{x:Static local:ConsoleType.Section}" Classes="label"/>
                   <TextBlock x:Name="TermDraftSource" Classes="muted" TextWrapping="Wrap"/>
                   <Grid ColumnDefinitions="*,*" ColumnSpacing="9" RowDefinitions="Auto,Auto,Auto" RowSpacing="7">
                     <StackPanel Spacing="3">
@@ -126,7 +132,7 @@
                       <TextBox x:Name="TermEndDate" PlaceholderText="YYYY-MM-DD" MaxLength="10" TextChanged="InputChanged" AutomationProperties.Name="结束日期"/>
                     </StackPanel>
                   </Grid>
-                  <TextBlock Text="继承范围" FontSize="16" Classes="label"/>
+                  <TextBlock Text="继承范围" FontSize="{x:Static local:ConsoleType.Emphasis}" Classes="label"/>
                   <CheckBox x:Name="CarryTermMembers" Content="教学空间成员权限" IsChecked="True" IsCheckedChanged="CarryChanged"/>
                   <CheckBox x:Name="CarryTermTeaching" Content="有效任课" IsChecked="True" IsCheckedChanged="CarryChanged"/>
                   <CheckBox x:Name="CarryTermDuties" Content="有效班级与年级职责" IsChecked="True" IsCheckedChanged="CarryChanged"/>
@@ -136,7 +142,7 @@
               </Border>
               <Border x:Name="TermReviewCard" Classes="card" Padding="12">
                 <StackPanel Spacing="7">
-                  <TextBlock Text="继承预览" FontSize="17" Classes="label"/>
+                  <TextBlock Text="继承预览" FontSize="{x:Static local:ConsoleType.Section}" Classes="label"/>
                   <TextBlock x:Name="TermPreviewSummary" Text="请选择继承范围，再读取预览。" Classes="muted" TextWrapping="Wrap"/>
                   <ComboBox x:Name="TermPreviewItems" SelectionChanged="PreviewItemChanged" HorizontalAlignment="Stretch" IsVisible="False"
                             AutomationProperties.Name="按班级、教学班或年级核对继承详情"/>
@@ -148,8 +154,8 @@
         </ScrollViewer>
         <Grid x:Name="TermCheckView" IsVisible="False" RowDefinitions="Auto,*" RowSpacing="6">
           <TabStrip SelectedIndex="0" AutomationProperties.Name="检查内容">
-            <TabStripItem x:Name="TermScreensTab" FontSize="15"><TextBlock x:Name="TermScreensTabLabel" Text="大屏影响"/></TabStripItem>
-            <TabStripItem x:Name="TermRisksTab" FontSize="15"><TextBlock x:Name="TermRisksTabLabel" Text="教务与变更"/></TabStripItem>
+            <TabStripItem x:Name="TermScreensTab" FontSize="{x:Static local:ConsoleType.Body}"><TextBlock x:Name="TermScreensTabLabel" Text="大屏影响"/></TabStripItem>
+            <TabStripItem x:Name="TermRisksTab" FontSize="{x:Static local:ConsoleType.Body}"><TextBlock x:Name="TermRisksTabLabel" Text="教务与变更"/></TabStripItem>
           </TabStrip>
           <Grid Grid.Row="1" RowDefinitions="Auto,Auto,*" RowSpacing="5" IsVisible="{Binding #TermScreensTab.IsSelected}">
             <Grid ColumnDefinitions="1.25*,*" ColumnSpacing="12">
@@ -171,14 +177,14 @@
                   <Grid AutomationProperties.AutomationId="{Binding BindingId}">
                     <Grid Classes="screen-columns" ColumnDefinitions="1.05*,1.2*,1*,1.5*" ColumnSpacing="12" Margin="0,3">
                       <StackPanel Spacing="2"><TextBlock Text="{Binding Name}" Classes="label" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding BindingId}" Classes="muted" FontSize="12" TextWrapping="Wrap"/></StackPanel>
+                        <TextBlock Text="{Binding BindingId}" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap"/></StackPanel>
                       <TextBlock Grid.Column="1" Text="{Binding Original}" TextWrapping="Wrap"/>
                       <TextBlock Grid.Column="2" Text="{Binding Target}" TextWrapping="Wrap"/>
                       <TextBlock Grid.Column="3" Text="{Binding Impact}" TextWrapping="Wrap"/>
                     </Grid>
                     <StackPanel Classes="screen-compact" Spacing="3">
                       <TextBlock Text="{Binding Name}" Classes="label" TextWrapping="Wrap"/>
-                      <TextBlock Text="{Binding BindingId, StringFormat='绑定编号 {0}'}" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding BindingId, StringFormat='绑定编号 {0}'}" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap"/>
                       <StackPanel Classes="screen-details" Spacing="2">
                         <TextBlock Text="{Binding Original, StringFormat='原班级　{0}'}" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding Target, StringFormat='拟迁入　{0}'}" TextWrapping="Wrap"/>
@@ -208,7 +214,7 @@
                 <StackPanel x:Name="TermReminderItems" Spacing="3"/>
               </Expander>
               <StackPanel Spacing="4">
-                <TextBlock x:Name="TermCheckTarget" FontSize="16" Classes="label"/>
+                <TextBlock x:Name="TermCheckTarget" FontSize="{x:Static local:ConsoleType.Emphasis}" Classes="label"/>
                 <TextBlock x:Name="TermCheckDates" Classes="muted"/>
                 <TextBlock x:Name="TermCheckStatus" TextWrapping="Wrap"/>
                 <TextBlock x:Name="TermCheckReceiptCounts" TextWrapping="Wrap" IsVisible="False"/>
@@ -224,7 +230,7 @@
         <Grid x:Name="TermActivationResultView" IsVisible="False" RowDefinitions="Auto,*" RowSpacing="8">
           <Border Classes="card" Padding="12">
             <StackPanel Spacing="5">
-              <TextBlock x:Name="TermActivatedName" Classes="label" FontSize="20" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+              <TextBlock x:Name="TermActivatedName" Classes="label" FontSize="{x:Static local:ConsoleType.Heading}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
               <TextBlock x:Name="TermArchivedName" TextWrapping="Wrap" MaxLines="1" TextTrimming="CharacterEllipsis"/>
               <TextBlock x:Name="TermActivatedSummary" Classes="label" TextWrapping="Wrap"
                          AutomationProperties.LiveSetting="Polite"/>
@@ -232,7 +238,7 @@
           </Border>
           <Border Grid.Row="1" Classes="card" Padding="12">
             <Grid RowDefinitions="Auto,*" RowSpacing="7">
-              <TextBlock Text="逐台大屏" FontSize="17" Classes="label"/>
+              <TextBlock Text="逐台大屏" FontSize="{x:Static local:ConsoleType.Section}" Classes="label"/>
               <ListBox x:Name="TermActivatedScreens" Grid.Row="1" Classes="object-list" Background="Transparent" BorderThickness="0"
                        MinHeight="120" VerticalAlignment="Stretch"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.AllowAutoHide="False"

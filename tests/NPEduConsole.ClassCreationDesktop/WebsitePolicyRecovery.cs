@@ -60,6 +60,15 @@ internal static partial class Program
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         await using var service = builder.Build();
         service.MapPost("/accounts/local/login", () => Results.Json(new { success = true, data = new { access_token = "fixture.account.token" } }));
+        int identityReads = 0;
+        var releaseIdentity = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.MapGet("/accounts/profile", async () =>
+        {
+            // Initial recovery and the first publish cannot establish ownership.
+            if (Interlocked.Increment(ref identityReads) <= 2) return Results.StatusCode(503);
+            await releaseIdentity.Task.WaitAsync(token);
+            return Results.Json(new { success = true, data = new { id = "website-owner" } });
+        });
         service.MapGet("/api/v2/me/schools", () => Results.Json(new
         {
             success = true,
@@ -110,15 +119,19 @@ internal static partial class Program
         await client.LoginAsync("FIXTURE", "owner", "fixture-only", token);
 
         var pending = new WebsitePolicyView.Pending();
-        var view = new WebsitePolicyView(client, school, pending);
+        var profile = Directory.CreateTempSubdirectory("console-website-recovery-");
+        var view = new WebsitePolicyView(client, school, pending, new PolicyPendingReceiptStore(profile.FullName));
         try
         {
             await view.StartAsync();
             var original = await SubmitLostAsync();
             Check(writes.Count == 1, "a lost write was automatically repeated");
             view.End();
-            view = new WebsitePolicyView(client, school, pending);
+            pending = new WebsitePolicyView.Pending();
+            view = new WebsitePolicyView(client, school, pending, new PolicyPendingReceiptStore(profile.FullName));
             await view.StartAsync();
+            Check(pending.Value is { Restored: true } recovered && recovered.RequestId == original && writes.Count == 1,
+                "a fresh store and empty view must restore exactly the original request without posting");
             Check(Feedback().Contains(original.ToString("D")) && Find<TextBlock>(view, "WorkingScope").Text?.Contains("隔离年级") == true,
                 "reopening lost the original request or target");
             await ReadAsync(WebsiteReceiptReply.WrongScope);
@@ -212,7 +225,7 @@ internal static partial class Program
                 "a similarly named scope in the new term must not inherit the old draft");
             Console.WriteLine("PASS changed active term presents its own stored rules after explicit selection");
         }
-        finally { view.End(); }
+        finally { view.End(); profile.Delete(recursive: true); }
 
         async Task<Guid> SubmitLostAsync()
         {
@@ -229,8 +242,20 @@ internal static partial class Program
             var publish = Find<Button>(view, "PublishButton");
             await WaitForAsync(() => publish.IsVisible && publish.IsEnabled);
             Volatile.Write(ref applyReply, (int)WebsiteWriteReply.Lost);
-            Click(publish);
+            if (writes.IsEmpty)
+            {
+                Click(publish);
+                await WaitForAsync(() => publish.IsEnabled && Feedback().Contains("未发布"));
+                Check(pending.Value is null && writes.IsEmpty, "identity outage must preserve a retryable draft without posting");
+                Click(publish);
+                await WaitForAsync(() => Volatile.Read(ref identityReads) == 3);
+                Check(!publish.IsEnabled && !view.CanClose(), "identity lookup must gate publishing and navigation");
+                Click(publish); // queued click before the response
+                releaseIdentity.SetResult();
+            }
+            else Click(publish);
             await WaitForAsync(() => Find<Button>(view, "ReceiptButton").IsEnabled);
+            Check(Volatile.Read(ref identityReads) == 3, "a queued click must not begin another owner lookup");
             var write = pending.Value ?? throw new InvalidDataException("the lost reply erased the operation");
             AssertPending(write.RequestId, retry: false, "a lost write must require a read before it can be replayed");
             return write.RequestId;

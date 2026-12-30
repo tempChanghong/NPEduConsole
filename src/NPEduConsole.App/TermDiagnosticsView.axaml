@@ -2,7 +2,7 @@
         xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.TermDiagnosticsView">
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
     <StackPanel Margin="16,10,16,2" Spacing="4">
-      <TextBlock x:Name="DiagnosticsHeading" FontSize="24" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock x:Name="DiagnosticsHeading" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
       <TextBlock x:Name="DiagnosticsActiveTerm" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
       <Expander x:Name="DiagnosticsObservations" Header="查看当前大屏观测" IsVisible="False">
         <ScrollViewer MaxHeight="138" VerticalScrollBarVisibility="Auto">

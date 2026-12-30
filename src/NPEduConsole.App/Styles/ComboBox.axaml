@@ -6,9 +6,9 @@
 
   <!-- Keep Fluent's native popup, item presenter, input handling and accessibility peers. -->
   <Style Selector="ComboBox">
-    <Setter Property="MinHeight" Value="38" />
+    <Setter Property="MinHeight" Value="40" />
     <Setter Property="MaxDropDownHeight" Value="300" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ConsoleControlRadius}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Padding" Value="11,5,0,5" />
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
@@ -30,12 +30,12 @@
     <Setter Property="MaxWidth" Value="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}" />
   </Style>
   <Style Selector="ComboBox /template/ Border#PopupBorder">
-    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="CornerRadius" Value="{DynamicResource ItemRadius}" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
 
   <Style Selector="ComboBoxItem">
-    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="CornerRadius" Value="{DynamicResource CompactRadius}" />
     <Setter Property="Padding" Value="10,7" />
     <Setter Property="Margin" Value="0,1" />
     <Setter Property="MinHeight" Value="36" />

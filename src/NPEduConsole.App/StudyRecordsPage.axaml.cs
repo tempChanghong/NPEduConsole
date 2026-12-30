@@ -54,6 +54,7 @@ public sealed partial class StudyRecordsPage : UserControl
     }
 
     internal event Action? ReturnRequested;
+    internal bool BelongsTo(ConsoleClient client, string schoolId) => _client == client && _scope.SchoolId == schoolId;
     internal event Action<ConsoleApiException>? AccessLost;
 
     internal Task StartAsync()
@@ -311,7 +312,7 @@ public sealed partial class StudyRecordsPage : UserControl
         RecordsFilters.IsVisible = !preview;
         RecordsStatus.IsVisible = !string.IsNullOrWhiteSpace(RecordsStatus.Text) && (!preview || _showPreviewStatus);
         RecordsBody.RowSpacing = preview && !RecordsStatus.IsVisible ? 0 : 7;
-        RecordsTitle.FontSize = preview ? 20 : 23;
+        RecordsTitle.FontSize = preview ? ConsoleType.Heading : ConsoleType.PageTitle;
 
         var available = !_closed && !_denied;
         var hasPhoto = available && _loadedPhoto is { } id && Records.Current?.PhotoId == id;

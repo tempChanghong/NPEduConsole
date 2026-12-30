@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
              x:Class="NPEduConsole.App.HomeworkSettingsPreview">
     <UserControl.Styles>
         <Style Selector="Button.hw-word">
@@ -8,7 +8,7 @@
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="9,3" />
             <Setter Property="MinHeight" Value="30" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Secondary}" />
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -21,13 +21,13 @@
             <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
         </Style>
         <Style Selector="TextBlock.hw-head">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Secondary}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,8,0,4" />
         </Style>
         <Style Selector="TextBlock.hw-note">
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Caption}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="Border.hw-deadline">

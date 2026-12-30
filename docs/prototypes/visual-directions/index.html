@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NPEduConsole · 交互原型</title>
+<style>*{box-sizing:border-box}
+:root{font-family:Inter,"MiSans","Microsoft YaHei UI",sans-serif;font-size:15px;line-height:1.5;font-synthesis:none;font-variant-numeric:tabular-nums}
+body{--bg:#f4f6fb;--panel:#fff;--sidebar:#fff;--ink:#19263d;--muted:#606f86;--line:#e6ebf3;--accent:#215cdb;--hover:#f0f5ff;--active:#eaf1ff;--control:#eff3f9;--rad:18px;--gap:20px;--pad:24px;--shadow:0 3px 12px #25457706,0 1px 2px #143b7308;--lcd:#fff;--lab:52px;--side:220px;margin:0;color:var(--ink);background:var(--bg)}
+body.clean{--lab:0px}body,button,input{font-family:inherit}button,input{font-size:inherit;color:inherit}
+button{appearance:none;cursor:pointer;background:none;border:0;border-radius:9px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;line-height:1.45;text-align:left;transition:background .16s,color .16s,box-shadow .16s,transform .15s}
+button:hover{background:var(--hover);color:var(--accent)}
+button:active{transform:scale(.986)}button:disabled{opacity:.48;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:1px}main:focus{outline:none}
+svg{flex-shrink:0;vertical-align:middle}h1,h2,h3,b,strong,p{margin:0}h1,h2,h3,b{font-weight:600}
+h1{font-size:1.95rem;line-height:1.27;letter-spacing:-.04em;font-weight:700}
+h2{display:flex;align-items:center;gap:9px;font-size:1.18rem;line-height:1.5}h3{font-size:1.06rem;margin:20px 0 6px}
+small,p,.date,.live,kbd{font-size:.875rem;color:var(--muted);font-weight:400}
+small{display:block}p{margin-top:5px;line-height:1.65}b{display:block}strong{letter-spacing:-.03em}
+em{display:inline-flex;line-height:1.2;font-style:normal;font-weight:600;font-size:.83rem;justify-content:center;align-items:center;min-width:23px;height:23px;border-radius:7px;background:var(--control);color:var(--muted);padding:0 6px}
+.row,.person,.brand,.school,.schoolname,.date,.live,header,.lab,.tools,.labtag,.modes,.tabs,.actions,.day,.classTitle,.input{display:flex;align-items:center;gap:10px}
+.row,.titlebar,.classTitle{justify-content:space-between}
+.lab{height:var(--lab);justify-content:space-between;padding:0 22px;background:#202532;color:#edf1fa;font-size:.85rem;position:relative;z-index:1}
+.labtag,.tools{flex:1;white-space:nowrap}.labtag small{font-size:.8rem;color:#bfc7d9}.tools{justify-content:flex-end;gap:4px}
+.labtag i,.live i,.badge i{display:inline-block;background:currentColor;border-radius:50%;height:7px;width:7px;flex-shrink:0}
+.labtag i{background:#92adff}.lab button{min-height:33px;border-radius:7px;color:#c8cfde}.lab button:hover{background:#ffffff1a;color:white}.modes{gap:5px}.modes strong{font-size:.8rem;color:#b3bfdb}.modes .on,.modes .on:hover{background:#fff;color:#172135;font-weight:600}.modes .on strong{color:#1f5cd7}
+.lab :focus-visible{outline-color:#a7bef4}.float{position:fixed;z-index:2;bottom:14px;right:14px;box-shadow:0 1px 8px #161d3522;background:var(--panel);color:var(--muted)}
+.shell{display:grid;grid-template-columns:var(--side) minmax(0,1fr);height:calc(100dvh - var(--lab))}
+.workspace{display:flex;flex-direction:column;min-height:0;min-width:0}
+aside{background:var(--sidebar);display:flex;flex-direction:column;padding:0 15px 19px;border-right:1px solid var(--line);overflow:auto;min-width:0}
+.brand{height:72px;flex-shrink:0;font-size:1.14rem;letter-spacing:-.04em;gap:9px;white-space:nowrap;padding:0 8px}
+.brandIcon{width:29px;height:29px}
+.school{display:none}.person{margin-top:auto;padding:17px 10px 0;border-top:1px solid var(--line);font-size:.95rem}
+.avatar,.tile,.miniClass{border-radius:50%;width:39px;height:39px;display:inline-grid;place-items:center;color:var(--accent);background:var(--active);flex-shrink:0;font-weight:600}
+nav{margin:24px 0;display:flex;gap:6px;flex-direction:column}
+nav button{font-weight:500;justify-content:flex-start;padding:0 16px;min-height:47px;gap:13px;color:var(--muted);white-space:nowrap}
+nav em{margin-left:auto}nav .active,.chosen{color:var(--accent);background:var(--active);font-weight:600}
+.light nav button:nth-child(4){margin-top:25px;position:relative}.light nav button:nth-child(4):before{content:"";position:absolute;inset:-16px 10px auto;border-top:1px solid var(--line)}
+header{min-height:71px;padding:0 clamp(20px,3vw,48px);border-bottom:1px solid var(--line);background:var(--panel);justify-content:space-between}
+.schoolname{font-weight:600}.schoolname span{border-left:1px solid var(--line);padding-left:16px;margin-left:6px;color:var(--muted);font-size:.89rem;font-weight:400}
+.search{font-size:.89rem;color:var(--muted);gap:10px;justify-content:flex-start;width:min(29vw,330px);background:var(--bg);padding:0 13px}
+kbd{margin-left:auto;font-family:inherit;font-size:.74rem;white-space:nowrap}
+main{flex:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.canvas{max-width:1480px;padding:clamp(22px,2.4vw,38px) clamp(20px,3vw,48px) 38px;margin:auto}
+.canvas>*,.column>*{margin-bottom:var(--gap)}.canvas>:last-child,.column>:last-child{margin-bottom:0}
+.titlebar{gap:12px;min-height:43px;flex-wrap:wrap}
+.panel{background:var(--panel);padding:var(--pad);border-radius:var(--rad);box-shadow:var(--shadow);min-width:0}
+.head{margin-bottom:12px;min-height:40px;flex-wrap:wrap}.head h2{white-space:nowrap}
+.link,.back,.cta{color:var(--accent);display:inline-flex;align-items:center;gap:4px;font-size:.9rem;font-weight:500;white-space:nowrap}.link{padding:0 5px}
+.tabs{gap:2px;padding:3px;background:var(--control);border-radius:10px;max-width:100%;flex-wrap:wrap}
+.tabs button{font-size:.88rem;min-height:34px;color:var(--muted);border-radius:7px;padding:0 14px}
+.tabs button.selected{background:var(--panel);box-shadow:0 1px 4px #182a4816;color:var(--accent);font-weight:600}
+.metrics,.classGrid,.readings{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.metric{justify-content:flex-start;gap:15px;padding:22px clamp(14px,1.6vw,24px);min-height:108px}
+.metric:hover,.classBox:hover{box-shadow:0 5px 22px #22499018;background:var(--panel);transform:translateY(-2px)}
+.metric>svg,.line>svg:last-child{margin-left:auto;color:var(--muted)}.metric strong,.readings strong,.bFacts strong{font-size:2rem;line-height:1.2;display:block;margin-top:5px}
+.metric strong small,.readings strong small{display:inline;font-size:.94rem;letter-spacing:0;margin-left:5px}
+.tile{border-radius:13px;width:43px;height:43px;color:var(--tone);background:var(--tint)}
+.metric .tile{width:48px;height:48px;border-radius:15px}
+.blue{--tone:#1d58d4;--tint:#eaf1ff}.iris{--tone:#6841b8;--tint:#f2edff}.good{--tone:#11755c;--tint:#e3f7ee}.gold{--tone:#925507;--tint:#fff2d9}.red{--tone:#ba4147;--tint:#ffeced}
+.split{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(310px,1fr);gap:var(--gap);align-items:start}
+.grow{flex:1;min-width:0}.line,.task,.choices button{width:100%;gap:14px;justify-content:flex-start;border-radius:0;padding:14px 3px;min-height:64px}
+.line+.line,.task+.task,.choices button+button{border-top:1px solid var(--line)}
+.line:hover,.task:hover{background:var(--hover);box-shadow:-8px 0 var(--hover),8px 0 var(--hover);border-radius:7px}
+.task{min-height:82px}.task small,.line small{margin-top:4px;font-size:.84rem}.task b,.line b{font-size:.96rem;font-weight:550}
+.badge{color:var(--tone);display:inline-flex;gap:7px;align-items:center;font-size:.86rem;font-weight:500;white-space:nowrap}
+.health>.row:last-child{justify-content:space-around;gap:12px}
+.ring{width:128px;aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:conic-gradient(#24ad8b var(--n),#ec7378 var(--n) calc(var(--n) + var(--r)),#e8ad46 0);flex-shrink:0}
+.ring>div{border-radius:50%;background:var(--panel);height:82%;width:82%;display:grid;place-content:center;text-align:center}.ring strong{font-size:1.4rem}
+.legend{width:48%}.legend button{width:100%;justify-content:space-between;min-height:38px;padding:0 6px}.quick .line{min-height:51px;padding:8px 0;gap:10px}.quick .line small{margin-left:auto}.quick .line>svg{margin-left:0}
+.miniClass{height:32px;width:42px;background:var(--control);border-radius:8px;font-size:.82rem;color:var(--muted)}
+.column{min-width:0}.classBox{display:block;text-align:left}.classBox h3{margin-top:16px;font-size:1.22rem}.classBox .row:last-child{margin-top:15px}.classBox:hover .row:last-child{color:var(--accent)}
+.primary,.soft{padding:0 18px;min-height:43px;font-weight:550;font-size:.94rem}
+.primary{color:var(--lcd);background:var(--accent)}.primary:hover{background:var(--accent);filter:brightness(.92);color:var(--lcd)}.soft{background:var(--active);color:var(--accent)}
+.tableHead{padding:10px 31px 10px 5px;font-size:.84rem;color:var(--muted);background:var(--bg);border-radius:6px}.tableHead span:last-child,.device .badge{min-width:100px}.toolstatus{width:26%;color:var(--muted);font-size:.88rem}
+.detail{max-width:860px;margin:auto}.back{margin:0 0 13px -8px}.detail>.panel{padding:clamp(18px,3vw,38px)}
+.detail .titlebar{margin-bottom:22px}.classTitle h2{font-size:1.85rem;margin-top:4px}.classTitle span{display:flex;align-items:center;gap:6px;font-size:.93rem}
+.duo,.subjects{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.duo{padding:20px;background:var(--bg);border-radius:12px;margin:20px 0 6px}
+.duo b{margin-top:4px;font-size:1.13rem}.subjects{gap:0}.subjects>div{display:flex;align-items:center;gap:14px;min-height:44px;border-bottom:1px solid var(--line)}
+.choices{margin:20px 0}.choices button{padding:13px;border-radius:8px}.actions{margin-top:25px;justify-content:flex-end;flex-wrap:wrap}
+.note{padding:18px 20px;margin:20px 0;border-radius:10px;background:var(--control);line-height:1.8}
+.empty{color:var(--muted);text-align:center;display:flex;align-items:center;justify-content:center;gap:12px;padding:50px 0}
+.input{padding:0 14px;margin-bottom:10px;background:var(--bg);border-radius:8px}.input input{width:100%;height:46px;background:transparent;border:none}.input input::placeholder{color:var(--muted)}
+#status:not(:empty){position:fixed;bottom:26px;left:50%;transform:translateX(-50%);padding:10px 20px;border-radius:12px;color:var(--panel);background:var(--ink);box-shadow:var(--shadow);z-index:5}
+.paperTheme{--bg:#f9f8f2;--panel:#fffef9;--sidebar:#174837;--ink:#213d32;--muted:#5d6b60;--line:#dfdfd2;--accent:#236449;--hover:#efefe3;--active:#dfeee3;--control:#edeee4;--rad:9px;--shadow:0 0 0 1px var(--line);--gap:26px;--serif:"Songti SC","STSong","SimSun",serif}
+.paperTheme .shell{display:flex;flex-direction:column}.paperTheme .workspace{flex:1}
+.paperTheme aside{flex-direction:row;align-items:center;border:0;padding:0 3vw;gap:4vw;min-height:76px;color:#fff;overflow:visible}
+.paperTheme .brandIcon,.night .brandIcon{filter:brightness(0) invert(1)}
+.paperTheme nav{flex-direction:row;align-items:center;margin:0;height:100%;gap:4px}
+.paperTheme nav button{height:100%;padding:0 14px;color:#e1eee8;border-radius:0;font-size:.97rem;gap:8px}
+.paperTheme nav .active,.paperTheme nav button:hover{box-shadow:inset 0 -3px #e7cb87;background:#285544;color:white}
+.paperTheme nav button svg,.paperTheme .person>div,.paperTheme nav em,.paperTheme .search span,.paperTheme kbd{display:none}
+.paperTheme .search{margin-left:auto;background:#ffffff14;color:white;width:40px;justify-content:center}
+.paperTheme .person{margin:0 0 0 -3vw;border:none;padding:0}.paperTheme .avatar{background:#e4ebd5}
+.paperTheme .canvas{max-width:1330px;padding-top:30px}
+.paperTheme h1,.paperTheme h2,.paperTheme .bFacts strong,.paperTheme h3{font-family:var(--serif);font-weight:bold;letter-spacing:.02em}
+.paperTheme h2{font-size:1.38rem}.paperTheme h1{font-size:2.1rem}
+.hero{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(105deg,#e2ead8,#f4eed6);border-radius:14px;margin:0;min-height:206px;display:flex;align-items:center;padding:30px 4%}
+.hero h1{font-size:3rem;color:#163f2e;margin:14px 0 7px;letter-spacing:.08em}
+.hero p,.day{color:#435d4b;font-size:.98rem}.day{letter-spacing:.05em}
+.campus{position:absolute;width:72%;min-width:685px;right:0;bottom:0;z-index:-1}
+.bFacts{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line);padding:21px 0}
+.bFacts button{border-radius:0;min-height:42px;gap:13px;font-size:.95rem}
+.bFacts button+button{border-left:1px solid var(--line)}.bFacts strong{margin:0;font-family:Georgia,serif!important;font-size:1.9rem}.bFacts svg{color:var(--muted)}
+.paperTheme .split{grid-template-columns:1.08fr 1fr;gap:5%}
+.paperTheme .paper .head,.paperTheme .directory .head{padding-bottom:14px;margin:0;border-bottom:2px solid var(--ink)}
+.paperTheme .paper .panel{padding:0;background:none;box-shadow:none}
+.paperTheme .task{min-height:69px;padding:10px 4px}.paperTheme .task small{margin-top:2px}
+.paperTheme .paper .line{min-height:78px}
+.paperTheme .tile{border-radius:50%}.paperTheme .miniClass{color:var(--accent);background:#edf0e3;font:600 1rem Georgia;height:44px;width:44px;border-radius:50%}
+.paperTheme .paper .link{margin-top:6px}.paperTheme .tabs{border-radius:6px}
+.paperTheme .record{grid-template-columns:27% minmax(0,1fr);gap:30px}
+.paperTheme .directory .line{padding:13px;border-radius:7px;margin:4px 0;border:0}
+.paperTheme .blue,.paperTheme .iris{--tint:#e1ecde;--tone:#2b684e}
+.paperTheme .gold,.paperTheme .red{--tint:#faebd8;--tone:#984420}
+.night{--bg:#0d141e;--panel:#141f2e;--sidebar:#101a27;--ink:#ebf3fc;--muted:#9dacc2;--line:#26374b;--accent:#5ee2d1;--active:#153e42;--control:#202f42;--lcd:#042222;--hover:#1b3041;--rad:12px;--shadow:0 0 0 1px var(--line);--side:91px;--gap:18px;--pad:22px;color-scheme:dark}
+.night .lab{background:#090e15;border-bottom:1px solid var(--line)}.night header{background:var(--sidebar);min-height:66px;padding:0 2.4vw;gap:24px}
+.night .canvas{max-width:1580px;padding:23px 2.4vw}
+.night aside{padding:0 9px 16px}.night aside .brand{display:none}.night .brand{height:auto;padding:0;font-size:1.1rem}
+.night .person{justify-content:center}.night .person>div{display:none}
+.night nav{margin:16px 0;gap:10px}.night nav button{flex-direction:column;gap:6px;padding:0 6px;height:68px;font-size:.825rem;justify-content:center}
+.night nav button.active{box-shadow:inset 0 0 0 1px #246059}.night nav button svg{width:21px;height:21px}
+.night nav em{display:none}.night .search{margin-left:auto;background:var(--control);width:min(27vw,290px)}
+.live{color:var(--accent);white-space:nowrap}.live i{box-shadow:0 0 0 4px #5ee2d11a}
+.night .good{--tone:#58dfc2;--tint:#16383b}.night .gold{--tone:#f6c479;--tint:#392f24}.night .red{--tone:#ff9590;--tint:#41272e}.night .blue{--tone:#86baff;--tint:#193757}.night .iris{--tone:#cbb3ff;--tint:#34284c}
+.night .light,.night .school{display:none}
+.readings{gap:0;border-radius:12px;background:linear-gradient(105deg,#15343e,#152332 50%,var(--panel));box-shadow:var(--shadow);padding:15px 0}
+.readings button{flex-direction:column;align-items:start;border-radius:0;padding:2px 2.3vw;gap:6px}
+.readings button+button{border-left:1px solid #364355}
+.readings button>span{display:flex;align-items:center;gap:9px;color:#c4d4e4;font-size:.92rem}
+.readings strong{font-size:2.15rem;font-weight:550;margin-top:0}
+.readings button:first-child strong{color:var(--accent)}.readings button:nth-child(2) strong{color:#ffbb79}
+.monitoring{grid-template-columns:minmax(0,1.65fr) minmax(342px,1fr)}
+.floor{display:flex;gap:15px;align-items:center;padding:15px 0}
+.floor+.floor{border-top:1px solid var(--line)}
+.floor>small{white-space:nowrap}.floor>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;flex:1}
+.node{flex-direction:column;color:var(--tone);background:var(--tint);border:1px solid color-mix(in srgb,var(--tone) 22%,transparent);gap:4px;padding:13px 3px;border-radius:8px}
+.node:hover{border-color:var(--tone);background:var(--tint);transform:translateY(-2px)}
+.node strong{font-size:1.15rem;letter-spacing:.03em;color:var(--ink)}.node .badge{font-size:.8rem}.node .badge i{display:none}
+.signal .head{margin-bottom:4px}.wave{display:flex;align-items:end;gap:3px;height:44px}
+.wave div{flex:1;border-radius:2px;background:#52d2bf}.wave .dip{background:#ffa584}
+.time{font-size:.75rem;margin-top:6px;color:var(--muted)}.night .task{min-height:62px;padding:9px 1px}.night .task .tile{width:36px;height:36px;border-radius:9px}.night .task small{margin-top:2px}
+.night .task b{font-size:.92rem}.night .queue .head{margin-bottom:4px}.night .task{gap:10px}
+@media(min-width:1500px){.light{--side:248px}.metric{min-height:124px}.light .task{min-height:92px}.light .quick .line{min-height:60px}.night .floor{padding:22px 0}.night .node{min-height:124px}.night .task{min-height:72px}.hero{min-height:232px}}
+@media(max-width:1250px){
+ body{--side:188px;--gap:16px;--pad:19px}.brand{font-size:.99rem;padding:0;gap:6px}.metrics,.classGrid{gap:12px}.metric{gap:9px;min-height:96px}.metric>svg,.night .schoolname span{display:none}
+ .metric .tile{width:39px;height:39px}.metric strong{font-size:1.75rem}.split{grid-template-columns:minmax(0,1.6fr) minmax(280px,1fr)}
+ .night .floor{display:block}.floor small{margin-bottom:8px}.night .floor>div{gap:6px}
+ .paperTheme aside{gap:2.5vw}.paperTheme .person{margin-left:-1vw}.paperTheme nav button{padding:0 10px}
+}
+@media(max-width:1090px){
+ .light{--side:84px}.light .brand strong,.light .person>div,.light nav em,.light .search kbd,.night .live{display:none}
+ .light aside{padding:0 6px 16px}.light .brand,.light .person{justify-content:center}
+ .light nav{margin-top:6px}.light nav button{flex-direction:column;gap:5px;padding:0;font-size:.83rem;justify-content:center;min-height:63px}
+ .metric{padding:15px 12px}.metric .tile{width:34px;height:34px}
+ .metric strong{font-size:1.54rem}.paperTheme nav button{font-size:.91rem;padding:0 8px}
+ .night{--side:81px;--pad:15px}.night .monitoring{grid-template-columns:minmax(0,1.5fr) minmax(312px,1fr)}
+ .night .monitoring .node{padding:9px 0}.ring{width:106px}.tabs button{padding:0 10px}
+ .night .search{width:280px}.classBox{padding:14px}.classBox .badge{font-size:.8rem}
+}
+@media(max-width:950px){
+ .split,.night .monitoring{grid-template-columns:1fr}.light .column,.night .column{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);align-items:start}.column>*{margin:0}
+ .metric{gap:6px;flex-direction:column;text-align:center}.metric .tile{display:none}.metric{min-height:85px}
+ .paperTheme nav button{padding:0 7px}.paperTheme .brand strong,.paperTheme .person,.labtag small,.tools span,.schoolname span,.night kbd{display:none}
+ .hero{min-height:170px}.campus{min-width:560px;width:76%;right:-30px}.hero h1{font-size:2.4rem}
+ .paperTheme .split{gap:22px}.bFacts button{gap:7px;font-size:.87rem}.bFacts strong{font-size:1.5rem}.bFacts svg{display:none}
+ .paperTheme .task b{font-size:.86rem}.paperTheme .task,.paperTheme .line{gap:8px}.classGrid{grid-template-columns:1fr 1fr}
+ .night .brand strong{display:none}.night .column{grid-template-columns:.85fr 1.15fr}
+ .night .floor{padding:11px 0}.night .monitoring .node{min-height:84px}
+ .search{width:242px}.light .queue .task{min-height:72px}
+}
+@media(max-width:790px){
+ :root{font-size:14px}body{--pad:16px;--gap:14px;--lab:48px}
+ .lab{padding:0 10px;gap:3px}.lab button{padding:0 7px}.modes{gap:0}.labtag{gap:5px}
+ .day,.hero p{font-size:.87rem}.hero{padding:19px}.campus{min-width:450px}.hero h1{font-size:2rem}
+ .paperTheme aside{min-height:57px;gap:10px}.paperTheme .canvas{padding-top:16px}.paperTheme .split{grid-template-columns:1fr}
+ .paperTheme .record{grid-template-columns:29% minmax(0,1fr);gap:12px}.record .miniClass{display:none}
+ .paperTheme .bFacts{padding:14px 0}.paperTheme nav button{padding:0 8px}.paperTheme .record .subjects{grid-template-columns:1fr 1fr}
+ .night header,header{min-height:55px}.night .canvas,.canvas{padding:16px}.light .brand{height:54px}.light .health .ring{width:98px}
+ .tabs button{padding:0 8px}.task{gap:10px}.task .tile{width:36px;height:36px}
+ h1{font-size:1.68rem}.line{gap:10px}.metrics{gap:9px}.metric{padding:9px 2px;min-height:76px}.light .task{min-height:68px}
+ .equipment .head{display:block}.equipment .tabs{margin-top:8px;width:max-content}.readings button{padding:0 14px}.readings strong{font-size:1.75rem}.readings button>span{font-size:.85rem}
+}
+@media(max-height:650px) and (min-width:661px){
+ .light nav button,.night nav button{min-height:47px;height:47px;gap:2px}.night nav,.light nav{margin:6px 0;gap:3px}
+ .light nav button:nth-child(4){margin-top:6px}.light nav button:nth-child(4):before{display:none}
+ .light .person,.night .person{display:none}.light .brand{height:50px}
+}
+@media(max-width:660px){
+ .labtag,.tools span,.hero .day svg,.titlebar .date,.light .search span,.night .schoolname,.toolstatus,.tableHead,.paperTheme nav svg,.night .brand,.light .brand,.person,.cta svg,.quick svg,.night .search span{display:none}
+ .lab{justify-content:space-between}.tools{flex:0}.lab button{font-size:.82rem;gap:4px;padding:0 6px}
+ .shell,.paperTheme .shell{display:flex;flex-direction:column-reverse}.workspace{flex:1}
+ body .shell aside{padding:0 5px;border:0;border-top:1px solid var(--line);height:64px;min-height:64px;overflow:visible}
+ .shell aside nav{margin:0;display:grid;grid-template-columns:repeat(5,1fr);gap:1px;width:100%}
+ .shell aside nav button,.paperTheme nav button,.light nav button:nth-child(4){display:flex;flex-direction:column;min-height:57px;height:57px;font-size:.76rem;margin:0;padding:0;gap:4px;justify-content:center}
+ .light nav button:nth-child(4):before{display:none}.paperTheme aside .brand{display:none}.paperTheme nav button svg{display:block}
+ .paperTheme .search{position:fixed;right:12px;bottom:73px;z-index:2;background:var(--sidebar);box-shadow:var(--shadow)}
+ .night header,header{min-height:48px;padding:0 14px}.night .schoolname,.night .brand{display:flex}.night .brand strong{display:none}.night .search,.light .search{width:40px;justify-content:center}.night header{gap:10px}
+ .night .canvas,.canvas{padding:16px 12px 48px}.metrics,.readings,.bFacts,.subjects,.paperTheme .record,.light .column,.night .column{grid-template-columns:1fr 1fr}
+ .paperTheme .record{display:block}.record .directory{margin-bottom:16px}.record .directory .line{min-height:40px;padding:6px 10px}
+ .readings{row-gap:14px}.readings button:nth-child(3){border:0}.readings button{flex-direction:row;align-items:center;justify-content:space-between;padding:0 10px}.readings button svg{display:none}.readings strong{font-size:1.35rem}
+ .light .column,.night .column{grid-template-columns:1fr}.paperTheme .hero{min-height:190px;padding:17px;align-items:flex-start}.hero h1{margin:5px 0 0}.campus{min-width:390px;width:86%}
+ .paperTheme .hero p{display:none}.bFacts button:nth-child(3){border:0}.bFacts{row-gap:8px}
+ .task b,.line b{font-size:.93rem}.task .cta{font-size:.8rem}.task .tile{display:none}
+ .tabs button{padding:0 7px;font-size:.83rem}.classBox{padding:11px}.classBox p{font-size:.79rem}
+ .node .badge{font-size:.7rem}.node strong{font-size:.89rem}.night .floor>div{gap:4px}
+ .device .badge{min-width:0}.line.device>svg:last-child{display:none}.duo{padding:11px;gap:8px}.duo b{font-size:.94rem}.head{gap:5px}
+ .light .health .ring{width:117px}.head h2{font-size:1.06rem}.tableHead{display:none}
+}
+@media(max-width:440px){
+ .lab .modes button{padding:0 5px;font-size:.76rem}.modes button strong{display:none}
+ .task{gap:5px}.line.device .tile,.classBox .badge i{display:none}
+ .lab .tools button{min-width:32px;padding:0 5px}.light .queue .head{gap:7px}.head .tabs button{padding:0 6px}
+ .readings strong small{display:none}.readings button{gap:5px}.canvas{--pad:13px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+.hero .campus{height:100%;min-width:0;right:0;mask-image:linear-gradient(90deg,transparent 0%,black 20%)}
+.paperTheme .bookFloors{grid-template-columns:repeat(3,minmax(0,1fr));gap:26px}
+.bookFloors .head{border-bottom:2px solid var(--ink);padding-bottom:10px;margin-bottom:0}
+.bookFloors .line{gap:10px;min-height:86px}.bookFloors .line b{font-size:1.02rem}
+.flag{width:7px;height:7px;border-radius:50%;background:#ac5820;margin-left:auto}.line .flag+svg{margin-left:0}
+.faculty{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch}
+.faculty>*{display:flex;align-items:center;border-bottom:1px solid var(--line);min-height:42px;justify-content:center;font-size:.94rem}
+.faculty>b,.faculty>small{justify-content:start;padding-left:16px}.faculty>button{background:var(--control);border-radius:0}
+.faculty>div:has(.vacant){background:var(--tint,#3a3026)}.vacant{color:#a26709;padding:0 2px}.night .vacant{color:#ffcd87}
+@media(min-width:951px) and (max-height:920px){
+ .light .canvas,.paperTheme .canvas,.night .canvas{padding-top:21px;padding-bottom:20px}
+ .paperTheme .hero{min-height:clamp(153px,22vh,198px);padding:16px 4%}
+ .paperTheme .hero h1{font-size:2.65rem;margin:6px 0 2px}
+ .paperTheme .bFacts{padding:15px 0}
+ .paperTheme .paper .line{min-height:68px;padding:10px 4px}
+ .paperTheme .task{min-height:62px;padding:8px 4px}
+ .light{--gap:17px;--pad:21px}.light .task{min-height:76px;padding:11px 2px}
+ .light .metric{min-height:96px;padding-top:14px;padding-bottom:14px}
+ .night{--gap:15px;--pad:18px}.night .task{min-height:58px;padding:6px 2px}
+ .night .monitoring .head{min-height:33px}.night .floor{padding:13px 0}
+ .night .node{min-height:100px}
+}
+@media(min-width:951px) and (max-height:780px){
+ .paperTheme aside{min-height:61px}.paperTheme{--gap:18px}
+ .paperTheme .bFacts{padding:10px 0}.paperTheme .paper .line,.paperTheme .task{min-height:57px;padding:6px 3px}
+ .light .canvas,.paperTheme .canvas,.night .canvas{padding-top:13px;padding-bottom:12px}
+ .night,.light{--pad:14px;--gap:13px}
+ .light .metric{min-height:82px;padding-top:10px;padding-bottom:10px}
+ .light .task{min-height:65px;padding:8px 3px}.light .quick .line{min-height:44px;padding:5px 0}
+ .light .ring{width:109px}.light .head{margin-bottom:6px}.light header,.night header{min-height:57px}
+ .night .readings{padding:8px 0}.night .task{min-height:52px;padding:4px 0}.night .node{min-height:84px;padding:7px 1px}
+ .night .floor{padding:8px 0}.night .head{margin:0}.night .wave{height:34px}.night .floor small{margin:0}
+}
+@media(max-width:1080px){.paperTheme .bookFloors{grid-template-columns:1fr 1fr}}
+@media(max-width:790px){
+ .paperTheme .bookFloors{grid-template-columns:1fr}.bookFloors .line{min-height:63px;padding:9px 0}
+ .paperTheme .hero{min-height:118px;padding:10px 14px}.hero h1{margin:4px 0}
+ .paperTheme .bFacts{padding:8px 0}.paperTheme{--gap:14px}.record .flag{display:none}
+ .faculty>button{padding:0 2px;font-size:.87rem}.faculty>small,.faculty>b{padding:0 1px}.faculty>button svg{display:none}
+}
+@media(max-width:660px){
+ .paperTheme .hero{min-height:160px}.hero .campus{width:100%}
+ .faculty>*{font-size:.8rem}.faculty>button{font-size:.78rem}.faculty{grid-template-columns:46px repeat(4,1fr)}
+ .flag{display:none}
+}
+
+.classBox.picked{box-shadow:0 0 0 2px var(--accent)}
+@media(max-width:660px){.float{bottom:74px;right:auto;left:10px}.paperTheme .record .directory .line{display:inline-flex;width:50%;justify-content:center}.directory .line svg{display:none}}
+@media(min-width:661px){.light.clean .float,.night.clean .float{left:16px;right:auto;bottom:84px}.light.clean nav,.night.clean nav{margin-bottom:64px}}
+</style></head>
+<body>
+<div id="app"></div><div role="status" id="status"></div>
+<script>
+const brand="<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"brandIcon\" viewBox=\"169.5 153.5 920 920\" role=\"img\" aria-labelledby=\"title desc\"><path id=\"shape-1\" aria-label=\"Lower folded sheet\" fill=\"#1B4878\" d=\"M 273 337 C 274 444 315 482 452 524 C 591 567 654 640 654 779 L 654 997 C 654 1010 651 1013 639 1013 L 605 1013 C 414 1013 273 960 273 812 L 273 337 Z\"/><path id=\"shape-2\" aria-label=\"Front sheet\" fill=\"#2668B2\" d=\"M 273 337 C 274 444 315 482 452 524 C 481 544 492 570 492 612 L 492 895 C 492 966 526 1007 605 1013 C 414 1013 273 960 273 812 L 273 337 Z\"/><path id=\"shape-3\" aria-label=\"Upper turned page\" fill=\"#2668B2\" d=\"M 273 337 L 273 239 C 273 212 284 208 298 220 C 329 247 378 262 432 272 C 504 286 558 326 589 388 C 510 409 469 450 389 454 C 323 452 273 401 273 337 Z\"/><path id=\"shape-4\" aria-label=\"Light blue ribbon\" fill=\"#70ADE6\" d=\"M 389 454 C 469 450 510 409 589 388 C 642 370 697 360 750 360 C 892 360 986 441 986 579 L 986 974 C 986 996 979 1003 964 1000 C 861 981 793 918 793 812 L 793 646 C 793 500 722 459 536 459 C 474 459 430 459 389 454 Z\"/></svg>"
+
+'use strict';
+const $=s=>document.querySelector(s)
+const icons={
+ grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+ book:'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
+ screen:'M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2M12 18v3M8 21h8',
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0m-2 5 6 6',
+ todo:'M20 11v7q0 3-3 3H6q-3 0-3-3V7q0-3 3-3h8M8 11l4 4L21 5',
+ clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2',
+ date:'M3 5h18v16H3zM3 10h18M7 3v4M17 3v4M7 14h2M13 14h2M7 17h2',
+ right:'M9 5l7 7-7 7',left:'M15 5l-7 7 7 7',arrow:'M4 12h16m-6-6 6 6-6 6',
+ people:'M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 4q5 0 5 6',
+ wifi:'M2 8q10-9 20 0M5 12q7-6 14 0m-11 4q4-3.5 8 0m-4 4v-.5',
+ off:'M3 3l18 18M2 9l3-2M9 5q7-2 13 4m-17 4 4-2m4-1 6 3m-11 4q3-3 7-1m-3 5v-1',
+ pair:'M10 14q-4-4 1-8l2-2q4-3 7 0t-1 8M14 10q4 4-1 8l-2 2q-4 3-7 0t1-8',
+ reset:'M3 11a9 9 0 1 1 1 6M3 4v7h7',check:'m4 12 5 5L20 6',
+ school:'M4 21V9l8-5 8 5v12M2 21h20M10 21v-6h4v6M8 11h.1m4 0h.1m4 0h.1M12 4V2h4',
+ close:'M5 5l14 14M19 5 5 19',pulse:'M2 13h5l3-9 4 16 3-7h5',list:'M4 6h.1M8 6h12M4 12h.1M8 12h12M4 18h.1M8 18h12',
+ cap:'m2 9 10-5 10 5-10 5L2 9m4 2v6q6 5 12 0v-6m4-2v7',
+ expand:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6',
+ down:'m5 9 7 7 7-7', warn:'M12 3 2 21h20L12 3M12 10v4m0 3v.2',
+ map:'M12 22Q4 14 4 9a8 8 0 1 1 16 0q0 5-8 13M15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0'
+}
+const icon=(name,size=18)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]}"/></svg>`
+const btn=(act,label,cls='',title='',extra='')=>`<button type="button" data-act="${act}" class="${cls}" ${title?`title="${title}" aria-label="${title}"`:''} ${extra}>${label}</button>`
+const tabs=(items,current,action)=>`<div class="tabs">${items.map((l,i)=>btn(action+':'+i,l,current===i?'selected':'','',`aria-pressed="${current===i}"`)).join('')}</div>`
+const grades=['高一','高二','高三'], pages=['学校总览','教务管理','教室设备','待办事项','操作记录'],ic=['grid','book','screen','todo','clock']
+const school='青岚中学',term='2026–2027 学年第一学期',teacherNames=['许嘉宁','周明远','陈书禾','林知夏','宋宁','赵晴','江予川','李晗','唐诗予','常浩','薛雨','柯明睿']
+const classes=teacherNames.map((head,i)=>({id:i,name:`${grades[i>>2]}（${i%4+1}）班`,code:`G${1+(i>>2)}-0${i%4+1}`,count:[46,42,45,43,44,46,41,45,42,44,40,46][i],head,room:`${1+(i>>2)}0${i%4+1}`}))
+const screens=[...classes.map(c=>({...c,screen:'前排大屏'})),{...classes[5],id:12,screen:'后排大屏'}]
+const issues=[
+ {room:0,cat:2,what:'网页值守离线',action:'检查值守',icon:'off',tone:'red',time:'08:42'},
+ {room:1,cat:1,what:'数学课缺任课教师',action:'分配任课',subject:'数学',icon:'book',tone:'blue',time:'08:30'},
+ {room:12,cat:2,what:'后排大屏待配对',action:'接入配对',icon:'pair',tone:'gold',time:'08:16'},
+ {room:7,cat:1,what:'班主任待安排',action:'安排班主任',subject:'班主任',icon:'people',tone:'iris',time:'08:05'},
+ {room:10,cat:1,what:'物理课缺任课教师',action:'分配任课',subject:'物理',icon:'book',tone:'blue',time:'07:50'}
+].map((item,id)=>({...item,id}))
+const themes=['轻盈工作台','校园手册','运行监控']
+let theme=Math.max(0,['a','b','c'].indexOf(location.hash.slice(1).toLowerCase())),s,done,log,stack,chosen,query,toastTimer,focusMode=false
+function reset(){
+ s={page:0,picked:false,filter:0,grade:0,active:1,detail:'',step:0,scroll:0,focus:''};done={};log=[];stack=[];chosen='';query=''
+}
+reset()
+const pending=(cat=0)=>issues.filter(t=>!done[t.id]&&(!cat||cat===t.cat))
+const status=id=>id===0&&!done[0]?1:id===12&&!done[2]?2:0
+const states=['运行正常','值守离线','待配对'],tones=['good','red','gold']
+const count=k=>screens.filter(d=>status(d.id)===k).length
+const group=id=>id===12?5:id
+const badge=(text,tone='good')=>`<span class="badge ${tone}"><i></i>${text}</span>`
+const arrow=icon('right',15)
+const empty=text=>`<div class="empty">${icon('check',24)}${text}</div>`
+const heading=(title,act='',tag='')=>`<div class="row head"><h2>${title}${tag}</h2>${act}</div>`
+const more=(act,text='查看全部')=>btn(act,text+arrow,'link')
+const sumStudents=classes.reduce((a,c)=>a+c.count,0)
+const day='12 月 22 日', date='2026 年 12 月 22 日', time='09:10'
+const schoolInfo=()=>`<div class="school">${icon('school',20)}<div><b>${school}</b><small>2026 秋季学期</small></div></div>`
+const avatar=()=>`<div class="person"><span class="avatar">林</span><div><b>林老师</b><small>学校管理员</small></div></div>`
+const search=()=>btn('search',`${icon('search',17)}<span>搜索班级、大屏或任务</span><kbd>Ctrl K</kbd>`,'search','搜索班级、大屏或任务 (Ctrl+K)')
+function nav(){
+ return pages.map((p,i)=>btn('nav:'+i,`${icon(ic[i],20)}<span>${p}</span>${i===3&&pending().length?`<em>${pending().length}</em>`:''}`,s.page===i?'active':'',p,s.page===i?'aria-current="page"':'')).join('')
+}
+function toolbar(){
+ return focusMode?btn('mode',icon('expand',16),'float','显示方案栏 (Alt+0)'):`<div class="lab"><div class="labtag"><i></i>交互原型 <small>模拟数据</small></div>
+ <div class="modes">${themes.map((th,i)=>btn('theme:'+i,`<strong>${'ABC'[i]}</strong><span>${th}</span>`,i===theme?'on':'',`${th} (Alt+${i+1})`,`aria-pressed="${i===theme}"`)).join('')}</div>
+ <div class="tools">${btn('reset',icon('reset',15)+'<span>重置演示</span>','','重置演示')}${btn('mode',icon('expand',16),'','隐藏方案栏 (Alt+0)')}</div></div>`
+}
+function shell(content){
+ const logo=`<div class="brand">${brand}<strong>NPEduConsole</strong></div>`
+ const line=`<div class="schoolname">${school}<span>${term}</span></div>`
+ return `${toolbar()}<div class="shell">
+ <aside>${logo}${theme===1?'':schoolInfo()}<nav>${nav()}</nav>${theme===1?search():''}${avatar()}</aside>
+ <div class="workspace">${theme===1?'':`<header>${theme===2?logo:line}${theme===2?line:''}${search()}${theme===2?`<span class="live"><i></i>演示数据 · ${time}</span>`:''}</header>`}
+ <main tabindex="-1"><div class="canvas">${content}</div></main></div></div>`
+}
+function tasks(list,mini=false){
+ return list.map(t=>btn('task:'+t.id,`<span class="tile ${t.tone}">${icon(t.icon,20)}</span><span class="grow"><b>${screens[t.room].name} · ${t.what}</b><small>${t.cat===1?'教务管理':'教室设备'}　${t.time}</small></span>${mini?arrow:`<span class="cta">${t.action} ${arrow}</span>`}`,'task')).join('')||empty('当前没有待办事项')
+}
+function taskPanel(mini=false){
+ return `<section class="panel queue">${heading('待办事项',mini?more('nav:3'):tabs(['全部','教务','设备'],s.filter,'filter'),`<em>${pending(mini?0:s.filter).length}</em>`)}${tasks(pending(mini?0:s.filter),mini)}</section>`
+}
+function titleBar(title,side='',sub=''){
+ return `<div class="titlebar row"><div><h1>${title}</h1>${sub?`<p>${sub}</p>`:''}</div>${side}</div>`
+}
+function summary(){
+ return `<div class="metrics">${[['cap','行政班级',12,'个','3 个年级',1,'blue'],['people','在校学生',sumStudents,'人','平均每班 '+Math.round(sumStudents/12)+' 人',1,'iris'],['book','任课已安排',108-pending(1).filter(t=>t.id!==3).length,'/ 108','9 门学科',1,'gold'],['screen','正常大屏',count(0),'/ 13',`${13-count(0)} 台需关注`,2,'good']].map(([i,name,num,unit,note,page,tone])=>btn('nav:'+page,`<span class="tile ${tone}">${icon(i,21)}</span><div><small>${name}</small><strong>${num}<small>${unit}</small></strong></div>${arrow}`,'metric panel',name+' · '+note)).join('')}</div>`
+}
+function quick(){
+ return `<section class="panel quick">${heading('常用班级',more('nav:1','班级目录'))}${[1,5,10].map(id=>btn('class:'+id,`<span class="miniClass">${classes[id].room}</span><b>${classes[id].name}</b><small>${classes[id].count} 人</small>${arrow}`,'line')).join('')}</section>`
+}
+function health(){
+ const n=count(0),pct=(n/13*100).toFixed(1)
+ return `<section class="panel health">${heading('大屏状态',more('nav:2','设备目录'))}<div class="row"><div class="ring" style="--n:${pct}%;--r:${count(1)/13*100}%"><div><strong>${pct}%</strong><small>正常率</small></div></div><div class="legend">${states.map((v,i)=>btn('state:'+(i+1),badge(v,tones[i])+`<b>${count(i)}</b>`)).join('')}</div></div></section>`
+}
+function overviewA(){
+ return `${titleBar('学校总览',`<span class="date">${icon('date',17)}${date}　星期二</span>`)}
+ ${summary()}<div class="split">${taskPanel()}<div class="column">${health()}${quick()}</div></div>`
+}
+
+function campus(){
+ const seq=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join('')
+ const tree=(x,y,k)=>`<g transform="translate(${x} ${y}) scale(${k})"><path fill="#648a70" d="M0 0q-21-7-13-24Q-13-41 0-52Q13-41 13-24Q21-7 0 0"/><path stroke="#335f4c" d="M0 8v-46M0-6l-9-12M0-20l6-8"/></g>`
+ const wing=(x,y,n)=>`<g transform="translate(${x} ${y})"><path fill="#eee6ca" stroke="#66836a" d="M0 0h${n*25}v92H0z"/><path fill="#386653" d="M-8 1l14-13h${n*25-12}l14 13z"/>${seq(3,j=>`<path d="M-2 ${j*25+24}h${n*25+4}" stroke="#a99e79" stroke-width="2"/>${seq(n,i=>`<path fill="#71927e" d="M${i*25+6} ${j*25+7}h13v12H${i*25+6}z"/><path d="M${i*25+12} ${j*25+7}v12" stroke="#fff9dd"/>`)}`)}</g>`
+ return `<svg class="campus" preserveAspectRatio="xMaxYMax meet" viewBox="0 0 720 200" aria-hidden="true"><circle cx="553" cy="76" r="52" fill="#e7a867"/>
+ <path fill="#bdcdb4" d="M0 182 144 96l82 24 112-61 70 38 78-16 90 27 86-49 58 23v118H0z"/>
+ <path fill="#91af9a" d="M45 200 204 108l126 31 113-42 66 29 70-30 34 13 107-38v129z"/>
+ <g stroke="#335f4c" fill="none" stroke-width="2">${seq(5,i=>`<path transform="translate(${180+i*28} ${59-i*7+5*(i%2)})" d="M0 0q8-2 11 5 3-7 11-5"/>`)}</g>
+ ${seq(11,i=>tree(160+i*56,165,1+i%3*.36))}${wing(248,114,6)}${wing(460,114,6)}
+ <path fill="#efe7c8" stroke="#567862" d="M392 190v-95h13V68h8V43h29v25h8v27h14v95z"/>
+ <path fill="#305b4c" d="M404 46l24-22 24 22zM400 70l7-7h41l7 7zM385 97l39-23 47 23z"/>
+ <circle cx="428" cy="55" r="8" fill="#fff9e9" stroke="#416450"/><path d="M428 49v6l4 2M428 24V7" fill="none" stroke="#416450"/>
+ ${seq(4,i=>`<path fill="#486f5e" d="M${399+16*i} 109h10v23h-10z"/>`)}
+ <path fill="#315b4d" d="M412 190v-32a16 16 0 0 1 32 0v32z"/>
+ ${seq(8,i=>tree(154+i*33,185,.9+i%3*.35))}${seq(8,i=>tree(484+i*33,185,1+i%3*.52))}
+ <path d="M0 199Q220 164 428 186Q608 166 720 174v30H0" fill="#3d7158"/><path fill="#d1c19b" d="M413 183h30l46 17H363z"/>
+ <path d="M55 200q55-42 144-12l77 12m258 0q99-38 186-26v26" fill="#235b48"/></svg>`
+}
+const classTeacher=c=>c.id===7?done[3]||'待安排':c.head
+const devicesFor=id=>screens.filter(d=>group(d.id)===id)
+function classLine(c){
+ return btn('class:'+c.id,`<span class="miniClass">${c.room}</span><span class="grow"><b>${c.name}</b><small>${classTeacher(c)} · ${c.count} 人</small></span>${pending().some(t=>group(t.room)===c.id)?badge('待办','gold'):''}${arrow}`,'line')
+}
+function overviewB(){
+ return `<section class="hero">${campus()}<div><div class="day">${icon('date',16)}${day} · 星期二　/　第 17 周</div><h1>${school}</h1><p>${term}</p></div></section>
+ <div class="bFacts">${[[1,12,'个班级'],[1,sumStudents,'名学生'],[2,count(0)+'/13','台大屏正常'],[3,pending().length,'项待办']].map(([p,n,l])=>btn('nav:'+p,`<strong>${n}</strong>${l}${arrow}`)).join('')}</div>
+ <div class="split paper"><section>${heading('班级手册',tabs(grades,s.grade,'grade'))}${classes.slice(s.grade*4,s.grade*4+4).map(classLine).join('')}${more('nav:1','打开教务管理')}</section>${taskPanel(true)}</div>`
+}
+function matrix(){
+ return `<div class="matrix">${grades.map((g,j)=>`<div class="floor"><small>${g} · ${j+1}F</small><div>${screens.filter(d=>group(d.id)>>2===j).sort((a,b)=>group(a.id)-group(b.id)).map(d=>btn('device:'+d.id,`${icon('screen')}<strong>${d.room}${group(d.id)===5?d.id===12?' B':' A':''}</strong>${badge(states[status(d.id)],tones[status(d.id)])}`,'node '+tones[status(d.id)],`${d.name}${d.screen} · ${states[status(d.id)]}`)).join('')}</div></div>`).join('')}</div>`
+}
+function signal(){
+ return `<div class="signal">${heading('网页值守记录',`<small>每 5 分钟 · 在线台数</small>`)}
+ <div class="wave" aria-label="网页值守在线台数">${Array.from({length:48},(_,i)=>{
+ const n=i===47?count(0):i<41?12:11
+ return `<div title="${new Date(Date.UTC(2026,11,22,5,15+i*5)).toISOString().slice(11,16)} · ${n} 台在线" style="height:${n/13*100}%" class="${n<12?'dip':''}"></div>`
+ }).join('')}</div><div class="row time"><span>05:15 · 12 台</span><span>06:15</span><span>07:15</span><span>08:15</span><span>09:10 · ${count(0)} 台</span></div></div>`
+}
+function overviewC(){
+ return `${titleBar('学校总览',`<span class="date">${icon('pulse')}教学楼　/　3 个楼层</span>`)}
+ <div class="readings">${[[2,'大屏正常',count(0),' / 13','screen'],[2,'需关注',13-count(0),' 台','warn'],[1,'行政班级',12,' 个','book'],[3,'教务待办',pending(1).length,' 项','todo']].map(([page,label,n,u,i],k)=>btn(k===1?'attention':k===3?'academicTasks':'nav:'+page,`<span>${icon(i)}${label}</span><strong>${n}<small>${u}</small></strong>`)).join('')}</div>
+ <div class="split monitoring"><section class="panel">${heading('教室大屏',more('nav:2','设备目录'))}${matrix()}</section><div class="column"><section class="panel">${signal()}</section>${taskPanel(true)}</div></div>`
+}
+
+const subjects=['语文','数学','英语','物理','化学','生物','历史','地理','政治']
+const faculty=[
+ ['许嘉宁','周明远','陈书禾','林知夏','沈亦然','张思齐','王雪','唐安','林苒'],
+ ['宋宁','赵晴','江予川','李晗','方雨澄','程之恒','曹悦','裴川','陆晓芸'],
+ ['唐诗予','常浩','薛雨','柯明睿','于卓','柳清','韩露','尹和','顾平']
+]
+function teacher(c,x,i){
+ const t=issues.find(a=>a.room===c.id&&a.subject===x)
+ return t?done[t.id]||btn('task:'+t.id,'待安排','vacant',`${c.name} · ${x}待安排`):faculty[c.id>>2][i]
+}
+function subjectMatrix(groupClasses){
+ return `<section class="panel teachingMatrix">${heading('年级任课表',`<small>选择班级查看详情</small>`)}
+ <div class="faculty"><b>学科</b>${groupClasses.map(c=>btn('class:'+c.id,c.name+arrow,'link')).join('')}
+ ${['班主任',...subjects].map((x,i)=>`<small>${x}</small>${groupClasses.map(c=>`<div>${i?teacher(c,x,i-1):classTeacher(c)==='待安排'?btn('task:3','待安排','vacant'):classTeacher(c)}</div>`).join('')}`).join('')}</div></section>`
+}
+function equipmentBook(list){
+ return `<div class="split bookFloors">${grades.map((g,j)=>{
+ const floor=list.filter(d=>(group(d.id)>>2)===j)
+ return floor.length?`<section>${heading(g+'年级',`<small>教学楼 ${j+1} 层　·　${floor.length} 台</small>`)}${floor.map(d=>btn('device:'+d.id,`<span class="miniClass">${d.room}</span><div class="grow"><b>${d.name}</b><small>${d.screen}</small></div>${badge(states[status(d.id)],tones[status(d.id)])}${arrow}`,'line')).join('')}</section>`:''
+ }).join('')||empty('没有符合条件的大屏')}</div>`
+}
+function schoolView(){
+ const groupClasses=classes.filter(c=>s.grade===(c.id>>2))
+ const top=titleBar('教务管理',tabs(grades,s.grade,'grade'),`全校 12 个班 · ${sumStudents} 名学生`)
+ if(theme===2)return top+subjectMatrix(groupClasses)+'<section class="panel">'+heading('全校教务待办',more('academicTasks','查看任务'))+tasks(pending(1))+'</section>'
+ const rows=groupClasses.map(c=>{
+  let list=pending(1).filter(t=>t.room===c.id)
+  return btn('class:'+c.id,`<div class="row"><span class="miniClass">${c.room}</span>${list.length?badge('待安排','gold'):badge('已安排')}</div><h3>${c.name}</h3><p>班主任　${classTeacher(c)}</p><div class="row"><small>${c.count} 名学生 · ${devicesFor(c.id).length} 台大屏</small>${arrow}</div>`,'classBox panel'+(s.active===c.id&&s.picked?' picked':''))
+ }).join('')
+ if(theme===1){
+  const c=classes[s.active]
+  return `${top}<div class="split record"><section class="directory">${heading(grades[s.grade]+'年级',`<small>4 个班</small>`)}${groupClasses.map(item=>btn('pick:'+item.id,`<span class="miniClass">${item.room}</span><b>${item.name}</b>${pending().some(t=>group(t.room)===item.id)?'<i class="flag" aria-label="有待办事项"></i>':''}${arrow}`,'line '+(item.id===c.id?'chosen':''))).join('')}</section><div class="panel">${classContent(c)}</div></div>`
+ }
+ return `${top}<div class="classGrid">${rows}</div><section class="panel">${heading('全校教务待办',more('academicTasks','查看任务'))}${tasks(pending(1))}</section>`
+}
+function tasksForClass(c){
+ const list=pending().filter(t=>group(t.room)===c.id)
+ return list.length?tasks(list):''
+}
+function classContent(c){
+ const related=issues.filter(t=>t.room===c.id&&t.cat===1)
+ return `<div class="classTitle"><div><small>${school}　/　${c.code}</small><h2>${c.name}</h2></div><span>${icon('map')}教学楼 ${c.room}</span></div>
+ <div class="duo"><div><small>班主任</small><b>${classTeacher(c)}</b></div><div><small>学生人数</small><b>${c.count} 人</b></div><div><small>已安排任课</small><b>${9-related.filter(t=>t.id!==3&&!done[t.id]).length} / 9 科</b></div></div>
+ ${tasksForClass(c)}
+ <h3>任课教师</h3><div class="subjects">${subjects.map((x,i)=>{
+  return `<div><small>${x}</small>${teacher(c,x,i)}</div>`
+ }).join('')}</div><h3>本班大屏</h3>${devicesFor(c.id).map(d=>deviceLine(d,true)).join('')}`
+}
+function deviceLine(d,short=false){
+ const k=status(d.id)
+ return btn('device:'+d.id,`<span class="tile ${tones[k]}">${icon('screen',20)}</span><span class="grow"><b>${short?'':d.name+' · '}${d.screen}</b><small>教学楼 ${d.room}　${d.code}-${d.id===12?'B':'A'}</small></span>${short?'':`<span class="toolstatus">${k===2?'尚未接入':d.id===12?'已上报 · 09:10':'已上报 · 09:09'}</span>`}${badge(states[k],tones[k])}${arrow}`,'line device')
+}
+function deviceView(){
+ const list=screens.filter(d=>s.filter===0||(s.filter===4?status(d.id)>0:status(d.id)===s.filter-1))
+ if(theme===1)return titleBar('教室设备',tabs(['全部',...states,'需关注'],s.filter,'filter'),school+' · 教学楼 / '+list.length+' 台')+equipmentBook(list)
+ return `${titleBar('教室设备',btn('search',icon('search')+'查找大屏','soft'),`${count(0)} 台正常 · ${count(1)} 台值守离线 · ${count(2)} 台待配对`)}
+ ${theme===2&&s.filter===0?`<section class="panel">${heading('教学楼分布')}${matrix()}</section>`:''}
+ <section class="panel equipment">${heading('大屏目录',tabs(['全部',...states,'需关注'],s.filter,'filter'),`<em>${list.length}</em>`)}
+ <div class="row tableHead"><span class="grow">班级与位置</span><span class="toolstatus">NPEduTools</span><span>综合状态</span></div>${list.map(d=>deviceLine(d)).join('')||empty('没有符合条件的大屏')}</section>`
+}
+function deviceContent(d){
+ const k=status(d.id), task=k===1?0:2
+ return `${titleBar(d.name+' · '+d.screen,badge(states[k],tones[k]),`${school} / 教学楼 ${d.room} / ${d.code}-${d.id===12?'B':'A'}`)}
+ <section class="panel">${heading('连接详情',more('class:'+group(d.id),'查看班级'))}
+ <div class="line">${icon('screen',22)}<div class="grow"><b>NPEduTools 接入</b><small>${k===2?'等待现场配对':d.id===12?'首次上报　09:10':'最近上报　09:09'}</small></div>${k===2?badge('未接入','gold'):badge('已上报')}</div>
+ <div class="line">${icon('pulse',22)}<div class="grow"><b>网页值守</b><small>${k===2?'配对后可查看状态':k===1?'最近在线　08:37':'最近在线　09:10'}</small></div>${k===2?badge('暂无记录','gold'):k===1?badge('离线','red'):badge('在线')}</div>
+ ${k?`<div class="note">${k===1?'设备仍在上报。请检查教室电脑上的值守网页是否保持登录。':'本班已有一台前排大屏。请核对后排大屏的配对信息。'}</div>${btn('task:'+task,issues[task].action+icon('arrow'),'primary')}`:''}</section>`
+}
+
+function handleTask(t){
+ const d=screens[t.room],roles={1:['陈思远','陆泽文','何晨'],3:faculty[1].slice(3,6),4:['吴启明','段宁','汪帆']},target=t.id===3?'班主任':t.subject+'教师'
+ const detail=t.cat===1?t.subject==='班主任'?'安排班主任':t.subject+' · 主讲教师':d.screen+' · '+d.code+'-'+(d.id===12?'B':'A')
+ const next=t.cat===1?'核对安排':t.id===0?'模拟恢复值守':'核对配对信息'
+ const explanation=t.cat===1?`为${d.name}选择${target}。`:
+ t.id===0?'上次在线时间为 08:37，工具仍在正常上报。请在教室重新登录值守网页，再查看连接结果。':'已发现配对申请。请确认现场显示的编号与下方一致。'
+ const select=t.cat===1?`<div class="choices">${roles[t.id].map((n,i)=>btn('choose:'+i,`<span class="avatar">${n.slice(0,1)}</span><div class="grow"><b>${n}</b><small>${t.id===3?'本班任课教师':'本年级'+t.subject+'教师'}</small></div>${chosen===n?icon('check'):''}`,chosen===n?'chosen':'','','data-name="'+n+'" aria-pressed="'+(n===chosen)+'"')).join('')}</div>`:`<div class="note">${t.id===0?'NPEduTools　已上报 · 09:09':'后排大屏　·　配对编号　482 175'}</div>`
+ const result=done[t.id]||chosen||(t.id===0?'值守已恢复':'配对成功')
+ return `${titleBar(t.what,'',`${school} / ${d.name} / ${detail}`)}
+ <section class="panel form">${done[t.id]?`${badge('模拟操作已完成')}<h2>${t.cat===1?target+'　':''}${result}</h2><p>已更新本次演示的学校总览、班级与大屏状态。</p><div class="actions">${btn('back','返回原页','primary')}${btn('nav:4','查看记录','soft')}</div>`:
+ s.step?`<h2>核对${t.cat===1?'人员安排':'配对信息'}</h2><div class="note">${d.name}　${t.cat===1?target+'　'+chosen:'后排大屏　482 175'}</div><p>${t.cat===1?'仅变更这个班在当前学期的安排。':'前排大屏的绑定保持不变。'}</p><div class="actions">${btn('edit','上一步','soft')}${btn('save',t.cat===1?'确认安排':'确认配对','primary')}</div>`:
+ `<h2>${t.cat===1?'选择'+target:t.id===0?'检查网页值守':'现场配对'}</h2><p>${explanation}</p>${select}<div class="actions">${btn('back','取消','soft')}${btn(t.id===0?'save':'next',next,'primary','',t.cat===1&&!chosen?'disabled':'')}</div>`}</section>`
+}
+function searchResults(){
+ const normalize=v=>v.replace(/[\s（）()·]/g,'').toLowerCase()
+ const entries=[...pages.map((v,i)=>['nav:'+i,v,ic[i],'工作区']),...pending().map(t=>['task:'+t.id,screens[t.room].name+' · '+t.what,t.icon,t.action]),...classes.map(c=>['class:'+c.id,c.name,'book',c.code+' / '+c.room+' / '+classTeacher(c)]),...screens.map(d=>['device:'+d.id,`${d.name} · ${d.screen}`,'screen',d.code+'-'+(d.id===12?'B':'A')+' / '+d.room+' / '+states[status(d.id)]])]
+ return entries.filter(([,v,,n])=>normalize(v+n).includes(normalize(query))).map(([k,v,i,n])=>btn(k,`${icon(i)}<b class="grow">${v}</b><small>${n}</small>${arrow}`,'line')).join('')||empty('未找到结果，试试班级名或教室号')
+}
+function renderBody(){
+ if(s.detail){
+  const [k,id]=s.detail.split(':')
+  const origin=stack.at(-1)
+  const from=origin.detail?({device:'大屏详情',task:'任务',class:'班级详情',search:'搜索'})[origin.detail.split(':')[0]]:pages[origin.page]
+  const view=k==='search'?`<section class="panel"><label class="input">${icon('search')}<input type="search" placeholder="搜索班级、教室号、大屏或任务" aria-label="搜索"></label><div id="results">${searchResults()}</div></section>`:
+  k==='class'?`<section class="panel">${classContent(classes[id])}</section>`:
+  k==='device'?deviceContent(screens[id]):handleTask(issues[id])
+  return `<div class="detail">${btn('back',icon('left',16)+'返回'+from,'back')}${view}</div>`
+ }
+ return [()=>[overviewA,overviewB,overviewC][theme](),schoolView,deviceView,()=>titleBar('待办事项')+taskPanel(),()=>titleBar('操作记录','','仅记录本次模拟操作')+`<section class="panel">${log.map(t=>btn('task:'+t.id,`${icon('check')}<div class="grow"><b>${screens[t.room].name} · ${t.action}</b><small>${done[t.id]}</small></div>${badge('已完成')}${arrow}`,'line')).join('')||empty('还没有已完成的操作')}</section>`][s.page]()
+}
+function render(focus='',scroll=0){
+ document.body.className=['light','paperTheme','night'][theme]+(focusMode?' clean':'')
+ $('#app').innerHTML=shell(renderBody())
+ $('main').scrollTop=scroll
+ if(s.detail==='search'){
+  $('input').value=query
+  $('input').focus({preventScroll:true})
+ }else{
+  const el=focus&&document.querySelector(`[data-act="${focus}"]`)
+  ;(el||$('main')).focus({preventScroll:true})
+  if(el&&el.closest('main'))el.scrollIntoView({block:'nearest'})
+ }
+}
+function toast(message){
+ clearTimeout(toastTimer)
+ $('#status').textContent=message
+ toastTimer=setTimeout(()=>$('#status').textContent='',2200)
+}
+function back(){
+ if(!stack.length)return
+ s=stack.pop()
+ query=s.query||''
+ chosen=s.chosen||''
+ render(s.focus,s.scroll)
+}
+function go(page,filter=0){
+ stack=[];chosen='';query=''
+ s={...s,page,filter,detail:'',step:0,focus:'',scroll:0}
+ render()
+}
+function act(action,el){
+ const [k,num]=action.split(':'),i=Number(num),pos=$('main').scrollTop
+ if(k==='theme'){
+  if(theme===1&&s.page===1)s.picked=true
+  theme=i
+  history.replaceState(null,'','#'+'abc'[i])
+  render(action,s.detail?pos:0)
+ }else if(k==='mode'){focusMode=!focusMode;render('',pos)}
+ else if(k==='nav')go(i)
+ else if(k==='state')go(2,i)
+ else if(k==='attention')go(2,4)
+ else if(k==='academicTasks')go(3,1)
+ else if(k==='back')back()
+ else if(k==='reset'){reset();render();toast('演示数据已重置')}
+ else if(k==='filter'||k==='grade'||k==='pick'){
+  if(k==='grade'){s.grade=i;s.active=i*4;s.picked=false}
+  if(k==='filter')s.filter=i
+  if(k==='pick'){s.active=i;s.picked=true}
+  render(action,pos)
+ }else if(['class','device','task','search'].includes(k)){
+  if(k==='search'&&s.detail==='search'){ $('input').select();return }
+  stack.push({...s,scroll:pos,focus:action,query,chosen})
+  s={...s,detail:action,step:0}
+  chosen='';query='';render()
+ }else if(k==='choose'){chosen=el.dataset.name;render(action,pos)}
+ else if(k==='next'||k==='edit'){s.step=k==='next'?1:0;render()}
+ else if(k==='save'){
+  const t=issues[s.detail.split(':')[1]]
+  if(done[t.id]||(t.cat===1&&!chosen))return
+  done[t.id]=chosen||(t.id===0?'值守已恢复':'配对成功')
+  log.unshift(t)
+  s.step=0
+  render()
+ }
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-act]')
+ if(b&&!b.disabled)act(b.dataset.act,b)
+})
+document.addEventListener('input',e=>{
+ if(e.target.matches('input')){query=e.target.value;$('#results').innerHTML=searchResults()}
+})
+document.addEventListener('keydown',e=>{
+ if(e.isComposing)return
+ if(e.altKey&&/^[0123]$/.test(e.key)){e.preventDefault();act(e.key==='0'?'mode':'theme:'+(+e.key-1))}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();act('search')}
+ if(e.key==='Escape'){
+  e.preventDefault()
+  if(s.step)act('edit')
+  else if(stack.length)back()
+  else if(focusMode)act('mode')
+ }
+ if(s.detail==='search'){
+  const list=Array.from(document.querySelectorAll('#results button'))
+  if(e.key==='Enter'&&e.target.matches('input')){e.preventDefault();list[0]?.click()}
+  if(['ArrowDown','ArrowUp'].includes(e.key)){
+   e.preventDefault()
+   const index=list.indexOf(e.target)+(e.key==='ArrowDown'?1:-1)
+   ;(index<0?$('input'):list[Math.min(index,list.length-1)])?.focus()
+  }
+ }
+})
+render()
+</script>
+</body></html>

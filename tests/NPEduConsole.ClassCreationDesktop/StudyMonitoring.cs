@@ -46,7 +46,7 @@ internal static partial class Program
             var entry = Find<Button>(main, "OpenSchoolStudyButton");
             await Until(() => entry.IsEffectivelyVisible && entry.IsEffectivelyEnabled, "school study reachable");
             Click(entry);
-            var study = await WindowOf<SchoolStudyWindow>();
+            var study = await AcademicPageAsync<SchoolStudyView>(main);
             var rooms = Find<ListBox>(study, "StudyRooms");
             var classEdit = Find<Button>(study, "StudyClassMonitoring");
             var picker = Find<ComboBox>(study, "SchoolStudyGrade");
@@ -58,9 +58,8 @@ internal static partial class Program
             rooms.SelectedItem = rooms.Items.OfType<SchoolStudyRoomRow>().Single(row => row.Room.ClassId == access.SevenId);
 
             Click(Find<Button>(study, "StudyReportsButton"));
-            Window? reports = null;
-            await Until(() => (reports = desktop.Windows.FirstOrDefault(w => w.IsVisible && w.Title == "本日场次与回执")) is not null, "day evidence opened");
-            var evidence = ((StackPanel)((ScrollViewer)reports!.Content!).Content!).Children.OfType<StudyEvidenceView>().Single();
+            var reports = await AcademicPageAsync<StudySessionView>(main);
+            var evidence = Find<StudyEvidenceView>(reports, "Evidence");
             var query = evidence.FindControl<Button>("ReadReportsButton")!;
             await Until(() => query.IsEffectivelyEnabled &&
                 evidence.FindControl<TextBlock>("ReportsStatus")!.Text?.Contains("开始且已上传") == true, "query exact date");
@@ -71,8 +70,8 @@ internal static partial class Program
             var sessionRecords = evidence.FindControl<Button>("StudySessionRecords")!;
             await Until(() => sessionRecords.IsEffectivelyVisible, "report scope validated");
             Click(sessionRecords);
-            var window = await WindowOf<StudyRecordsWindow>();
-            var page = RecordsPage(window);
+            var window = await AcademicPageAsync<StudyRecordsPage>(main);
+            var page = window;
             var records = Find<StudyRecordsView>(page, "Records");
             var list = records.FindControl<ListBox>("StudyRecordsList")!;
             var image = records.FindControl<Image>("StudyRecordsImage")!;
@@ -83,22 +82,22 @@ internal static partial class Program
             list.SelectedItem = list.Items.OfType<StudyRecordRow>().Single(row => row.PhotoId == access.PhotoId);
             await Until(() => image.Source is not null, "actual stored JPEG renders in Windows");
             Check(Find<TextBlock>(page, "RecordsScope").Text?.Contains("场次学校时间") == true, "report distinguishes school clock");
-            await CaptureWithFrame(window, output, "01-wide-front-report");
+            await CaptureWithFrame(main, output, "01-wide-front-report");
             await Signal("expire-image");
             list.RaiseEvent(new KeyEventArgs {RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter});
             await Until(() => Find<TextBlock>(page, "RecordsStatus").Text?.Contains("该照片已不可查看") == true &&
                 image.Source is null && list.ItemCount == 2, "expired photo releases its image without clearing other records");
             await Capture(window, output, "01b-expired-photo");
             await Signal("unexpire-fixture-image");
-            window.Close();
+            Click(Find<Button>(window, "RecordsDone"));
             await Until(() => !window.IsVisible, "report child closed");
             reportPicker.SelectedItem = reportPicker.Items.Cast<object>().Single(row => row.ToString()!.Contains("后屏"));
             await Until(() => sessionRecords.IsEffectivelyVisible, "second report loaded");
             Click(sessionRecords);
-            var rear = await WindowOf<StudyRecordsWindow>();
-            var rearStatus = Find<TextBlock>(RecordsPage(rear), "RecordsStatus");
+            var rear = await AcademicPageAsync<StudyRecordsPage>(main);
+            var rearStatus = Find<TextBlock>(rear, "RecordsStatus");
             await Until(() => rearStatus.Text?.Contains("暂无可查看") == true, "rear receipt yields no front photos");
-            rear.Close();
+            Click(Find<Button>(rear, "RecordsDone"));
 
             await Signal("seed-report-modes");
             var reportMode = evidence.FindControl<ComboBox>("StudyReportModePicker")!;
@@ -112,11 +111,11 @@ internal static partial class Program
                 ReportLabels().Any(label => label.Contains(" · 考试 · ")), "first unfiltered page contains both modes");
             reportMode.SelectedIndex = 1;
             await Until(() => PageHasMode(20, "日常") && earlier.IsEffectivelyVisible && sessionRecords.IsEffectivelyVisible, "daily first page and detail loaded");
-            reports.Width = 1160;
-            reports.Height = 780;
-            await Until(() => reports.ClientSize is {Width: >= 1140, Height: >= 740}, "wide report window measured");
+            main.Width = 1160;
+            main.Height = 780;
+            await Until(() => main.ClientSize is {Width: >= 1140, Height: >= 740}, "wide report window measured");
             reportMode.BringIntoView();
-            await CaptureWithFrame(reports, output, "08-wide-daily-reports");
+            await CaptureWithFrame(main, output, "08-wide-daily-reports");
             Click(earlier);
             await Until(() => PageHasMode(3, "日常") && !earlier.IsEffectivelyVisible && sessionRecords.IsEffectivelyVisible,
                 "daily next page retains mode and cursor");
@@ -127,11 +126,11 @@ internal static partial class Program
             Check(!reportPicker.IsEffectivelyVisible && !sessionRecords.IsEffectivelyVisible, "pending query clears previous report and records");
             reportMode.SelectedIndex = 2;
             await Until(() => PageHasMode(20, "考试") && earlier.IsEffectivelyVisible && sessionRecords.IsEffectivelyVisible, "exam starts again on page one");
-            reports.Width = 840;
-            reports.Height = 480;
-            await Until(() => reports.ClientSize is {Width: <= 845, Height: <= 485}, "compact report window measured");
+            main.Width = 840;
+            main.Height = 480;
+            await Until(() => main.ClientSize is {Width: <= 845, Height: <= 485}, "compact report window measured");
             earlier.BringIntoView();
-            await CaptureWithFrame(reports, output, "09-compact-exam-reports");
+            await CaptureWithFrame(main, output, "09-compact-exam-reports");
             await Signal("release-daily-reports");
             Click(earlier);
             await Until(() => PageHasMode(2, "考试") && !earlier.IsEffectivelyVisible && sessionRecords.IsEffectivelyVisible,
@@ -142,24 +141,24 @@ internal static partial class Program
             reportPicker.SelectedItem = reportPicker.Items.Cast<object>().First(row => row.ToString()!.Contains("前屏"));
             await Until(() => sessionRecords.IsEffectivelyVisible, "original front session ready after filter");
             Click(sessionRecords);
-            var filteredRecords = await WindowOf<StudyRecordsWindow>();
-            var filteredList = Find<StudyRecordsView>(RecordsPage(filteredRecords), "Records").FindControl<ListBox>("StudyRecordsList")!;
+            var filteredRecords = await AcademicPageAsync<StudyRecordsPage>(main);
+            var filteredList = Find<StudyRecordsView>(filteredRecords, "Records").FindControl<ListBox>("StudyRecordsList")!;
             await Until(() => filteredList.Items.OfType<StudyRecordRow>().Any(row => row.PhotoId == access.PhotoId) &&
                 filteredList.Items.OfType<StudyRecordRow>().Any(row => row.Key == "exit:" + access.ExitId && row.PhotoId is null),
                 "filtered report still opens the exact front photo and no-image exit");
-            filteredRecords.Close();
+            Click(Find<Button>(filteredRecords, "RecordsDone"));
             reports.Close();
             await Signal("seed-large-rear");
 
             Click(Find<Button>(study, "StudyClassRecords"));
-            window = await WindowOf<StudyRecordsWindow>();
-            window.Width = 840;
-            window.Height = 480;
-            page = RecordsPage(window);
+            window = await AcademicPageAsync<StudyRecordsPage>(main);
+            main.Width = 840;
+            main.Height = 480;
+            page = window;
             var compact = Find<StudyRecordsView>(page, "Records");
             list = compact.FindControl<ListBox>("StudyRecordsList")!;
             image = compact.FindControl<Image>("StudyRecordsImage")!;
-            await Until(() => list.ItemCount == 3 && list.IsEffectivelyEnabled && window.ClientSize is {Width: <= 845, Height: <= 485},
+            await Until(() => list.ItemCount == 3 && list.IsEffectivelyEnabled && main.ClientSize is {Width: <= 845, Height: <= 485},
                 "compact class records measured");
             await Capture(window, output, "02-compact-class-records");
             var selected = list.Items.OfType<StudyRecordRow>().Single(row => row.PhotoId == access.PhotoId);
@@ -196,9 +195,9 @@ internal static partial class Program
             Check(!confirm.IsEffectivelyVisible && !filters.IsEffectivelyVisible, "opening the rear photo cannot inherit the front photo's confirmation");
             Click(confirm);
             await Signal("photos-retained-after-compact-cancel");
-            await CaptureWithFrame(window, output, "03-compact-single-photo");
-            window.Width = 1160;
-            window.Height = 780;
+            await CaptureWithFrame(main, output, "03-compact-single-photo");
+            main.Width = 1160;
+            main.Height = 780;
             await Until(() => filters.IsEffectivelyVisible && list.IsEffectivelyVisible && image.Source is not null,
                 "widening keeps the rear image alongside the restored list");
             await Signal("revoke");
@@ -207,15 +206,15 @@ internal static partial class Program
                 "revocation while open clears rows and pixels");
             await Capture(window, output, "04-revoked-records");
             await Signal("restore");
-            window.Close();
+            Click(Find<Button>(window, "RecordsDone"));
             await Until(() => classEdit.IsEffectivelyEnabled, "return to class after records");
 
             Click(classEdit);
-            var classMonitor = await WindowOf<SchoolStudyEditWindow>();
+            var classMonitor = await AcademicPageAsync<SchoolStudyEditView>(main);
             Check(Find<TextBlock>(classMonitor, "StudyMonitorCurrent").Text?.Contains("继承年级") == true, "class summary explains inherited policy");
             Click(Find<Button>(classMonitor, "StudyMonitorGrade"));
             await Until(() => !classMonitor.IsVisible, "grade action returns to the same calendar");
-            var gradeMonitor = await WindowOf<SchoolStudyEditWindow>();
+            var gradeMonitor = await AcademicPageAsync<SchoolStudyEditView>(main);
             var preview = Find<Button>(gradeMonitor, "StudyEditPreview");
             var apply = Find<Button>(gradeMonitor, "StudyEditSave");
             var review = Find<ListBox>(gradeMonitor, "SchoolStudyImpact");
@@ -234,8 +233,8 @@ internal static partial class Program
             StudyImpactViewCheck();
             await Capture(gradeMonitor, output, "05-wide-monitoring-impact");
             await Signal("web-change");
-            gradeMonitor.Width = 840;
-            gradeMonitor.Height = 480;
+            main.Width = 840;
+            main.Height = 480;
             Click(apply);
             await Until(() => review.Items.OfType<SchoolStudyImpactView>().Any(row => row.ClassId == access.EightId && row.NeedsReview) &&
                 !apply.IsEffectivelyEnabled && Find<TextBlock>(gradeMonitor, "StudyEditStatus").Text?.Contains("零写入") == true,
@@ -255,8 +254,8 @@ internal static partial class Program
             await Signal("extend");
 
             Click(Find<Button>(study, "StudyClassRecords"));
-            var late = await WindowOf<StudyRecordsWindow>();
-            var latePage = RecordsPage(late);
+            var late = await AcademicPageAsync<StudyRecordsPage>(main);
+            var latePage = late;
             var lateRecords = Find<StudyRecordsView>(latePage, "Records");
             var lateList = lateRecords.FindControl<ListBox>("StudyRecordsList")!;
             var lateImage = lateRecords.FindControl<Image>("StudyRecordsImage")!;
@@ -265,7 +264,7 @@ internal static partial class Program
             lateList.SelectedItem = lateList.Items.OfType<StudyRecordRow>().Single(row => row.PhotoId == access.PhotoId);
             await Signal("photo-awaiting-release");
             Click(Find<Button>(latePage, "RecordsDone"));
-            study.Close();
+            Click(Find<Button>(study, "SchoolStudyClose"));
             await Until(() => !study.IsVisible && schools.IsEffectivelyEnabled, "close the old school's work area");
             schools.SelectedItem = schools.Items.OfType<School>().Single(row => row.Id == access.OtherSchoolId);
             await Signal("release-photo");
@@ -275,7 +274,7 @@ internal static partial class Program
             Click(classes);
             await Until(() => entry.IsEffectivelyVisible && entry.IsEffectivelyEnabled, "return to original school");
             Click(entry);
-            study = await WindowOf<SchoolStudyWindow>();
+            study = await AcademicPageAsync<SchoolStudyView>(main);
             rooms = Find<ListBox>(study, "StudyRooms");
             var reopen = Find<Button>(study, "StudyClassRecords");
             await Until(() => reopen.IsEffectivelyEnabled && rooms.Items.OfType<SchoolStudyRoomRow>().Any(row => row.Room.ClassId == access.SevenId),
@@ -285,8 +284,8 @@ internal static partial class Program
                 row.Daily.Contains("19:00")), "original school date restored after reopening");
             rooms.SelectedItem = rooms.Items.OfType<SchoolStudyRoomRow>().Single(row => row.Room.ClassId == access.SevenId);
             Click(reopen);
-            var removal = await WindowOf<StudyRecordsWindow>();
-            var removalPage = RecordsPage(removal);
+            var removal = await AcademicPageAsync<StudyRecordsPage>(main);
+            var removalPage = removal;
             var removalList = Find<StudyRecordsView>(removalPage, "Records").FindControl<ListBox>("StudyRecordsList")!;
             var delete = Find<Button>(removalPage, "StudyRecordsDelete");
             await Until(() => removalList.ItemCount == 3 && removalList.IsEffectivelyEnabled, "server confirms the same records");
@@ -296,7 +295,7 @@ internal static partial class Program
             var summary = Find<TextBlock>(removalPage, "RemoveRecordSummary");
             Check(summary.IsEffectivelyVisible && summary.Text?.Contains("7）班") == true && summary.Text.Contains("拍摄") &&
                 summary.Text.Contains("连续超限"), "delete confirmation identifies class, capture time and event");
-            await CaptureWithFrame(removal, output, "07-delete-confirmation");
+            await CaptureWithFrame(main, output, "07-delete-confirmation");
             removalList.SelectedItem = removalList.Items.OfType<StudyRecordRow>().Single(row => row.PhotoId == access.RearPhotoId);
             await Until(() => !summary.IsEffectivelyVisible && !Find<Button>(removalPage, "RemoveRecordConfirm").IsEffectivelyVisible &&
                 delete.IsEffectivelyEnabled && delete.IsEffectivelyVisible, "switching between actual photos cancels the previous photo deletion");
@@ -328,17 +327,11 @@ internal static partial class Program
             desktop.Shutdown(1);
         }
 
-        async Task<T> WindowOf<T>() where T : Window
-        {
-            await Until(() => desktop.Windows.OfType<T>().Any(window => window.IsVisible), typeof(T).Name + " opened");
-            return desktop.Windows.OfType<T>().Single(window => window.IsVisible);
-        }
         async Task Signal(string step)
         {
             using var response = await checkpoints.PostAsync("/__monitor/" + step, null);
             Check(response.IsSuccessStatusCode, "Isolated monitoring checkpoint " + step);
         }
 
-        static StudyRecordsPage RecordsPage(StudyRecordsWindow window) => (StudyRecordsPage)window.Content!;
     }
 }

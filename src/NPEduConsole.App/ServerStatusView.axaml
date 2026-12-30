@@ -1,0 +1,126 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
+             x:Class="NPEduConsole.App.ServerStatusView">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.server-unavailable">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="Border.status-band">
+      <Setter Property="Background" Value="{DynamicResource AccentTintBrush}"/>
+    </Style>
+    <Style Selector="Border.neutral">
+      <Setter Property="Background" Value="{DynamicResource RaisedBrush}"/>
+    </Style>
+    <Style Selector="Border.warning">
+      <Setter Property="Background" Value="{DynamicResource WarningTintBrush}"/>
+    </Style>
+    <Style Selector="Border.warning TextBlock.label">
+      <Setter Property="Foreground" Value="{DynamicResource WarningBrush}"/>
+    </Style>
+    <Style Selector="StackPanel#OpsSnapshot TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*" Background="{DynamicResource CanvasBrush}">
+    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,12">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+        <StackPanel Spacing="5">
+          <TextBlock x:Name="StatusTitle" Text="运维诊断" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold" />
+          <TextBlock x:Name="StatusWindowCaption" Text="使用服务器的只读监控凭据检查 KV。" TextWrapping="Wrap" Classes="muted" />
+        </StackPanel>
+        <Button x:Name="StatusReturn" Grid.Column="1" Content="返回登录" Classes="action"
+                VerticalAlignment="Center" Click="ReturnClicked" />
+        <Button x:Name="RefreshSchoolStatusButton" Grid.Column="2" Content="刷新" Classes="action accent"
+                VerticalAlignment="Center" IsVisible="False" Click="RefreshSchoolStatusClicked" />
+      </Grid>
+    </Border>
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="16,12" Spacing="10" MaxWidth="1080">
+        <Border x:Name="OpsCredentialsCard" Classes="card" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="10">
+            <StackPanel Spacing="5">
+              <TextBlock Text="KV 服务地址" Classes="label" />
+              <TextBox x:Name="OpsServerAddress" PlaceholderText="https://kv.example.edu" AutomationProperties.Name="KV 服务地址"
+                       TextChanging="ServerAddressChanging" />
+            </StackPanel>
+            <StackPanel Spacing="5">
+              <TextBlock Text="监控凭据（METRICS_TOKEN）" Classes="label" />
+              <TextBox x:Name="OpsMonitoringToken" PasswordChar="●" IsUndoEnabled="False"
+                       AutomationProperties.Name="监控凭据" TextChanging="MonitoringTokenChanging" />
+            </StackPanel>
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="CheckServerStatusButton" Content="检查" Classes="action accent" Click="CheckStatusClicked" IsDefault="True" />
+                <Button x:Name="CancelServerStatusButton" Content="取消检查" Classes="action" Click="CancelStatusClicked" IsVisible="False" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Text="返回登录页时清除凭据。" TextWrapping="Wrap" Classes="muted" VerticalAlignment="Center" />
+            </Grid>
+          </StackPanel>
+        </Border>
+        <TextBlock x:Name="OpsActivity" TextWrapping="Wrap" Classes="muted" IsVisible="False" AutomationProperties.LiveSetting="Polite" />
+        <Border x:Name="OpsError" Background="{DynamicResource ErrorTintBrush}" Padding="14,11" CornerRadius="8" IsVisible="False">
+          <StackPanel Spacing="4">
+            <TextBlock Text="未能确认服务状态" Classes="label"/>
+            <TextBlock x:Name="OpsErrorMessage" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+        </Border>
+        <StackPanel x:Name="OpsSnapshot" Spacing="10" IsVisible="False">
+          <Border x:Name="OpsSummaryBand" CornerRadius="10" Padding="14,10" Classes="status-band">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel VerticalAlignment="Center" Spacing="3">
+                <TextBlock x:Name="OpsSummary" AutomationProperties.LiveSetting="Polite" Classes="label" FontSize="{x:Static local:ConsoleType.Section}"/>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <TextBlock Text="KV" Classes="muted"/>
+                  <TextBlock x:Name="OpsVersion" Classes="muted"/>
+                </StackPanel>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="检查时间 · 本机" Classes="muted"/>
+                <TextBlock x:Name="OpsCheckedAt" Classes="label"/>
+              </StackPanel>
+            </Grid>
+          </Border>
+          <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+            <Border Classes="card" CornerRadius="10" Padding="14,10">
+              <StackPanel Spacing="4">
+                <TextBlock Text="数据库" Classes="muted"/>
+                <TextBlock x:Name="OpsDatabase" Classes="label" FontSize="{x:Static local:ConsoleType.Heading}"/>
+                <TextBlock x:Name="OpsDatabaseHint" Classes="muted"/>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="card" CornerRadius="10" Padding="14,10">
+              <StackPanel Spacing="4">
+                <TextBlock Text="更新目录" Classes="muted"/>
+                <TextBlock x:Name="OpsCatalog" Classes="label" FontSize="{x:Static local:ConsoleType.Heading}"/>
+                <TextBlock x:Name="OpsCatalogHint" Classes="muted"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+          <Border x:Name="OpsBackupCard" Classes="card" Padding="14,12" CornerRadius="10">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="自动备份" FontSize="{x:Static local:ConsoleType.Section}" Classes="label" />
+                <TextBlock Grid.Column="1" Text="定时任务 · 本机时间" Classes="muted" VerticalAlignment="Center" />
+              </Grid>
+              <StackPanel Spacing="3">
+                <TextBlock x:Name="OpsBackupSummary" Classes="label" />
+                <TextBlock x:Name="OpsBackupHint" Classes="muted" />
+              </StackPanel>
+              <Border Height="1" Background="{DynamicResource LineBrush}" IsVisible="{Binding #OpsBackupEvidence.IsVisible}"/>
+              <Grid x:Name="OpsBackupEvidence" ColumnDefinitions="*,*" ColumnSpacing="18" IsVisible="False">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="上次成功" Classes="muted" />
+                  <TextBlock x:Name="OpsBackupLastSuccess" Classes="label" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="3">
+                  <TextBlock Text="最近一次任务" Classes="muted" />
+                  <TextBlock x:Name="OpsBackupLastResult" Classes="label" />
+                  <TextBlock x:Name="OpsBackupLastFinished" Classes="muted" />
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

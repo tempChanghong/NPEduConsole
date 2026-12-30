@@ -63,7 +63,7 @@ internal static partial class Program
             await SelectSchool(access.SchoolId);
             await Signal("arm-catalog-delay");
             Press(main, "OpenSchoolSubjectsButton");
-            var late = await WindowOf<SchoolSubjectCatalogWindow>();
+            var late = await AcademicPageAsync<SchoolSubjectCatalogView>(main);
             await Signal("wait-catalog-arrival");
             await SelectSchool(access.NoTermId);
             await Until(() => !late.IsVisible, "switching school closes the previous catalog");
@@ -91,7 +91,7 @@ internal static partial class Program
             await Until(() => Rows(catalog).ItemCount >= 53, "compact long catalog loaded");
             var last = Rows(catalog).Items.Cast<SubjectDirectoryRow>().Last();
             Rows(catalog).ScrollIntoView(last);
-            await Until(() => Rows(catalog).ContainerFromItem(last) is ListBoxItem realized && FitsBatchWindow(catalog, realized), "long catalog can reach its last row");
+            await Until(() => Rows(catalog).ContainerFromItem(last) is ListBoxItem realized && FitsBatchWindow(main, realized), "long catalog can reach its last row");
             await Capture(catalog, output, "03-narrow-long-list");
             var search = Find<TextBox>(catalog, "SubjectSearch");
             search.Text = "CAT-MATH";
@@ -105,7 +105,7 @@ internal static partial class Program
             await Until(() => Text(catalog, "SubjectServerValues").Contains("学校数学新名称") &&
                 Find<Button>(catalog, "AdoptSubjectVersionButton").IsEffectivelyEnabled, "conflict re-reads the exact subject");
             Check(draftName.Text == "本机数学草稿" && !Find<Button>(catalog, "SaveSubjectButton").IsEnabled &&
-                FitsBatchWindow(catalog, Find<Button>(catalog, "AdoptSubjectVersionButton")), "conflict retains the draft and disables blind overwrite");
+                FitsBatchWindow(main, Find<Button>(catalog, "AdoptSubjectVersionButton")), "conflict retains the draft and disables blind overwrite");
             await Capture(catalog, output, "04-narrow-version-conflict");
             Press(catalog, "AdoptSubjectVersionButton");
             Check(draftName.Text == "本机数学草稿", "adopting the school version preserves the local draft");
@@ -153,7 +153,7 @@ internal static partial class Program
             Check(catalog.IsVisible, "title-bar close is also blocked during the write");
             await Signal("drop-physics-reply");
             await Signal("wait-physics-read");
-            await CaptureWithFrame(catalog, output, "07a-inline-original-receipt-wait");
+            await CaptureWithFrame((Window)TopLevel.GetTopLevel(catalog)!, output, "07a-inline-original-receipt-wait");
             Press(catalog, "CloseSubjectCatalogButton");
             await Until(() => !catalog.IsVisible && Find<Button>(setup, "SubjectSetupNewSubjectButton").IsEffectivelyEnabled,
                 "a read-only receipt wait can return to the original setup");
@@ -176,7 +176,7 @@ internal static partial class Program
             Press(setup, "SubjectSetupApplyButton");
             await Until(() => Find<Button>(setup, "SubjectSetupTeachingButton").IsEffectivelyEnabled, "physics rules explicitly saved");
             Press(setup, "SubjectSetupTeachingButton");
-            var teaching = await WindowOf<TeachingWindow>();
+            var teaching = await AcademicPageAsync<TeachingView>(main);
             await Until(() => Find<ComboBox>(teaching, "TeachingSubjectPicker").SelectedItem is TeachingSubject item && item.Id == receipt.PhysicsId,
                 "opens teaching for the exact physics ID");
             var teachers = Find<ComboBox>(teaching, "TeachingTeacherPicker");
@@ -185,7 +185,7 @@ internal static partial class Program
             await Until(() => Find<Button>(teaching, "TeachingApplyButton").IsEnabled, "physics teaching preview");
             Press(teaching, "TeachingApplyButton");
             await Until(() => Text(teaching, "TeachingFeedback").Contains("已保存 1 个班"), "only the anchor class received the teacher");
-            teaching.Close();
+            Press(teaching, "CloseTeachingButton");
             Press(main, "OpenSchoolOverviewButton");
             var overview = Find<SchoolOverviewView>(main, "SchoolOverviewWorkspace");
             await ExpandTaskQueue(overview);
@@ -256,33 +256,28 @@ internal static partial class Program
             await Until(() => Find<Button>(main, "OpenSubjectSetupButton").IsEffectivelyVisible, "the class has a setup action");
         }
 
-        async Task<SchoolSubjectCatalogWindow> OpenCatalog()
+        async Task<SchoolSubjectCatalogView> OpenCatalog()
         {
             Press(main, "OpenSchoolSubjectsButton");
-            var window = await WindowOf<SchoolSubjectCatalogWindow>();
+            var window = await AcademicPageAsync<SchoolSubjectCatalogView>(main);
             await Until(() => Find<Button>(window, "NewSubjectButton").IsEffectivelyEnabled, "catalog snapshot loaded");
             return window;
         }
 
-        async Task<SubjectSetupWindow> OpenSetup()
+        async Task<SubjectSetupView> OpenSetup()
         {
             Press(main, "OpenSubjectSetupButton");
-            var window = await WindowOf<SubjectSetupWindow>();
+            var window = await AcademicPageAsync<SubjectSetupView>(main);
             await Until(() => Find<Button>(window, "SubjectSetupNewSubjectButton").IsEffectivelyEnabled, "setup catalog ready");
             return window;
         }
 
-        async Task<SchoolSubjectCatalogWindow> NewInlineEditor()
+        async Task<SchoolSubjectCatalogView> NewInlineEditor()
         {
-            var window = await WindowOf<SchoolSubjectCatalogWindow>();
-            await Until(() => Find<Button>(window, "SaveSubjectButton") is { IsEffectivelyEnabled: true, Content: "创建并返回开科" }, "school-wide inline create form is ready");
+            var window = await AcademicPageAsync<SchoolSubjectCatalogView>(main);
+            Check(desktop.Windows.Count(w => w.IsVisible) == 1, "inline subject editor stays inside the main window");
+            await Until(() => Find<Button>(window, "SaveSubjectButton") is { IsEffectivelyEnabled: true, Content: "创建并返回科目配置" }, "school-wide inline create form is ready");
             return window;
-        }
-
-        async Task<T> WindowOf<T>() where T : Window
-        {
-            await Until(() => desktop.Windows.OfType<T>().Any(item => item.IsVisible), typeof(T).Name);
-            return desktop.Windows.OfType<T>().Single(item => item.IsVisible);
         }
 
         async Task Signal(string path)
@@ -298,13 +293,12 @@ internal static partial class Program
         }
     }
 
-    private static string Text(Window window, string name) => Find<TextBlock>(window, name).Text ?? "";
-    private static ListBox Rows(Window window) => Find<ListBox>(window, "SubjectDirectoryRows");
+    private static ListBox Rows(Control window) => Find<ListBox>(window, "SubjectDirectoryRows");
 
-    private static void SelectSubject(Window window, string id) => Rows(window).SelectedItem = Rows(window).Items
+    private static void SelectSubject(Control window, string id) => Rows(window).SelectedItem = Rows(window).Items
         .Cast<SubjectDirectoryRow>().Single(row => row.Subject.Id == id);
 
-    private static void Fill(Window window, string code, string name, int category, string order)
+    private static void Fill(Control window, string code, string name, int category, string order)
     {
         Find<TextBox>(window, "SubjectCode").Text = code;
         Find<TextBox>(window, "SubjectName").Text = name;

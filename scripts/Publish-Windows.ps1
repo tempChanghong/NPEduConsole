@@ -53,10 +53,11 @@ try {
     $versionProperties = @("-p:Version=$Version")
     if ($installer) { $versionProperties += "-p:FileVersion=$fileVersion" }
     dotnet publish $project --configuration Release --runtime win-x64 --self-contained true --output $published `
-        @versionProperties -p:PublishTrimmed=false -p:DebugSymbols=false -p:DebugType=None
+        @versionProperties -p:EmbedMiSans=true -p:PublishTrimmed=false -p:DebugSymbols=false -p:DebugType=None
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish 失败（退出码 $LASTEXITCODE）。" }
 
-    foreach ($file in @('NPEduConsole.App.exe', 'NPEduConsole.App.runtimeconfig.json', 'hostfxr.dll', 'hostpolicy.dll', 'coreclr.dll')) {
+    foreach ($file in @('NPEduConsole.App.exe', 'NPEduConsole.App.runtimeconfig.json', 'hostfxr.dll', 'hostpolicy.dll', 'coreclr.dll',
+                        'Assets/Fonts/Inter/LICENSE.txt', 'Assets/Fonts/MiSans/LICENSE.pdf')) {
         if (!(Test-Path -LiteralPath (Join-Path $published $file) -PathType Leaf)) {
             throw "自包含发行文件不完整，缺少 $file。"
         }

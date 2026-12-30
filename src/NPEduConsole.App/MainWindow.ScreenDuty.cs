@@ -33,6 +33,7 @@ public sealed partial class MainWindow
         TermPreparationView.ScreenDestination? arranged = null;
         var view = new ScreenDutyView(client, school, bindingId, classId, inactiveTermId, scopeTermId)
         {
+            ReturnLabel = restoreTask ? "返回待办" : "返回",
             OpenLegacyBinding = id => SchoolAdminBrowser.Link(adminUrl, school.Id, inactiveTermId ?? scopeTermId, "screens", id, classId) is { } link &&
                 (DesktopBrowserLauncher ?? SchoolAdminBrowser.Open)(link),
             SessionExpired = error => { if (_client == client && _school == school) ReturnToLoginIfExpired(error); },
@@ -41,7 +42,7 @@ public sealed partial class MainWindow
                 if (_screenDutyView is not { } active || !ShowsAcademicPage(active) ||
                     row.PlacementTermId is not { } term || row.ActivationRequestId is not { } round)
                     return false;
-                arranged = await ShowTermScreenPlacementAsync(this, client, school, term, row.Id, round);
+                arranged = await ShowTermScreenPlacementAsync(client, school, term, row.Id, round, backLabel: "返回网页值守");
                 return arranged is not null;
             }
         };

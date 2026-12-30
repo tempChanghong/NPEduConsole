@@ -10,7 +10,7 @@
   <Grid Margin="16,10" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="8">
     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
       <StackPanel Spacing="3">
-        <TextBlock Text="开学配置" Classes="heading" FontSize="24"/>
+        <TextBlock Text="开学配置" Classes="heading" FontSize="{x:Static local:ConsoleType.PageTitle}"/>
         <TextBlock x:Name="OpeningScope" Classes="muted" TextWrapping="Wrap"/>
       </StackPanel>
       <Button x:Name="OpeningBack" Grid.Column="1" Classes="action" Content="返回学校总览" Click="BackClicked"/>
@@ -51,7 +51,7 @@
       <Border x:Name="OpeningDetailPane" Grid.Column="1" Classes="card" Padding="11">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="6">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBlock x:Name="OpeningDetailTitle" Classes="label" FontSize="16" TextWrapping="Wrap" VerticalAlignment="Center"/>
+            <TextBlock x:Name="OpeningDetailTitle" Classes="label" FontSize="{x:Static local:ConsoleType.Emphasis}" TextWrapping="Wrap" VerticalAlignment="Center"/>
             <Button x:Name="OpeningBackToList" Grid.Column="1" Classes="action opening-action" Content="返回事项列表"
                     Click="BackToListClicked" IsVisible="False"/>
           </Grid>

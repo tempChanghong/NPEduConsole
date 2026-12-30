@@ -7,7 +7,7 @@
           <StackPanel Spacing="5">
             <TextBlock Text="{TemplateBinding Header}" Classes="label"/>
             <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"/>
-            <TextBlock Text="{TemplateBinding ErrorMessage}" TextWrapping="Wrap" FontSize="12"
+            <TextBlock Text="{TemplateBinding ErrorMessage}" TextWrapping="Wrap" FontSize="{x:Static local:ConsoleType.Caption}"
                        IsVisible="{Binding ErrorMessage, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                        Foreground="{DynamicResource ErrorBrush}" AutomationProperties.LiveSetting="Polite"/>
           </StackPanel>
@@ -17,9 +17,9 @@
   </Styles.Resources>
   <!-- Preserve the native text presenter, IME, password masking and validation adorners. -->
   <Style Selector="TextBox">
-    <Setter Property="MinHeight" Value="38"/>
+    <Setter Property="MinHeight" Value="40"/>
     <Setter Property="Padding" Value="11,6"/>
-    <Setter Property="CornerRadius" Value="7"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource ConsoleControlRadius}"/>
     <Setter Property="BorderThickness" Value="1"/>
     <Setter Property="Background" Value="{DynamicResource FieldBrush}"/>
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
@@ -39,7 +39,7 @@
     <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>
   </Style>
   <Style Selector="CalendarDatePicker.study-date /template/ Border#Background">
-    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource ConsoleControlRadius}"/>
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource FieldEdgeBrush}"/>
     <Setter Property="BorderThickness" Value="1"/>
@@ -119,7 +119,7 @@
   <Style Selector="TextBox.compact-field, TextBox.roster-cell">
     <Setter Property="MinHeight" Value="32"/>
     <Setter Property="Padding" Value="8,3"/>
-    <Setter Property="CornerRadius" Value="5"/>
+    <Setter Property="CornerRadius" Value="{DynamicResource CompactRadius}"/>
   </Style>
   <Style Selector="TextBox.search-field">
     <Setter Property="MinHeight" Value="36"/>

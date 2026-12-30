@@ -172,6 +172,8 @@ export async function verifyStudyDisplay({prisma, origin, fixture, fromKv, direc
       await waitFor('presentation');
     } else if (name === 'checked') {
       marks.add('display-checked');
+      // Let the last presentation report finish against its original policy revision.
+      await native;
       assert.equal((await updateGrade(homework => { homework.rotationSeconds = 60; })).saved.revision, 4);
     } else if (name === 'independent-basis') {
       assert.equal((await updateGrade(homework => { homework.sourceClassIds = [ten.id]; }, legacyAdmin.access_token)).saved.revision, 5);

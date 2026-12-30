@@ -22,13 +22,12 @@ public sealed partial class GradeTeachingPlanView
         if (!showPreview && PlanReviewTab.Content is null) PlanReviewTab.Content = _reviewContent;
         if (content != PlanChangeCard && PlanWideChanges.Child is null) PlanWideChanges.Child = PlanChangeCard;
         PlanWorkspaceReviewHost.IsVisible = review;
-        PlanColumns.IsVisible = !review;
+        PlanColumns.IsVisible = !review && !ViewingHistory;
         PlanWideChanges.IsVisible = !_compact;
     }
 
     private void RenderWorkspaceReview()
     {
-        if (!_inWorkspace) return;
         bool review = _compact && _workspaceReview;
         PlanWorkspaceStep.IsVisible = _compact;
         PlanWorkspaceStep.Text = review ? "第 2 步 · 核对整份方案" : "第 1 步 · 编辑方案";
@@ -45,11 +44,22 @@ public sealed partial class GradeTeachingPlanView
         PlanPreview.Classes.Set("accent", _compact && Pending is null);
         if (_compact && _previousPreview is not null && !_confirmedPreview) PlanPreview.Content = "重新预览";
         else if (_specifiedTermId is null) PlanPreview.Content = "预览整份方案";
+        if (FromArchiveDirectory)
+        {
+            PlanHistory.IsVisible = ViewingHistory && _historyMatched && !_scopeLost && _catalog is not null;
+            PlanGrade.IsVisible = PlanSubject.IsVisible = PlanReset.IsVisible = !ViewingHistory;
+            PlanColumns.IsVisible = !ViewingHistory && !review;
+            if (ViewingHistory)
+            {
+                PlanEditArchive.IsEnabled &= _historyMatched && !_scopeLost;
+                PlanWorkspaceStep.IsVisible = PlanPreview.IsVisible = PlanSave.IsVisible = false;
+            }
+        }
     }
 
     private void OpenWorkspaceChanges(object? sender, RoutedEventArgs args)
     {
-        if (!_inWorkspace || !_compact || !HasDraft || _busy) return;
+        if (!_compact || !HasDraft || _busy) return;
         _workspaceReview = _workspaceDraftList = true;
         ArrangeWorkspaceReview();
         Render();
@@ -66,7 +76,7 @@ public sealed partial class GradeTeachingPlanView
 
     private void LeaveWorkspaceReview()
     {
-        if (!_inWorkspace || !_workspaceReview) return;
+        if (!_workspaceReview) return;
         _workspaceReview = _workspaceDraftList = false;
         ArrangeWorkspaceReview();
         if (PlanTabs.SelectedItem == PlanReviewTab)

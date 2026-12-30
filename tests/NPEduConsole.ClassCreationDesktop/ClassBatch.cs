@@ -62,8 +62,8 @@ internal static partial class Program
             }
 
             Click(Find<Button>(main, "OpenClassCreationButton"));
-            await Until(() => desktop.Windows.OfType<ClassCreationWindow>().Any(window => window.IsVisible), "class creation dialog");
-            var dialog = desktop.Windows.OfType<ClassCreationWindow>().Single(window => window.IsVisible);
+            var dialog = await AcademicPageAsync<ClassCreationView>(main);
+            Check(desktop.Windows.Count(w => w.IsVisible) == 1, "creation stays in the main window");
             var gradePicker = Find<ComboBox>(dialog, "CreationGrade");
             await Until(() => gradePicker.Items.Cast<ClassCreationGrade>().Any(grade => grade.Id == access.BatchGradeId), "high-school grade directory");
             gradePicker.SelectedItem = gradePicker.Items.Cast<ClassCreationGrade>().Single(grade => grade.Id == access.BatchGradeId);
@@ -72,10 +72,10 @@ internal static partial class Program
             await Until(() => batch.IsVisible, "batch editing");
             Check(Find<TextBox>(dialog, "BatchNamePrefix").Text == "高一" &&
                 Find<TextBox>(dialog, "BatchCodePrefix").Text == "G1-C", "The selected grade supplies both default prefixes.");
-            Check(dialog.Width >= 1100 && dialog.Height >= 730, "batch workspace uses the school window size");
+            Check(main.Width >= 1100 && main.Height >= 730, "batch workspace uses the school window size");
             Find<TextBox>(dialog, "CreationName").Text = "单班原草稿";
-            dialog.Width = 840;
-            dialog.Height = 480;
+            main.Width = 840;
+            main.Height = 480;
             Find<TextBox>(dialog, "BatchEndNumber").Text = "100";
             Click(Find<Button>(dialog, "BatchPreviewButton"));
             var longBatch = Find<ItemsControl>(dialog, "BatchRows");
@@ -85,9 +85,11 @@ internal static partial class Program
             last.BringIntoView();
             await Until(() => Find<ScrollViewer>(dialog, "BatchRowScroll").Offset.Y > 0 && last.IsFocused, "last editable row is focusable in the short window");
             await Capture(dialog, output, "00-narrow-100-rows");
-            Check(FitsBatchWindow(dialog, Find<Grid>(dialog, "BatchColumnLabels")) &&
-                FitsBatchWindow(dialog, Find<Border>(dialog, "BatchWorkspaceActions")), "headers and commands stay inside the short window after scrolling");
+            Check(FitsBatchWindow(main, Find<Grid>(dialog, "BatchColumnLabels")) &&
+                FitsBatchWindow(main, Find<Border>(dialog, "BatchWorkspaceActions")), "headers and commands stay inside the short window after scrolling");
             Click(Find<Button>(dialog, "BatchCancelButton"));
+            Check(Find<Border>(dialog, "CreationExit").IsVisible, "discarding 100 editable rows requires confirmation");
+            Click(Find<Button>(dialog, "CreationDiscard"));
             await AssertBatchFocusReturnAsync(dialog, "OpenClassBatchButton");
             Check(Find<TextBox>(dialog, "CreationName").Text == "单班原草稿", "return restores the original draft");
             Click(Find<Button>(dialog, "OpenClassBatchButton"));
@@ -125,12 +127,12 @@ internal static partial class Program
             await AssertBatchConflictFocusAsync(dialog, 7, "G1-C07");
             Check(!submit.IsEnabled && validate.IsEnabled, "a server row conflict disables saving and leaves revalidation available");
             await Capture(dialog, output, "02-row-07-conflict");
-            dialog.Width = 840;
-            dialog.Height = 480;
+            main.Width = 840;
+            main.Height = 480;
             Click(Find<Button>(dialog, "BatchLocateIssueButton"));
-            await Until(() => FitsBatchWindow(dialog, seventh), "row 7 remains reachable at 840 by 480");
-            Check(FitsBatchWindow(dialog, Find<Grid>(dialog, "BatchColumnLabels")) &&
-                FitsBatchWindow(dialog, submit), "headers and commit remain visible while fixing row 7");
+            await Until(() => FitsBatchWindow(main, seventh), "row 7 remains reachable at 840 by 480");
+            Check(FitsBatchWindow(main, Find<Grid>(dialog, "BatchColumnLabels")) &&
+                FitsBatchWindow(main, submit), "headers and commit remain visible while fixing row 7");
             await Capture(dialog, output, "02-row-07-conflict-compact");
             seventh.Text = "G1-C07-FIX";
             Check(!submit.IsEnabled, "row edits require a fresh successful check after a confirmed conflict");
@@ -144,11 +146,11 @@ internal static partial class Program
             Check(!submit.IsEnabled && !batchRows.IsEffectivelyEnabled && batchRows.ItemCount == 12,
                 "A lost acknowledgement locks the original payload and prevents direct re-submission.");
             await Capture(dialog, output, "03-awaiting-receipt");
-            dialog.Close();
+            LeaveCreation(dialog);
             await Until(() => Notice(main).Contains("上次批量开班"), "main window remembers the unconfirmed batch");
             Click(Find<Button>(main, "OpenClassCreationButton"));
-            await Until(() => desktop.Windows.OfType<ClassCreationWindow>().Any(window => window.IsVisible), "reopen the batch dialog");
-            dialog = desktop.Windows.OfType<ClassCreationWindow>().Single(window => window.IsVisible);
+            dialog = await AcademicPageAsync<ClassCreationView>(main);
+            Check(desktop.Windows.Count(w => w.IsVisible) == 1, "creation stays in the main window");
             batchRows = Find<ItemsControl>(dialog, "BatchRows");
             checkReceipt = Find<Button>(dialog, "BatchVerifyReceiptButton");
             await Until(() => checkReceipt.IsEnabled && checkReceipt.IsVisible && batchRows.ItemCount == 12,
@@ -164,7 +166,7 @@ internal static partial class Program
             await Capture(dialog, output, "04-committed-receipt");
             Click(openRoster);
             var roster = await WaitForRoster();
-            Check(classPicker.SelectedItem is Classroom { Name: "高一3班" }, "The chosen third result opens the expected class.");
+            Check(Find<TextBlock>(roster, "RosterScope").Text?.Contains("高一3班") == true, "The chosen third result opens the expected class.");
             await PressScoped(roster, "OpenRosterImport");
             Find<TextBox>(roster, "RosterPasteText").Text = "001\t批量首份名单";
             Click(Find<Button>(roster, "ApplyRosterImport"));
@@ -174,6 +176,19 @@ internal static partial class Program
             await Until(() => Find<TextBlock>(roster, "RosterFeedback").Text?.Contains("已保存") == true, "first roster saved");
             await Capture(roster, output, "05-roster-saved");
             Click(Find<Button>(roster, "CloseRosterButton"));
+            await Until(() => results.IsEffectivelyVisible && openRoster.IsFocused, "return to the original receipt");
+            Check(results.SelectedIndex == 2, "the third result stays selected");
+            results.SelectedIndex = 3;
+            await PressScoped(dialog, "BatchOpenRosterButton");
+            var nextRoster = await WaitForRoster();
+            Check(Find<TextBlock>(nextRoster, "RosterScope").Text?.Contains("高一4班") == true &&
+                Find<ItemsControl>(nextRoster, "RosterRows").ItemCount == 0 && desktop.Windows.Count(w => w.IsVisible) == 1,
+                "a second receipt row opens its own empty roster in the same window");
+            await PressScoped(nextRoster, "CloseRosterButton");
+            await Until(() => results.IsEffectivelyVisible && results.SelectedIndex == 3 && openRoster.IsFocused,
+                "the receipt can be used repeatedly");
+            Click(Find<Button>(dialog, "BatchCloseButton"));
+            await Until(() => !dialog.IsVisible, "return to the class directory");
             await SignOut(main);
             Finish("PASS: Windows Console preview, row 7 conflict, correction, lost acknowledgement, 12-row receipt, and first roster.", 0);
 

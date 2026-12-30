@@ -5,6 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Presenters;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Media.TextFormatting;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using NPEduConsole.App;
@@ -65,13 +66,30 @@ internal static class WindowFrameChecks
             var password = main.FindControl<TextBox>("Password")!;
             Require(password.PasswordChar != default, "密码输入沿用遮盖模式");
 
-            var child = new ServerStatusWindow { Width = 840, Height = 480, RequestedThemeVariant = ThemeVariant.Dark };
-            child.Show(main);
+            main.FindControl<Button>("OpenServerStatusButton")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             await Task.Delay(150);
-            Require(child.IsExtendedIntoWindowDecorations && child.Padding.Top >= 40, "过渡子窗正文避让统一标题栏");
-            Require(Hit(child, new Point(190, 22)) == 2, "子窗口标题区保留拖动");
-            Capture(child, output, "03-operations-dark");
-            child.Close();
+            var child = main.GetVisualDescendants().OfType<ServerStatusView>().Single();
+            Require(desktop.Windows.Count == 1 && child.TranslatePoint(default, main) is { Y: >= 40 }, "运维诊断内页避让主窗口标题栏");
+            Require(Hit(main, new Point(190, 22)) == 2, "诊断页保留标题栏拖动");
+            Capture(main, output, "03-operations-dark");
+            child.FindControl<Button>("StatusReturn")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+            main.Width = 720;
+            main.Height = 450;
+            await Task.Delay(150);
+            var setup = main.FindControl<Button>("OpenFirstSchoolSetup")!;
+            Require(setup.TranslatePoint(new Point(0, setup.Bounds.Height), main) is { } bottom &&
+                bottom.Y <= main.ClientSize.Height, "最小窗口可见建校或迁入入口");
+            Capture(main, output, "login-720");
+            setup.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            await Task.Delay(150);
+            var connect = main.FindControl<SchoolConnectionSetupView>("SchoolConnectionSetup")!;
+            Require(connect.IsEffectivelyVisible && desktop.Windows.Count == 1, "建校或迁入在主窗口打开");
+            Capture(main, output, "setup-720");
+            connect.FindControl<Button>("SetupConnectionBack")!.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Require(setup.IsFocused, "从首次配置返回登录入口");
+            main.Width = 840;
+            main.Height = 480;
 
             var temporary = new Window { Width = 390, Height = 200, Title = "确认操作", CanResize = false };
             temporary.Show(main);
@@ -101,6 +119,7 @@ internal static class WindowFrameChecks
                 "高对比字段采用系统文字色");
             Capture(main, output, "04-login-high-contrast");
             VerifyChoiceControls(main, output);
+            await VerifyDesignSystem(main, output);
             Console.WriteLine("PASS Window frame and input checks");
             desktop.Shutdown(0);
         }
@@ -149,6 +168,78 @@ internal static class WindowFrameChecks
             Require(center is { } p && Math.Abs(p.Y - control.Bounds.Height / 2) <= 1,
                 $"{control.GetType().Name} · {child.Name ?? child.GetType().Name} 垂直居中");
         }
+    }
+
+    private static async Task VerifyDesignSystem(Window window, string output)
+    {
+        var sample = new TextBlock { Text = "NPEduConsole 0123456789 青岚中学" };
+        var primary = new Button { Content = "确认安排", Classes = { "action", "accent" } };
+        var field = new TextBox { PlaceholderText = "搜索班级、大屏或教师", Classes = { "search-field" } };
+        var left = new StackPanel
+        {
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock { Text = "教学安排", FontSize = ConsoleType.Heading, Classes = { "label" } },
+                sample, field,
+                new ComboBox { ItemsSource = new[] { "高一（2）班" }, SelectedIndex = 0, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch },
+                new CheckBox { Content = "已核对本次变化", IsChecked = true },
+                new RadioButton { Content = "仅当前班级", IsChecked = true },
+                new ToggleSwitch { OnContent = "启用噪音监测", IsChecked = true },
+                new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 8, Children =
+                {
+                    primary, new Button { Content = "返回", Classes = { "action" } },
+                    new Button { Content = "保存", Classes = { "action" }, IsEnabled = false }
+                }}
+            }
+        };
+        var right = new StackPanel
+        {
+            Spacing = 12,
+            Children =
+            {
+                new TextBlock { Text = "教室设备", FontSize = ConsoleType.Heading, Classes = { "label" } },
+                new TextBlock { Text = "明德楼 · 2 楼", Classes = { "muted" } },
+                new TabControl { Items = { new TabItem { Header = "设备列表" }, new TabItem { Header = "接入与配对" } } },
+                new ListBox { Classes = { "object-list" }, ItemsSource = new[] { "201　前排大屏", "202　后排大屏", "203　前排大屏" }, SelectedIndex = 1 },
+                new ProgressBar { Value = 80, Height = 6 },
+                new Expander { Header = "查看上报记录", Content = "最近上报　09:10", IsExpanded = true }
+            }
+        };
+        var board = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), ColumnSpacing = 18, Margin = new Thickness(24, 56, 24, 16) };
+        foreach (var column in new[] { left, right })
+        {
+            var card = new Border { Classes = { "card" }, Padding = new Thickness(20), Child = column };
+            Grid.SetColumn(card, board.Children.Count);
+            board.Children.Add(card);
+        }
+        window.Width = 920;
+        window.Height = 590;
+        window.Content = board;
+        await Task.Delay(150);
+        foreach (var variant in new[] { ThemeVariant.Light, ThemeVariant.Dark, ConsoleHighContrast.Light, ConsoleHighContrast.Dark })
+        {
+            window.RequestedThemeVariant = variant;
+            window.UpdateLayout();
+            await Task.Delay(100);
+            var normal = variant == ThemeVariant.Light || variant == ThemeVariant.Dark;
+            if (normal)
+            {
+                var expected = Color.Parse(variant == ThemeVariant.Light ? "#006D63" : "#5DE1C9");
+                var face = primary.GetVisualDescendants().OfType<ContentPresenter>().First();
+                Require(face.Background is ISolidColorBrush brush && brush.Color == expected,
+                    $"主按钮跟随 C² 主题 {variant.Key} · {face.Background}");
+            }
+            Require(right.Bounds.Bottom <= board.Bounds.Height && primary.Bounds.Bottom <= left.Bounds.Height,
+                "控件示例完整显示");
+            Capture(window, output, "06-" + variant.Key);
+        }
+        var runs = sample.TextLayout.TextLines.SelectMany(line => line.TextRuns).OfType<ShapedTextRun>().ToArray();
+        var families = runs.Select(run => run.GlyphRun.GlyphTypeface.FamilyName).ToArray();
+        File.WriteAllLines(Path.Combine(output, "type.txt"), families);
+        Require(families.Contains("Inter"), "拉丁字母与数字使用 Inter");
+        if (Avalonia.Platform.AssetLoader.Exists(new Uri("avares://NPEduConsole.App/Assets/Fonts/MiSans/MiSans-Regular.otf")))
+            Require(families.Contains("MiSans"), "中文使用内置 MiSans");
     }
 
     private static void RequireCentered(TextBox field, Control content, double lineHeight, string label)

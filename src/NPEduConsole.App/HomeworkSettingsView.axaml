@@ -13,7 +13,7 @@
     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,9">
       <Grid RowDefinitions="Auto,Auto" RowSpacing="7">
         <StackPanel Spacing="2">
-          <TextBlock Text="作业录入设置" FontSize="24" FontWeight="SemiBold"/>
+          <TextBlock Text="作业录入设置" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
           <TextBlock x:Name="HomeworkScope" Classes="muted" TextWrapping="Wrap"/>
         </StackPanel>
         <WrapPanel Grid.Row="1" ItemSpacing="7" LineSpacing="4">
@@ -108,7 +108,7 @@
       <Border Grid.Row="1" x:Name="HomeworkReviewView" Classes="card" Padding="14,12" IsVisible="False">
         <Grid x:Name="HomeworkConflict" RowDefinitions="Auto,*,Auto" RowSpacing="10">
           <StackPanel Spacing="3">
-            <TextBlock x:Name="HomeworkReviewTitle" FontSize="17" FontWeight="SemiBold"/>
+            <TextBlock x:Name="HomeworkReviewTitle" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold"/>
             <TextBlock Classes="muted" TextWrapping="Wrap"
                        Text="请对照服务器当前值和本区草稿。保留草稿后，回到编辑页再确认保存。"/>
           </StackPanel>
@@ -126,7 +126,7 @@
       </Border>
       <Border Grid.Row="1" x:Name="HomeworkPendingView" Classes="card" Padding="14,12" IsVisible="False" VerticalAlignment="Top">
         <StackPanel Spacing="5">
-          <TextBlock Text="原保存请求" FontSize="17" FontWeight="SemiBold"/>
+          <TextBlock Text="原保存请求" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold"/>
           <TextBlock x:Name="HomeworkPendingSummary" TextWrapping="Wrap"/>
           <TextBlock x:Name="HomeworkPendingRequest" Classes="muted" TextWrapping="Wrap"/>
         </StackPanel>

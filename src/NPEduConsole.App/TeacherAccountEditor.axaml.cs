@@ -11,6 +11,11 @@ namespace NPEduConsole.App;
 
 public sealed partial class TeacherAccountEditor : UserControl
 {
+    internal static void ForgetPending(ConsoleClient client, string school)
+    {
+        if (!PendingBySession.TryGetValue(client, out var pending)) return;
+        foreach (var key in pending.Keys.Where(key => key.School == school).ToArray()) pending.Remove(key);
+    }
     private sealed record Intent(Guid RequestId, TeacherAccountDirectory Baseline, string Username, string Name);
     private static readonly ConditionalWeakTable<ConsoleClient, Dictionary<(string School, string Target), Intent>> PendingBySession = new();
     private readonly ConsoleClient _client = null!;
@@ -21,7 +26,7 @@ public sealed partial class TeacherAccountEditor : UserControl
     private TeacherAccountDirectory? _directory;
     private InitialPinDelivery<string>? _delivery;
     internal Func<FilePickerSaveOptions, Task<IStorageFile?>>? SelectPinFile { private get; set; }
-    private TeacherAllocationWindow? _allocationWindow;
+    private bool _openingAllocation;
     private Guid? _abandonedRequest, _missingReceipt;
     private bool _closed, _busy, _writing, _retryAllowed, _accessLost;
 
@@ -56,7 +61,6 @@ public sealed partial class TeacherAccountEditor : UserControl
         if (_closed) return;
         _closed = true;
         _delivery = null;
-        _allocationWindow?.CloseForScopeChange();
         TeacherFormPin.Clear();
         _lifetime.Cancel();
         _lifetime.Dispose();
@@ -142,7 +146,7 @@ public sealed partial class TeacherAccountEditor : UserControl
         TeacherWantDelivery.IsVisible = _directory?.SchoolCode is {Length: > 0};
         TeacherFormPinHint.Text = TeacherWantDelivery.IsVisible ? "用于教师本人登录。可按需交付本次 PIN。" : "用于教师本人登录。升级 KV 后可在此交付本次 PIN。";
         TeacherFormAllocation.IsVisible = allowWork && _resetId is null && _directory?.Mode == "OAUTH_EMAIL";
-        TeacherFormAllocation.IsEnabled = !_busy && _allocationWindow is null;
+        TeacherFormAllocation.IsEnabled = !_busy && !_openingAllocation;
         TeacherFormCheck.IsVisible = allowWork && (pending is not null || _directory is null);
         TeacherFormCheck.Content = pending is null ? "重新读取" : "核对回执";
         TeacherFormCheck.Classes.Set("accent", pending is not null && !_retryAllowed);
@@ -355,23 +359,26 @@ public sealed partial class TeacherAccountEditor : UserControl
 
     private async void OpenAllocationClicked(object? sender, RoutedEventArgs args)
     {
-        if (_busy || _closed || _allocationWindow is not null || _directory is not { Mode: "OAUTH_EMAIL" } directory) return;
+        if (_busy || _closed || _openingAllocation || !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not MainWindow main ||
+            _directory is not { Mode: "OAUTH_EMAIL" } directory) return;
         var term = AllocationTermId ?? directory.ActiveTermId;
-        var window = new TeacherAllocationWindow(_client, _school, term, AllocationGradeId, initialWorkspaceId: AllocationWorkspaceId)
+        _openingAllocation = true;
+        TeacherFormAllocation.IsEnabled = false;
+        bool changed;
+        try
         {
-            SessionExpired = SessionExpired,
-            LegacyWebLink = SchoolAdminBrowser.Link(directory.AdminUrl, _school.Id, term, "teachers")
-        };
-        _allocationWindow = window;
-        try { await window.ShowDialog(HostWindow); }
-        finally { _allocationWindow = null; }
-        if (_closed) return;
-        if (window.AccessChanged)
-        {
-            AllocationChanged = true;
-            AllocatedAccountId = window.AllocatedAccountId;
-            RequestClose();
+            changed = await main.ShowTeacherAllocationPageAsync(_client, _school, term, AllocationGradeId,
+                false, AllocationWorkspaceId, fixedScope: false,
+                legacyWebLink: SchoolAdminBrowser.Link(directory.AdminUrl, _school.Id, term, "teachers"),
+                allocated: id => AllocatedAccountId = id);
         }
+        finally
+        {
+            _openingAllocation = false;
+            if (!_closed) Render();
+        }
+        if (_closed) return;
+        if (changed) { AllocationChanged = true; RequestClose(); }
         else Focus(TeacherFormAllocation);
     }
 

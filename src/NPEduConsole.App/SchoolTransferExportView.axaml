@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
+             x:Class="NPEduConsole.App.SchoolTransferExportView">
+  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
+    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="17,12">
+      <StackPanel Spacing="3">
+        <TextBlock Text="学校移交 · 导出迁移包" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
+        <TextBlock x:Name="TransferExportScope" Classes="muted" TextWrapping="Wrap"/>
+      </StackPanel>
+    </Border>
+    <ScrollViewer x:Name="TransferExportScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel x:Name="TransferExportContent" Spacing="11" Margin="16,12">
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+          <Border Classes="card" CornerRadius="10" Padding="14">
+            <StackPanel Spacing="10">
+              <TextBlock Text="随迁移包导出" FontSize="{x:Static local:ConsoleType.Section}" Classes="label"/>
+              <UniformGrid x:Name="TransferSummary" Columns="4" ColumnSpacing="6" RowSpacing="6" IsVisible="False">
+                <UniformGrid.Styles>
+                  <Style Selector="Border">
+                    <Setter Property="Background" Value="{DynamicResource AccentTintBrush}"/>
+                    <Setter Property="CornerRadius" Value="8"/>
+                    <Setter Property="Padding" Value="9,8"/>
+                  </Style>
+                  <Style Selector="TextBlock.label">
+                    <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Heading}"/>
+                  </Style>
+                </UniformGrid.Styles>
+                <Border><StackPanel><TextBlock Text="教学空间" Classes="muted"/><TextBlock x:Name="TransferSpaces" Classes="label"/></StackPanel></Border>
+                <Border><StackPanel><TextBlock Text="学生" Classes="muted"/><TextBlock x:Name="TransferStudents" Classes="label"/></StackPanel></Border>
+                <Border><StackPanel><TextBlock Text="账号" Classes="muted"/><TextBlock x:Name="TransferAccounts" Classes="label"/></StackPanel></Border>
+                <Border><StackPanel><TextBlock Text="大屏" Classes="muted"/><TextBlock x:Name="TransferScreens" Classes="label"/></StackPanel></Border>
+              </UniformGrid>
+              <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,4"/>
+              <TextBlock Text="留在源服务器" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" IsVisible="{Binding #TransferSummary.IsVisible}"/>
+              <TextBlock x:Name="TransferExportRetained" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+          <Border x:Name="TransferExportFields" Grid.Row="1" Margin="0,10,0,0" Classes="card" CornerRadius="10" Padding="14" IsVisible="False">
+            <StackPanel Spacing="8">
+              <TextBlock Text="所有者验证与加密" FontSize="{x:Static local:ConsoleType.Section}" Classes="label"/>
+              <TextBlock x:Name="TransferExportMethod" TextWrapping="Wrap"/>
+              <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="12">
+                <StackPanel x:Name="ExportPinGroup" Grid.ColumnSpan="2" Spacing="4" IsVisible="{Binding #TransferExportPin.IsVisible}">
+                  <TextBlock Text="所有者 PIN" Classes="label"/>
+                  <TextBox x:Name="TransferExportPin" PasswordChar="●" IsUndoEnabled="False" MaxLength="8" PlaceholderText="4 至 8 位数字"
+                           AutomationProperties.Name="所有者 PIN"/>
+                </StackPanel>
+                <StackPanel x:Name="ExportPasswordGroup" Grid.ColumnSpan="2" Grid.Row="1" Spacing="4">
+                  <TextBlock Text="迁移包口令" Classes="label"/>
+                  <TextBox x:Name="TransferExportPassword" PasswordChar="●" IsUndoEnabled="False" MaxLength="256" PlaceholderText="12 至 256 个字符"
+                           AutomationProperties.Name="加密迁移包口令"/>
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </Grid>
+        <Border CornerRadius="10" Padding="14,12" Classes="card">
+          <StackPanel Spacing="5">
+            <TextBlock Text="其他迁出数据" Classes="label" IsVisible="{Binding #TransferSummary.IsVisible}"/>
+            <TextBlock x:Name="TransferExportCounts" Classes="muted" TextWrapping="Wrap"/>
+            <TextBlock Text="在新服务器迁入" Classes="label"/>
+            <TextBlock Text="从登录页进入“建校或迁入”。迁入后，请重新登录网页并到教室配对大屏。" TextWrapping="Wrap" Classes="muted"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+    <Border Grid.Row="2" Padding="15,9" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+      <StackPanel Spacing="7">
+        <TextBlock x:Name="TransferExportReminder" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap"
+                   Text="导出最终版本前，请先停止向源服务器写入数据。" IsVisible="{Binding #TransferExportFields.IsVisible}"/>
+        <TextBlock x:Name="TransferExportNotice" IsVisible="{Binding Text, RelativeSource={RelativeSource Self}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+          <Button x:Name="TransferExportClose" Classes="action" Content="返回操作记录" Click="CloseClicked"/>
+          <Button Grid.Column="1" x:Name="TransferExportRefresh" Classes="action" Content="刷新" Click="Refresh"/>
+          <Button Grid.Column="3" x:Name="TransferExportPrimary" Classes="action accent" Content="选择位置并导出…" Click="Export" IsVisible="False"/>
+        </Grid>
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>

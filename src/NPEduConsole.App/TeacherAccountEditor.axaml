@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
              x:Class="NPEduConsole.App.TeacherAccountEditor">
   <UserControl.Styles>
     <!-- 外壳的全局样式里没有错误文本样式，通知栏靠 Classes.Set("error") 切换，这里补上，避免错误提示与普通提示同色。 -->
@@ -7,18 +7,21 @@
     </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
-    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,9">
-      <StackPanel Spacing="2">
-        <TextBlock x:Name="TeacherFormHeading" Text="新建教师账号" FontSize="24" FontWeight="SemiBold"/>
+    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="18,14,18,4">
+      <Border Background="{DynamicResource AccentTintBrush}" Width="44" Height="44" CornerRadius="12">
+        <Path Data="{StaticResource TeacherGlyph}" Classes="shell-glyph" Stroke="{DynamicResource AccentStrongBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <StackPanel Grid.Column="1" Spacing="2">
+        <TextBlock x:Name="TeacherFormHeading" Text="新建教师账号" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
         <TextBlock x:Name="TeacherFormScope" Classes="muted" TextWrapping="Wrap"/>
       </StackPanel>
-    </Border>
+    </Grid>
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="18,10" Spacing="8" MaxWidth="930">
+      <StackPanel Margin="18,10" Spacing="8" MaxWidth="780">
         <Border x:Name="TeacherFormNoticeBox" Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="10,7" IsVisible="False">
           <TextBlock x:Name="TeacherFormNotice" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
         </Border>
-        <Border x:Name="TeacherFormCard" Classes="card" Padding="12,10" IsVisible="False">
+        <Border x:Name="TeacherFormCard" Classes="card" Padding="18,15" IsVisible="False">
           <StackPanel Spacing="8">
             <Grid x:Name="TeacherIdentityFields" ColumnDefinitions="*,*" ColumnSpacing="12">
               <StackPanel Spacing="3">
@@ -39,7 +42,7 @@
                        AutomationProperties.HelpText="教师用它登录。窗口关闭后不再显示，管理员可随时重置。"
                        MinWidth="180"/>
               <TextBlock x:Name="TeacherFormPinError" IsVisible="False" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap"/>
-              <TextBlock x:Name="TeacherFormPinHint" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+              <TextBlock x:Name="TeacherFormPinHint" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" TextWrapping="Wrap"/>
               <CheckBox x:Name="TeacherWantDelivery" Content="保存后复制或另存本次 PIN"/>
             </StackPanel>
             <TextBlock x:Name="TeacherFormExplanation" Classes="muted" TextWrapping="Wrap"/>

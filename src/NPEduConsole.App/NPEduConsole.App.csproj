@@ -8,12 +8,17 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="NPEduConsole.ClassCreationDesktop" />
     <PackageReference Include="Avalonia.Desktop" Version="12.1.6" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.6" />
     <ProjectReference Include="../NPEduConsole.Core/NPEduConsole.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <AvaloniaResource Include="Assets/Fonts/Inter/*.ttf" />
+    <None Update="Assets/Fonts/Inter/LICENSE.txt;Assets/Fonts/Inter/SOURCE.md"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <AvaloniaResource Include="../../images/branding/png/npeduconsole-64.png" Link="Assets/Branding/npeduconsole-64.png" />
     <AvaloniaResource Include="../../images/branding/png/npeduconsole-256.png" Link="Assets/Branding/npeduconsole-256.png" />
   </ItemGroup>
+  <Import Project="Assets/Fonts/MiSans/MiSans.targets" />
 </Project>

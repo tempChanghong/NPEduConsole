@@ -50,31 +50,31 @@
             <Setter Property="Background" Value="{DynamicResource WarningTintBrush}" />
         </Style>
         <Style Selector="TextBlock.review-head">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Caption}" />
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
         </Style>
         <Style Selector="TextBlock.review-title">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Secondary}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="TextBlock.review-label">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Caption}" />
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
         </Style>
         <Style Selector="TextBlock.review-value">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Secondary}" />
             <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="TextBlock.review-issue">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Caption}" />
             <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
         <Style Selector="TextBlock.review-empty">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Secondary}" />
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>

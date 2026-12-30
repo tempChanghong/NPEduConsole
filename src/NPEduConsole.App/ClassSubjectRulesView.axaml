@@ -10,7 +10,7 @@
       </Setter>
     </Style>
     <Style Selector="Border.rules-header"><Setter Property="Padding" Value="18,9"/></Style>
-    <Style Selector="TextBlock.rules-heading"><Setter Property="FontSize" Value="24"/></Style>
+    <Style Selector="TextBlock.rules-heading"><Setter Property="FontSize" Value="{x:Static local:ConsoleType.PageTitle}"/></Style>
     <Style Selector="Grid.rules-body">
       <Setter Property="Margin" Value="18,10"/>
       <Setter Property="RowSpacing" Value="8"/>
@@ -22,7 +22,7 @@
       <Setter Property="Padding" Value="14,7"/>
     </Style>
     <Style Selector="local|ClassSubjectRulesView.compact-rules TextBlock.rules-heading">
-      <Setter Property="FontSize" Value="20"/>
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Heading}"/>
     </Style>
     <Style Selector="local|ClassSubjectRulesView.compact-rules Grid.rules-body">
       <Setter Property="Margin" Value="12,6"/>
@@ -39,6 +39,12 @@
     </Style>
     <Style Selector="local|ClassSubjectRulesView.compact-rules CheckBox.rule-confirmation">
       <Setter Property="Padding" Value="8,3,10,3"/>
+    </Style>
+    <Style Selector="local|ClassSubjectRulesView.compact-rules StackPanel.rules-review-content TextBlock">
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.CompactBody}"/>
+    </Style>
+    <Style Selector="local|ClassSubjectRulesView.compact-rules StackPanel.rules-review-content TextBlock.muted">
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Secondary}"/>
     </Style>
     <Style Selector="Grid.rules-review-detail"><Setter Property="RowSpacing" Value="8"/></Style>
     <Style Selector="StackPanel.rules-review-content"><Setter Property="Spacing" Value="8"/></Style>
@@ -60,7 +66,7 @@
       </Grid>
     </Border>
 
-    <Grid Grid.Row="1" Classes="rules-body" RowDefinitions="Auto,*">
+    <Grid Grid.Row="1" IsVisible="{Binding !#PresetPane.IsVisible}" Classes="rules-body" RowDefinitions="Auto,*">
       <ScrollViewer x:Name="RulesNoticeScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" AllowAutoHide="False" IsVisible="False">
         <TextBlock x:Name="RulesNotice" TextWrapping="Wrap" Margin="0,0,6,0" AutomationProperties.LiveSetting="Polite"/>
       </ScrollViewer>
@@ -69,7 +75,7 @@
         <Grid x:Name="RulesEditor" RowDefinitions="Auto,*" RowSpacing="8">
           <Grid x:Name="RulesEditorTools" ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBox x:Name="RulesFilter" PlaceholderText="搜索学科名称或代码" AutomationProperties.Name="搜索学科" TextChanged="FilterChanged"/>
-            <Button x:Name="RulesPreset" Grid.Column="1" Classes="action" Content="套用预设…" Click="PresetClicked"/>
+            <Button x:Name="RulesPreset" Grid.Column="1" Classes="action" Content="授课方式预设" Click="PresetClicked"/>
           </Grid>
           <Grid x:Name="RulesEditorPanes" Grid.Row="1" ColumnDefinitions="2*,3*" ColumnSpacing="8">
             <Border x:Name="RulesEditorListPane" Classes="card" Padding="10,9">
@@ -94,7 +100,7 @@
             <Border x:Name="RulesEditorDetailPane" Grid.Column="1" Classes="card rules-detail-card">
               <Grid RowDefinitions="Auto,*" RowSpacing="8">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                  <TextBlock x:Name="RulesSelectedName" Classes="label" FontSize="17" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <TextBlock x:Name="RulesSelectedName" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                   <Button x:Name="RulesReturnSubjects" Grid.Column="1" Classes="action" Content="返回科目列表" Click="ReturnEditorSubjects" IsVisible="False"/>
                 </Grid>
                 <ScrollViewer x:Name="RulesEditorScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
@@ -147,7 +153,7 @@
           <Border x:Name="RulesConfirmBox" Grid.Column="1" Classes="card rules-detail-card">
             <Grid Classes="rules-review-detail" RowDefinitions="Auto,*">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <TextBlock x:Name="RulesReviewTitle" Classes="label" FontSize="17" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <TextBlock x:Name="RulesReviewTitle" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" TextWrapping="Wrap" VerticalAlignment="Center"/>
                 <Button x:Name="RulesReturnReviewList" Grid.Column="1" Content="返回核对列表" Classes="action" Click="ReturnReviewSubjects" IsVisible="False"/>
               </Grid>
               <ScrollViewer x:Name="RulesReviewScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
@@ -176,7 +182,30 @@
       </Grid>
     </Grid>
 
-    <Border Grid.Row="2" Classes="rules-footer" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+    <Grid Grid.Row="1" Grid.RowSpan="2" x:Name="PresetPane" IsVisible="False" RowDefinitions="*,Auto">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <Border Classes="card" Padding="18,14" Margin="16,10" VerticalAlignment="Top" MaxWidth="730">
+          <StackPanel Spacing="10">
+            <TextBlock Text="授课方式预设" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold"/>
+            <ComboBox x:Name="PresetKind" HorizontalAlignment="Stretch" SelectionChanged="PresetChanged"
+                      PlaceholderText="选择授课方式" AutomationProperties.Name="授课方式预设"/>
+            <TextBlock x:Name="PresetHelp" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            <ListBox x:Name="PresetSubjects" Classes="object-list" MaxHeight="220" SelectionMode="Multiple,Toggle"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="定班科目"
+                     SelectionChanged="PresetSelectionChanged"/>
+            <TextBlock x:Name="PresetScope" Classes="muted" TextWrapping="Wrap"/>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+      <Border Grid.Row="1" Classes="rules-footer" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <Button x:Name="PresetCancel" Classes="action" Content="取消" Click="CancelPresetClicked"/>
+          <TextBlock x:Name="PresetCount" Grid.Column="1" Classes="muted" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          <Button x:Name="PresetApply" Grid.Column="2" Classes="action accent" Content="填入草稿" Click="ApplyPresetClicked" IsEnabled="False"/>
+        </Grid>
+      </Border>
+    </Grid>
+    <Border Grid.Row="2" IsVisible="{Binding !#PresetPane.IsVisible}" Classes="rules-footer" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
       <Grid RowDefinitions="Auto,Auto" RowSpacing="5">
         <TextBlock x:Name="RulesReviewSummary" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" IsVisible="False"/>
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">

@@ -10,10 +10,11 @@ using NPEduConsole.Core;
 
 namespace NPEduConsole.App;
 
+public sealed record TeachingScopeRow(string Name, string Current, string Change);
+
 public sealed partial class TeachingView : UserControl
 {
     private readonly ConsoleClient _client = null!;
-    private readonly SubjectSetupFlow _subjectSetup = new();
     private readonly bool _courseGroup;
     private readonly School _school = null!;
     private readonly string _schoolId = "", _schoolName = "", _termId = "", _classId = "";
@@ -24,7 +25,6 @@ public sealed partial class TeachingView : UserControl
     private string _action = "ASSIGN";
     private string _className = "";
     private TeachingAssignment? _original;
-    private TeacherAccountForm? _teacherForm;
     private (TeachingDraft Draft, TeachingPreview Preview)? _preview;
     private static readonly ConditionalWeakTable<ConsoleClient,
         Dictionary<(string School, string Term, string Class, string Subject), TeachingPending>> PendingBySession = new();
@@ -35,8 +35,7 @@ public sealed partial class TeachingView : UserControl
     public event Action<ConsoleApiException>? SessionExpired;
     internal event Action<ConsoleApiException>? AuthorizationLost;
     internal Action? CloseRequested { get; set; }
-    internal bool InWorkspace { get; }
-    private Window HostWindow => (Window)TopLevel.GetTopLevel(this)!;
+    private MainWindow HostWindow => (MainWindow)TopLevel.GetTopLevel(this)!;
 
     public TeachingView()
     {
@@ -45,7 +44,7 @@ public sealed partial class TeachingView : UserControl
     }
 
     internal TeachingView(ConsoleClient client, School school, string termId, string classId, string? subjectId,
-        string? accountId = null, bool courseGroup = false, bool inWorkspace = false, string? termName = null) : this()
+        string? accountId = null, bool courseGroup = false, string? termName = null) : this()
     {
         _client = client;
         _courseGroup = courseGroup;
@@ -58,12 +57,9 @@ public sealed partial class TeachingView : UserControl
         _entrySubjectId = subjectId;
         _entryAccountId = accountId;
         _termName = termName;
-        InWorkspace = inWorkspace;
-        TeachingTeacherPicker.IsVisible = !inWorkspace;
-        OpenTeachingTeacherChoice.IsVisible = inWorkspace;
-        TeachingPinnedSubject.IsVisible = inWorkspace && subjectId is not null;
+        TeachingPinnedSubject.IsVisible = subjectId is not null;
         TeachingSubjectPicker.IsVisible = !TeachingPinnedSubject.IsVisible;
-        if (inWorkspace) TeachingTeacherCandidates.AddHandler(KeyDownEvent, CandidateKeyDown, RoutingStrategies.Tunnel);
+        TeachingTeacherCandidates.AddHandler(KeyDownEvent, CandidateKeyDown, RoutingStrategies.Tunnel);
         TeachingContext.Text = school.Name;
         if (PendingBySession.TryGetValue(client, out var saved))
         {
@@ -71,7 +67,21 @@ public sealed partial class TeachingView : UserControl
             else if (saved.Where(row => (row.Key.School, row.Key.Term, row.Key.Class) == (_schoolId, _termId, _classId))
                 .Take(2).Select(row => row.Value).ToArray() is [var only]) _unconfirmed = only;
         }
+        KeyDown += (_, args) =>
+        {
+            if (args.Key != Key.Escape || TeachingTeacherChoiceLayer.IsVisible || TeachingSubjectPicker.IsDropDownOpen ||
+                TeachingExistingPicker.IsDropDownOpen || TeachingTeacherPicker.IsDropDownOpen || TeachingPositionPicker.IsDropDownOpen) return;
+            args.Handled = true;
+            if (TeachingDiscard.IsVisible) ContinueEditingClicked(this, args);
+            else CloseRequested?.Invoke();
+        };
         SizeChanged += (_, _) => ArrangeTeacherChoice();
+        TeachingPreviewList.SizeChanged += (_, e) =>
+        {
+            var compact = e.NewSize.Width < 455;
+            TeachingPreviewList.Classes.Set("compact-preview", compact);
+            PreviewColumns.IsVisible = !compact && TeachingPreviewList.ItemCount > 0;
+        };
         UpdateControls();
     }
 
@@ -88,9 +98,9 @@ public sealed partial class TeachingView : UserControl
             ShowBeforeReadback(pending);
         });
         if (_closed) return;
-        if (_unconfirmed is null && InWorkspace) RestorePausedDraft();
+        if (_unconfirmed is null && !RestoreBatch()) RestorePausedDraft();
         if (_unconfirmed is not null) TeachingReadButton.Focus(NavigationMethod.Tab);
-        else (entryFocus ?? (InWorkspace ? Subject is null ? TeachingSubjectPicker : TeacherChoiceAnchor : null))?.Focus(NavigationMethod.Tab);
+        else (entryFocus ?? (TeachingSubjectSetupButton.IsVisible ? TeachingSubjectSetupButton : Subject is null ? TeachingSubjectPicker : TeacherChoiceAnchor))?.Focus(NavigationMethod.Tab);
     }
 
     private TeachingSubject? Subject => TeachingSubjectPicker.SelectedItem as TeachingSubject;
@@ -125,7 +135,7 @@ public sealed partial class TeachingView : UserControl
         TeachingTeacherPicker.SelectedItem = catalog.Teachers.FirstOrDefault(row => row.Id == teacherId);
         TeachingSubjectPicker.ItemsSource = catalog.Subjects;
         TeachingSubjectPicker.SelectedItem = subjectId is not null ? catalog.Subjects.FirstOrDefault(row => row.Id == subjectId)
-            : !InWorkspace || catalog.Subjects.Length == 1 ? catalog.Subjects.FirstOrDefault() : null;
+            : catalog.Subjects.Length == 1 ? catalog.Subjects.FirstOrDefault() : null;
         BindSubject();
         if (preserveDraft && priorSubject is not null && Subject?.Id == priorSubject)
         {
@@ -149,9 +159,9 @@ public sealed partial class TeachingView : UserControl
         }
         _binding = false;
         TeachingSubjectSetupButton.IsVisible = !_courseGroup && catalog.Subjects.Length == 0;
-        TeachingSubjectPicker.IsEnabled = !_courseGroup && (!InWorkspace || _entrySubjectId is null);
+        TeachingSubjectPicker.IsEnabled = !_courseGroup && _entrySubjectId is null;
         if (announce) TeachingFeedback.Text = assignmentChanged ? "原草稿对应的任课关系已变化。请核对当前任课，再选择要办理的操作。"
-            : catalog.Subjects.Length == 0 ? (_courseGroup ? "原教学班学科已变化，请返回核对。" : "该班暂无随行政班授课的科目。")
+            : catalog.Subjects.Length == 0 ? (_courseGroup ? "原任课科目已变化，请返回核对。" : "本班还没有随班授课科目。请先配置授课科目。")
             : Subject is null ? _entrySubjectId is null ? "请选择本班科目。各科的暂存草稿和待核对提交会在选中后显示。"
                 : "原待办的科目已变化。请返回待办核对当前安排。"
             : catalog.Teachers.Length == 0 ? "暂无可分配的本校教师。" : "请选择教师和任课身份，先预览再提交。";
@@ -160,7 +170,6 @@ public sealed partial class TeachingView : UserControl
     private void SubjectChanged(object? sender, SelectionChangedEventArgs args)
     {
         if (_binding) return;
-        if (!InWorkspace) { BindSubject(); return; }
         if (_draftChanged && args.RemovedItems.OfType<TeachingSubject>().FirstOrDefault() is { } previous)
             SavePausedDraft(previous.Id);
         _binding = true;
@@ -191,7 +200,7 @@ public sealed partial class TeachingView : UserControl
         TeachingPinnedSubject.Text = subject?.Name ?? "原科目待核对";
         TeachingSubjectDetails.IsVisible = subject is not null;
         TeachingChoiceContext.Text = $"{_className} · {subject?.Name}";
-        if (InWorkspace && _className.Length > 0)
+        if (_className.Length > 0)
             TeachingContext.Text = $"{_schoolName} · {_termName ?? "当前学期"} · {_className}" + (subject is null ? "" : $" · {subject.Name}");
         var rows = subject?.Classes.First(row => row.Id == _classId).Assignments ?? [];
         TeachingExistingPicker.ItemsSource = rows;
@@ -237,7 +246,7 @@ public sealed partial class TeachingView : UserControl
         TeachingPeers.IsVisible = _action == "ASSIGN" && _choices.Count > 0;
         TeachingAccessNote.Text = _action == "REMOVE"
             ? "仅移除所选任课关系。教师现有的班级访问权限会保留。"
-            : "新增任课可能授予或提升教师的班级成员权限。原有权限会保留。";
+            : "新增任课可能增加教师的班级访问权限，已有权限会保留。";
         if (_action == "CHANGE" && original is not null)
         {
             TeachingTeacherPicker.SelectedItem = TeachingTeacherPicker.Items.Cast<TeachingTeacher>().FirstOrDefault(row => row.Id == original.AccountId);
@@ -278,7 +287,8 @@ public sealed partial class TeachingView : UserControl
         TeachingExistingPicker.IsEnabled = TeachingExistingPicker.ItemCount > 0;
         TeachingChangeButton.IsEnabled = TeachingRemoveButton.IsEnabled = TeachingExistingPicker.SelectedItem is TeachingAssignment;
         TeachingPreviewButton.IsEnabled = editable && Draft() is not null;
-        TeachingApplyButton.IsEnabled = editable && _preview is { Preview: { CanApply: true, HasChanges: true } };
+        TeachingPreviewButton.Classes.Set("accent", TeachingPreviewButton.IsEnabled && _preview is null);
+        TeachingApplyButton.IsEnabled = _batchGrade is null && editable && _preview is { Preview: { CanApply: true, HasChanges: true } };
         TeachingReadButton.IsEnabled = !_busy && !_closed;
         UpdateTeacherChoiceLabel();
         OpenTeachingTeacherChoice.IsEnabled = editable && Subject is not null && TeachingTeacherPicker.ItemCount > 0;
@@ -287,12 +297,47 @@ public sealed partial class TeachingView : UserControl
         TeachingNewTeacher.IsEnabled = editable && Subject is not null;
         TeachingReadButton.Content = _unconfirmed is null ? "刷新安排" : "核对提交结果";
         TeachingReadButton.Classes.Set("accent", _unconfirmed is not null);
-        TeachingPreviewButton.IsVisible = TeachingApplyButton.IsVisible = _unconfirmed is null;
-        TeachingPreviewEmpty.IsVisible = TeachingPreviewList.ItemCount == 0;
+        TeachingPreviewButton.IsVisible = _unconfirmed is null;
+        TeachingStage.IsVisible = _batchGrade is not null && _unconfirmed is null;
+        TeachingStageReview.IsVisible = TeachingStage.IsVisible && Subject is { } subject &&
+            TeachingBasket.For(_client, _schoolId) is { Entries.Count: > 0 } batch && batch.Find(_termId, _classId, subject.Id) is null;
+        if (TeachingStageReview.IsVisible) TeachingPreviewButton.IsVisible = false;
+        TeachingStageReview.IsEnabled = TeachingStage.IsEnabled = TeachingPreviewButton.IsEnabled;
+        TeachingStage.Classes.Set("accent", TeachingStage.IsEnabled && !TeachingStageReview.IsVisible);
+        TeachingApplyButton.IsVisible = _unconfirmed is null && _batchGrade is null;
+        if (_batchGrade is not null) TeachingPreviewButton.Classes.Remove("accent");
+        UpdateScope();
         TeachingTargetCount.Text = _unconfirmed is { } pending
             ? $"{pending.Draft.ClassIds.Length} 个班待核对"
             : _preview is { } review ? $"本次预览 {review.Preview.Rows.Length} 个班"
             : Draft() is { } draft ? $"当前选择 {draft.ClassIds.Length} 个班" : "";
+    }
+
+    private void UpdateScope()
+    {
+        bool local = TeachingPreviewList.ItemCount == 0;
+        TeachingPreviewEmpty.IsVisible = local;
+        PreviewColumns.IsVisible = !local && !TeachingPreviewList.Classes.Contains("compact-preview");
+        TeachingPreviewList.IsHitTestVisible = !local;
+        TeachingPreviewList.Focusable = !local;
+        TeachingPhase.Text = _unconfirmed is not null ? "核对保存结果" : _preview is { } current ?
+            current.Preview.CanApply ? "已核对" : "需要处理" : _batchGrade is not null ? "跨班草稿" : "按班办理";
+        if (!local || Subject is not { } subject)
+        {
+            TeachingScopeTitle.Text = "选择授课科目";
+            TeachingScopeList.ItemsSource = null;
+            return;
+        }
+        var rooms = subject.Classes.Where(room => room.Id == _classId ||
+            _action == "ASSIGN" && _choices.TryGetValue(room.Id, out var choice) && choice.IsChecked == true)
+            .OrderByDescending(room => room.Id == _classId).ToArray();
+        TeachingScopeTitle.Text = $"{subject.Name}  ·  已选 {rooms.Length} 个班";
+        string role = AssignmentPosition == "PRIMARY" ? "主讲" : "协同";
+        string change = _action == "REMOVE" ? $"拟移除　{_original}" : Teacher is null ? $"待选教师　{role}"
+            : $"{(_action == "CHANGE" ? "拟改为" : "拟新增")}　{Teacher} · {role}";
+        TeachingScopeList.ItemsSource = rooms.Select(room => new TeachingScopeRow(room.Name,
+            "当前　" + (room.Assignments.Length == 0 ? "暂未安排" : string.Join("、", room.Assignments.Select(a => a.ToString()))),
+            change)).ToArray();
     }
 
     private async void PreviewClicked(object? sender, RoutedEventArgs args)
@@ -309,13 +354,13 @@ public sealed partial class TeachingView : UserControl
             TeachingAfterHeading.Text = "预计提交后";
             ShowRows(preview.Rows.Select(row => TeachingPreviewRow.Planned(row, Teacher?.ToString(), draft)));
             TeachingFeedback.Text = !preview.CanApply ? "本批尚未写入。请核对以下班级，调整选择后重新预览。"
-                : preview.HasChanges ? "请核对逐班变化，然后确认提交。" : "服务器已有相同安排，无需提交。";
+                : preview.HasChanges ? (_batchGrade is null ? "请核对逐班变化，然后确认提交。" : "核对无误后，可加入跨班草稿。") : "服务器已有相同安排，无需提交。";
         });
     }
 
     private async void ApplyClicked(object? sender, RoutedEventArgs args)
     {
-        if (_preview is not { } pending || !pending.Preview.CanApply || !pending.Preview.HasChanges) return;
+        if (_batchGrade is not null || _preview is not { } pending || !pending.Preview.CanApply || !pending.Preview.HasChanges) return;
         await RunAsync(async () =>
         {
             _preview = null;
@@ -390,7 +435,7 @@ public sealed partial class TeachingView : UserControl
             if (_draftChanged && TeachingFeedback.Text != observation)
                 TeachingFeedback.Text = observation + Environment.NewLine + TeachingFeedback.Text;
         }
-        else if (!confirmed && InWorkspace && Subject?.Id == draft.SubjectId) RestoreDraft(draft);
+        else if (!confirmed && Subject?.Id == draft.SubjectId) RestoreDraft(draft);
         ShowRows(observed, observed: true);
     }
 
@@ -434,10 +479,12 @@ public sealed partial class TeachingView : UserControl
         }
         var items = rows.Select(row => row with
         {
-            CanLocatePeer = InWorkspace && row.NeedsAttention && _action == "ASSIGN" && _choices.ContainsKey(row.Row.ClassId)
+            BeforeLabel = TeachingBeforeHeading.Text ?? "",
+            AfterLabel = TeachingAfterHeading.Text ?? "",
+            CanLocatePeer = row.NeedsAttention && _action == "ASSIGN" && _choices.ContainsKey(row.Row.ClassId)
         }).ToArray();
         TeachingPreviewList.ItemsSource = items;
-        TeachingPreviewEmpty.IsVisible = items.Length == 0;
+        UpdateScope();
         if (items.FirstOrDefault(row => row.NeedsAttention) is not { } target) return;
         Dispatcher.UIThread.Post(() =>
         {
@@ -462,26 +509,36 @@ public sealed partial class TeachingView : UserControl
     }
 
     private async void ReadClicked(object? sender, RoutedEventArgs args) =>
-        await RunAsync(() => _unconfirmed is not null ? VerifyAsync() : ReadAsync(_entrySubjectId ?? Subject?.Id, preserveDraft: InWorkspace));
+        await RunAsync(() => _unconfirmed is not null ? VerifyAsync() : ReadAsync(_entrySubjectId ?? Subject?.Id, preserveDraft: true));
+
+    internal bool CanResumeTeaching(SubjectSetupTarget target) =>
+        !_closed && target.ClassId == _classId && (_entrySubjectId is null || target.SubjectId == _entrySubjectId);
 
     private async void SubjectSetupClicked(object? sender, RoutedEventArgs args) => await RunAsync(async () =>
     {
-        await _subjectSetup.OpenAsync(HostWindow, _client, _school, _termId, _classId, [_classId], error => SessionExpired?.Invoke(error));
-        if (!_closed) await ReadAsync(_entrySubjectId);
+        var target = await SubjectSetupFlow.OpenAsync(HostWindow, _client, _school, _termId, _classId, [_classId],
+            error => SessionExpired?.Invoke(error), origin: this);
+        if (_closed) return;
+        await ReadAsync(_entrySubjectId ?? target ?? Subject?.Id, preserveDraft: true);
+        if (_closed || !IsEffectivelyVisible) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_closed || !IsEffectivelyVisible) return;
+            (TeachingSubjectSetupButton.IsVisible ? TeachingSubjectSetupButton :
+                Subject is null ? TeachingSubjectPicker : TeacherChoiceAnchor).Focus(NavigationMethod.Tab);
+        }, DispatcherPriority.Loaded);
     });
 
     private async void NewTeacherClicked(object? sender, RoutedEventArgs args) => await RunAsync(async () =>
     {
         if (Subject is not { } subject) return;
-        var form = new TeacherAccountForm(_client, _school, createLabel: "创建并返回任课")
+        var form = new TeacherAccountEditor(_client, _school, createLabel: "创建并返回任课")
         {
             SessionExpired = error => SessionExpired?.Invoke(error),
             AllocationTermId = _termId,
             AllocationWorkspaceId = _classId
         };
-        _teacherForm = form;
-        try { await form.ShowDialog(HostWindow); }
-        finally { _teacherForm = null; }
+        if (!await HostWindow.ShowTeacherEditorAsync(form, _client, _school)) return;
         if (_closed || form.Receipt is null && !form.AllocationChanged) return;
         string? teacherId = form.Receipt?.Account.Id ?? form.AllocatedAccountId ?? Teacher?.Id;
         string completed = form.Receipt is not null ? "账号已创建" : "邮箱分配已保存";
@@ -547,14 +604,27 @@ public sealed partial class TeachingView : UserControl
 
     private void CloseClicked(object? sender, RoutedEventArgs args) => CloseRequested?.Invoke();
 
+    private string? _feedbackBeforeLeave;
+
+    private void ContinueEditingClicked(object? sender, RoutedEventArgs args)
+    {
+        TeachingDiscard.IsVisible = TeachingKeepDraft.IsVisible = false;
+        TeachingFeedback.Text = _feedbackBeforeLeave;
+        (TeachingStageReview.IsVisible && TeachingStageReview.IsEnabled ? TeachingStageReview :
+            TeachingStage.IsVisible && TeachingStage.IsEnabled ? TeachingStage :
+            TeachingApplyButton.IsEnabled ? TeachingApplyButton : TeachingPreviewButton.IsEnabled
+            ? TeachingPreviewButton : TeachingReadButton).Focus(NavigationMethod.Tab);
+    }
+
     internal bool CanClose()
     {
         if (_submitting) return false;
         if (TeachingTeacherChoiceLayer.IsVisible) CloseTeacherChoice();
-        if (!InWorkspace || !_draftChanged || _unconfirmed is not null) return true;
+        if (!_draftChanged || _unconfirmed is not null) return true;
+        if (!TeachingDiscard.IsVisible) _feedbackBeforeLeave = TeachingFeedback.Text;
         TeachingKeepDraft.IsVisible = Subject is not null;
         TeachingDiscard.IsVisible = true;
-        TeachingFeedback.Text = !TeachingKeepDraft.IsVisible ? "任课草稿尚未保存。可以继续办理，或放弃草稿后返回。"
+        TeachingFeedback.Text = !TeachingKeepDraft.IsVisible ? "任课草稿尚未保存。请继续编辑或放弃草稿。"
             : _entryAccountId is null ? "任课草稿尚未保存。保留后，本次登录可回到原学校的同一学期、班级和科目继续。"
             : "任课草稿尚未保存。保留后，本次登录可从这名教师的原班科入口继续。";
         (TeachingKeepDraft.IsVisible ? TeachingKeepDraft : TeachingDiscard).Focus(NavigationMethod.Tab);
@@ -566,8 +636,6 @@ public sealed partial class TeachingView : UserControl
         if (_closed) return;
         _closed = true;
         _lifetime.Cancel();
-        _teacherForm?.CloseForScopeChange();
-        _subjectSetup.Close();
         _lifetime.Dispose();
     }
 }

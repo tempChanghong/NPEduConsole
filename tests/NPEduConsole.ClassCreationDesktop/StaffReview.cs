@@ -56,7 +56,7 @@ internal static partial class Program
             tasks.ScrollIntoView(task);
             await Until(() => tasks.GetVisualDescendants().OfType<Button>().Any(button => ReferenceEquals(button.Tag, task)), "待办按钮在视口");
             Click(tasks.GetVisualDescendants().OfType<Button>().First(button => ReferenceEquals(button.Tag, task)));
-            var review = await WindowOf<StaffReviewWindow>();
+            var review = await AcademicPageAsync<StaffReviewView>(main);
             var issues = Find<StaffReviewList>(review, "ReviewIssues");
             await Until(() => Read(review, "ReviewScope").Contains("启用中") &&
                 issues.SelectedKey?.Contains(access.FallEightId, StringComparison.Ordinal) == true, "总览按实际班级和教师落到秋季");
@@ -64,7 +64,7 @@ internal static partial class Program
             await Until(() => !review.IsVisible, "返回总览");
             await PressScoped(main, "OpenClassWorkspaceButton");
             await PressScoped(main, "OpenStaffReviewButton");
-            review = await WindowOf<StaffReviewWindow>();
+            review = await AcademicPageAsync<StaffReviewView>(main);
             issues = Find<StaffReviewList>(review, "ReviewIssues");
             var terms = Find<ComboBox>(review, "ReviewTerm");
             await Until(() => terms.Items.OfType<StaffReviewTerm>().Any(term => term.Id == access.SpringId), "可选择春季草稿");
@@ -88,12 +88,12 @@ internal static partial class Program
             await Signal("rules-only");
             await CloseRules(rules);
 
-            review.Width = 840;
-            review.Height = 480;
-            await Until(() => review.ClientSize is {Width: <= 845, Height: <= 485}, "窄窗列表");
+            main.Width = 840;
+            main.Height = 480;
+            await Until(() => main.ClientSize is {Width: <= 845, Height: <= 485}, "窄窗列表");
             rules = await Rules();
-            rules.Width = 840;
-            rules.Height = 480;
+            main.Width = 840;
+            main.Height = 480;
             Find<CheckBox>(rules, "PolicyHomeTeach").IsChecked = false;
             Find<CheckBox>(rules, "PolicyLeaderHome").IsChecked = false;
             await Preview(rules);
@@ -108,8 +108,8 @@ internal static partial class Program
             await CloseRules(rules);
 
             rules = await Rules();
-            rules.Width = 840;
-            rules.Height = 480;
+            main.Width = 840;
+            main.Height = 480;
             Find<CheckBox>(rules, "PolicyHomeTeach").IsChecked = false;
             await Preview(rules);
             await Signal("drop-before-write");
@@ -137,7 +137,7 @@ internal static partial class Program
             subjects.SelectedItem = subjects.Items.OfType<GradePlanLabel>().Single(row => row.Id == access.SubjectId);
             await Capture(review, output, "05-compact-choose-spring-seven");
             await PressScoped(review, "ReviewOpenTeaching");
-            var teaching = await WindowOf<GradeTeachingPlanWindow>();
+            var teaching = await AcademicPageAsync<GradeTeachingPlanView>(main);
             var teacher = Find<ComboBox>(teaching, "PlanTeacher");
             var classes = Find<ListBox>(teaching, "PlanRows");
             await Until(() => teacher.SelectedItem is GradePlanTeacher row && row.Id == access.TeacherId &&
@@ -159,7 +159,7 @@ internal static partial class Program
             issueList.SelectedItem = issueList.Items.OfType<StaffReviewLine>().Single(row => row.Key == formerKey);
             await PressScoped(review, "ReviewOpenDetail");
             await PressScoped(review, "ReviewHandoff");
-            var handoff = await WindowOf<StaffResponsibilitiesWindow>();
+            var handoff = await AcademicPageAsync<StaffResponsibilitiesView>(main);
             var currentRoles = Find<ListBox>(handoff, "StaffCurrentRows");
             await Until(() => currentRoles.SelectedItem is StaffEditorRow original && original.Teacher.Id == access.FormerId &&
                 Read(handoff, "StaffScope").Contains("春季师资核对"), "缺任课提醒按春季八班和原协同教师打开岗位");
@@ -172,11 +172,14 @@ internal static partial class Program
             await PressScoped(handoff, "StaffPrimaryAction");
             await Until(() => Read(handoff, "StaffStatus").Contains("职责已保存"), "只保存春季同班岗位");
             await PressScoped(handoff, "StaffClose");
-            await Until(() => !handoff.IsVisible && issues.IsKeyboardFocusWithin &&
+            await Until(() => !handoff.IsVisible &&
                 !issueList.Items.OfType<StaffReviewLine>().Any(row => row.Key == formerKey) &&
                 issueList.Items.OfType<StaffReviewLine>().Any(row => row.Key ==
                     StaffReviewIssue.IssueKey(classIssue, access.GradeId, access.EightId, access.ReplacementId)),
-                "交接返回后旧提醒消失，新提醒显示并恢复焦点");
+                "交接返回后旧提醒消失，新提醒显示");
+            await Until(() => issues.IsKeyboardFocusWithin && issueList.SelectedItem is StaffReviewLine selected &&
+                issueList.ContainerFromItem(selected) is ListBoxItem { IsKeyboardFocusWithin: true },
+                "交接后滚动到下一条提醒并恢复焦点");
             await Capture(review, output, "08-compact-after-handoff-focus");
             await Signal("handoff-only");
 
@@ -189,7 +192,7 @@ internal static partial class Program
             Check(!Find<Button>(review, "ReviewHandoff").IsEffectivelyVisible, "未明确更正前不开放归档岗位交接");
             await PressScoped(review, "ReviewEditArchive");
             await PressScoped(review, "ReviewHandoff");
-            handoff = await WindowOf<StaffResponsibilitiesWindow>();
+            handoff = await AcademicPageAsync<StaffResponsibilitiesView>(main);
             await Until(() => Read(handoff, "StaffScope").Contains("归档师资核对") &&
                 Find<ListBox>(handoff, "StaffCurrentRows").SelectedItem is StaffEditorRow selected && selected.Teacher.Id == access.FormerId,
                 "明确更正后按归档同名班和账号打开");
@@ -200,18 +203,18 @@ internal static partial class Program
             await PressScoped(review, "ReviewClose");
             await Signal("hold-old-school");
             await PressScoped(main, "OpenStaffReviewButton");
-            var oldSchoolWindow = await WindowOf<StaffReviewWindow>();
+            var oldSchoolWindow = await AcademicPageAsync<StaffReviewView>(main);
             await Signal("await-old-school");
             schools.SelectedItem = schools.Items.OfType<School>().Single(school => school.Id == access.OtherSchoolId);
-            await Until(() => !oldSchoolWindow.IsVisible, "切校关闭旧校核对模态窗口");
+            await Until(() => !oldSchoolWindow.IsVisible, "切校关闭旧校核对页");
             await PressScoped(main, "OpenClassWorkspaceButton");
             await PressScoped(main, "OpenStaffReviewButton");
-            review = await WindowOf<StaffReviewWindow>();
+            review = await AcademicPageAsync<StaffReviewView>(main);
             await Until(() => Read(review, "ReviewScope").Contains(access.OtherSchoolName) &&
                 Read(review, "ReviewScope").Contains("尚未建立学期"), "新校无学期空态和入口");
             await Signal("release-old-school");
             await PressScoped(review, "ReviewRules");
-            rules = await WindowOf<StaffPolicyWindow>();
+            rules = await AcademicPageAsync<StaffPolicyView>(main);
             Check(Read(rules, "PolicyScope").Contains(access.OtherSchoolName) && Read(rules, "PolicyScope").Contains("未选学期"),
                 "迟到结果没有改变规则窗口的学校与学期");
             Find<CheckBox>(rules, "PolicyHomeTeach").IsChecked = false;
@@ -224,14 +227,14 @@ internal static partial class Program
             Console.WriteLine("PASS: Windows staff review, Edge legacy administration, real teacher login and PostgreSQL.");
             Environment.ExitCode = 0;
 
-            async Task<StaffPolicyWindow> Rules()
+            async Task<StaffPolicyView> Rules()
             {
                 await PressScoped(review, "ReviewRules");
-                var window = await WindowOf<StaffPolicyWindow>();
+                var window = await AcademicPageAsync<StaffPolicyView>(main);
                 await Until(() => Read(window, "PolicyScope").Contains("春季师资核对"), "全校规则使用春季预览");
                 return window;
             }
-            async Task CloseRules(StaffPolicyWindow window)
+            async Task CloseRules(StaffPolicyView window)
             {
                 await PressScoped(window, "PolicyBack");
                 await Until(() => !window.IsVisible && Find<Button>(review, "ReviewRules").IsEffectivelyEnabled, "返回师资核对");
@@ -241,23 +244,19 @@ internal static partial class Program
                 using var response = await control.PostAsync("/fixture/staff/" + step, null);
                 if (!response.IsSuccessStatusCode) throw new InvalidOperationException(step + " → " + await response.Content.ReadAsStringAsync());
             }
-            async Task<T> WindowOf<T>() where T : Window
-            {
-                await Until(() => desktop.Windows.OfType<T>().Any(window => window.IsVisible), "打开 " + typeof(T).Name);
-                return desktop.Windows.OfType<T>().Single(window => window.IsVisible);
-            }
         }
         catch (Exception error)
         {
             Console.Error.WriteLine(error);
+            await File.WriteAllTextAsync(Path.Combine(output, "staff-review-failure.txt"), error.ToString());
             if (desktop.Windows.LastOrDefault(window => window.IsVisible) is { } window)
                 await Capture(window, output, "staff-review-failure");
             Environment.ExitCode = 1;
         }
         finally { desktop.Shutdown(Environment.ExitCode); }
 
-        static IEnumerable<string> RuleRows(Window window) => Find<ItemsControl>(window, "PolicyImpactRows").Items.OfType<string>();
-        static async Task Preview(Window window)
+        static IEnumerable<string> RuleRows(Control window) => Find<ItemsControl>(window, "PolicyImpactRows").Items.OfType<string>();
+        static async Task Preview(Control window)
         {
             await PressScoped(window, "PolicyPrimary");
             await Until(() => Find<Button>(window, "PolicyPrimary").Content?.ToString() == "确认保存全校规则", "规则预览已生成");

@@ -1,12 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
              xmlns:core="using:NPEduConsole.Core"
              x:Class="NPEduConsole.App.DesktopOAuthLoginView"
              KeyDown="ViewKeyDown"
              VerticalAlignment="Top">
   <UserControl.Styles>
     <Style Selector="TextBlock.oauth-note">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Caption}" />
       <Setter Property="TextWrapping" Value="Wrap" />
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     </Style>
@@ -14,7 +14,7 @@
       <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
     </Style>
     <Style Selector="TextBlock.oauth-head">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Caption}" />
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>

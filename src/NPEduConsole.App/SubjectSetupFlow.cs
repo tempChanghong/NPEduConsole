@@ -4,56 +4,32 @@ using NPEduConsole.Core;
 
 namespace NPEduConsole.App;
 
-internal sealed class SubjectSetupFlow
+internal static class SubjectSetupFlow
 {
     private static readonly ConditionalWeakTable<ConsoleClient,
         Dictionary<(string School, string Term, string Classroom), UnconfirmedSubjectSetup>> UnconfirmedBySession = new();
 
-    private Window? _active;
-
-    internal async Task OpenAsync(Window owner, ConsoleClient client, School school, string termId, string classId,
-        string[] initiallySelected, Action<ConsoleApiException> expired)
+    internal static async Task<string?> OpenAsync(MainWindow owner, ConsoleClient client, School school, string termId,
+        string classId, string[] initiallySelected, Action<ConsoleApiException> expired, TeachingView? origin = null)
     {
-        if (_active is not null || !owner.IsVisible) return;
-        var unconfirmed = UnconfirmedBySession.GetOrCreateValue(client);
+        if (!owner.IsVisible) return null;
+        var pending = UnconfirmedBySession.GetOrCreateValue(client);
         var scope = (school.Id, termId, classId);
-        var setup = new SubjectSetupWindow(client, school, termId, classId, initiallySelected, unconfirmed.GetValueOrDefault(scope));
-        setup.SessionExpired += expired;
-        Window current = _active = setup;
-        setup.Closed += SetupClosed;
-        owner.Closed += OwnerClosed;
-        try
+        var setup = new SubjectSetupView(client, school, termId, classId, initiallySelected, pending.GetValueOrDefault(scope))
         {
-            await setup.ShowDialog(owner);
-            if (_active != setup || !owner.IsVisible || setup.NextTeaching is not { } next) return;
-            var teaching = new TeachingWindow(client, school, termId, next.ClassId, next.SubjectId);
-            teaching.SessionExpired += expired;
-            current = _active = teaching;
-            await teaching.ShowDialog(owner);
-        }
-        finally
-        {
-            setup.Closed -= SetupClosed;
-            owner.Closed -= OwnerClosed;
-            if (_active == current) _active = null;
-        }
+            SessionExpired = expired,
+            // Record before the page leaves the stack, even on a school switch.
+            RememberPending = request =>
+            {
+                if (request is null) pending.Remove(scope);
+                else pending[scope] = request;
+            }
+        };
+        if (!await setup.ShowInShellAsync(owner) || !owner.IsVisible || setup.NextTeaching is not { } next) return null;
 
-        void SetupClosed(object? sender, EventArgs args)
-        {
-            if (_active != setup) return;
-            if (setup.Pending is { } pending) unconfirmed[scope] = pending;
-            else unconfirmed.Remove(scope);
-            if (setup.NextTeaching is null) _active = null;
-        }
-
-        void OwnerClosed(object? sender, EventArgs args) => Close();
-    }
-
-    internal void Close()
-    {
-        var active = _active;
-        _active = null;
-        if (active is SubjectSetupWindow setup) setup.CloseForScopeChange();
-        if (active is TeachingWindow teaching) teaching.CloseForScopeChange();
+        // An empty teaching page can resume its own class without stacking a second editor.
+        if (origin is not null && origin.CanResumeTeaching(next)) return next.SubjectId;
+        await owner.ShowTeachingPageAsync(client, school, termId, next.ClassId, next.SubjectId);
+        return null;
     }
 }

@@ -54,6 +54,7 @@ public sealed partial class TeachingView
 
     internal static void ForgetSchool(ConsoleClient client, School school)
     {
+        TeachingBasket.Forget(client, school.Id);
         if (PausedDrafts.TryGetValue(client, out var drafts))
             foreach (var key in drafts.Keys.Where(key => key.School == school.Id).ToArray()) drafts.Remove(key);
         if (PendingBySession.TryGetValue(client, out var pending))
@@ -62,6 +63,7 @@ public sealed partial class TeachingView
 
     internal static void EndSession(ConsoleClient client)
     {
+        TeachingBasket.Forget(client);
         PausedDrafts.Remove(client);
         PendingBySession.Remove(client);
     }

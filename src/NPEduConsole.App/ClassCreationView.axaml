@@ -1,0 +1,266 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.ClassCreationView">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.creation-error">
+      <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+    </Style>
+    <Style Selector="TextBox.batch-cell">
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="7,3" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+    </Style>
+    <Style Selector="Border.batch-table">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.batch-row">
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="Border.batch-row.has-issue">
+      <Setter Property="Background" Value="{DynamicResource ErrorTintBrush}" />
+    </Style>
+    <Style Selector="Border.batch-feedback">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    </Style>
+    <Style Selector="Border.batch-feedback.has-issue">
+      <Setter Property="Background" Value="{DynamicResource ErrorTintBrush}" />
+    </Style>
+    <Style Selector="ListBox.batch-receipt ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+    </Style>
+    <Style Selector="Button.batch-link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentStrongBrush}" />
+      <Setter Property="MinHeight" Value="27" />
+      <Setter Property="Padding" Value="8,3" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="*,Auto" Background="{DynamicResource CanvasBrush}">
+    <Grid x:Name="StandardCreationBody" RowDefinitions="Auto,*,Auto">
+      <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="2">
+            <TextBlock x:Name="CreationHeading" Text="新建行政班" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
+            <WrapPanel ItemSpacing="7">
+              <TextBlock x:Name="CreationSchool" Classes="muted"/>
+              <TextBlock Text="·" Classes="muted"/>
+              <TextBlock x:Name="CreationTerm" Classes="muted" TextWrapping="Wrap"/>
+            </WrapPanel>
+          </StackPanel>
+          <Button x:Name="ReloadCreationContext" IsVisible="{Binding !#CreationExit.IsVisible}" Grid.Column="1" Content="刷新学期与年级" Classes="action" Click="ReloadClicked" VerticalAlignment="Center"/>
+        </Grid>
+      </Border>
+      <ScrollViewer Grid.Row="1" IsEnabled="{Binding !#CreationExit.IsVisible}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Border Margin="16,12" Classes="card" Padding="16,13" MaxWidth="790" VerticalAlignment="Top">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding #OpenGradeCreationButton.IsVisible}">
+              <TextBlock Text="所属年级" Classes="label" VerticalAlignment="Center"/>
+              <Button x:Name="OpenGradeCreationButton" Grid.Column="1" Classes="batch-link" Content="新建年级" Click="OpenGradeCreationClicked" IsEnabled="False"/>
+            </Grid>
+            <StackPanel x:Name="CreationFields" Spacing="13" IsEnabled="False">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                <ComboBox x:Name="CreationGrade" PlaceholderText="选择年级" HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="所属年级" SelectionChanged="FieldsChanged"/>
+                <Button x:Name="OpenGradeRenameButton" Grid.Column="1" Content="修改名称" Classes="action"
+                        Click="OpenGradeRenameClicked" IsEnabled="False" AutomationProperties.Name="修改年级名称"/>
+                <Button x:Name="OpenClassBatchButton" Grid.Column="2" Content="批量开班" Classes="action"
+                        Click="OpenClassBatchClicked" IsEnabled="False" AutomationProperties.Name="按年级批量开班"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="班级名称" Classes="label"/>
+                  <TextBox x:Name="CreationName" PlaceholderText="如高二（1）班" AutomationProperties.Name="班级名称" TextChanged="FieldsChanged"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="班级代码" Classes="label"/>
+                  <TextBox x:Name="CreationCode" PlaceholderText="如 G2-C01" AutomationProperties.Name="班级代码"
+                           TextChanged="FieldsChanged" LostFocus="NormalizeCode"/>
+                </StackPanel>
+              </Grid>
+              <TextBlock Text="代码为 2–64 位，以英文字母或数字开头，可包含点、下划线和连字符。保存时自动转为大写。" Classes="muted" TextWrapping="Wrap"/>
+              <CheckBox x:Name="CreationStudentSelectable" Content="允许学生自行选择此行政班" IsChecked="True"/>
+            </StackPanel>
+            <StackPanel x:Name="GradeCreationFields" Spacing="12" IsVisible="False">
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                <StackPanel Spacing="4">
+                  <TextBlock Text="年级名称" Classes="label"/>
+                  <TextBox x:Name="NewGradeName" PlaceholderText="如高一" AutomationProperties.Name="年级名称" TextChanged="GradeFieldsChanged"/>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="4">
+                  <TextBlock Text="年级代码" Classes="label"/>
+                  <TextBox x:Name="NewGradeCode" PlaceholderText="如 G1" AutomationProperties.Name="年级代码" TextChanged="GradeFieldsChanged"/>
+                </StackPanel>
+              </Grid>
+              <TextBlock Text="代码为 2–64 位，以英文字母或数字开头，可包含点、下划线和连字符。" Classes="muted" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel x:Name="GradeRenameFields" Spacing="9" IsVisible="False">
+              <TextBlock x:Name="GradeRenameTarget" Classes="muted" TextWrapping="Wrap"/>
+              <TextBlock Text="新年级名称" Classes="label"/>
+              <TextBox x:Name="RenameGradeName" PlaceholderText="输入新的年级名称" AutomationProperties.Name="新年级名称" TextChanged="GradeRenameFieldsChanged"/>
+              <TextBlock x:Name="GradeRenameServerName" Classes="muted" TextWrapping="Wrap" IsVisible="False" AutomationProperties.LiveSetting="Polite"/>
+              <TextBlock Text="年级代码、班级代码和学生名单保持不变。" Classes="muted" TextWrapping="Wrap"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+      <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" IsVisible="{Binding !#CreationExit.IsVisible}"
+              BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,8">
+        <StackPanel Spacing="6">
+          <TextBlock x:Name="CreationFeedback" Classes="muted" IsVisible="False" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Button x:Name="CloseClassCreationButton" Content="返回" Classes="action" Click="CloseClicked"/>
+              <Button x:Name="BackFromGradeCreationButton" Content="返回建班" Classes="action" Click="BackFromGradeCreationClicked"/>
+              <Button x:Name="CancelGradeRenameButton" Content="返回建班" Classes="action" Click="CancelGradeRenameClicked"/>
+            </StackPanel>
+            <WrapPanel Grid.Column="1" HorizontalAlignment="Right" ItemSpacing="6" LineSpacing="4">
+              <Button x:Name="SubmitClassCreationButton" Content="创建并录入名单" Classes="action accent" Click="SubmitClicked" IsEnabled="False"/>
+              <Button x:Name="SubmitGradeCreationButton" Content="创建年级" Classes="action accent" Click="SubmitGradeClicked" IsVisible="{Binding #GradeCreationFields.IsVisible}"/>
+              <Button x:Name="CheckGradeRenameButton" Content="只读核对" Classes="action" IsVisible="False" Click="CheckGradeRenameClicked"/>
+              <Button x:Name="SubmitGradeRenameButton" Content="保存名称" Classes="action accent" Click="SubmitGradeRenameClicked" IsVisible="{Binding #GradeRenameFields.IsVisible}"/>
+            </WrapPanel>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Grid>
+    <Grid x:Name="BatchFields" IsEnabled="{Binding !#CreationExit.IsVisible}" IsVisible="False" RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
+      <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,8">
+        <StackPanel Spacing="3">
+          <TextBlock Text="按年级批量开班" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold" />
+          <TextBlock x:Name="BatchTarget" Classes="muted" MaxLines="1" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Border>
+      <Grid Grid.Row="1" Margin="16,8" RowDefinitions="Auto,*" RowSpacing="8">
+        <Border x:Name="BatchFeedbackPanel" Classes="batch-feedback" CornerRadius="8" Padding="10,6"
+                IsVisible="False">
+          <TextBlock x:Name="BatchFeedback" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        </Border>
+        <Grid x:Name="BatchDraftPane" Grid.Row="1" RowDefinitions="Auto,Auto,*" RowSpacing="7">
+          <Grid ColumnDefinitions="76,76,*,*" ColumnSpacing="10">
+            <StackPanel Spacing="4">
+              <TextBlock Text="起始编号" Classes="label" />
+              <TextBox x:Name="BatchStartNumber" Classes="batch-cell" AutomationProperties.Name="起始编号" TextChanged="BatchInputChanged" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="结束编号" Classes="label" />
+              <TextBox x:Name="BatchEndNumber" Classes="batch-cell" AutomationProperties.Name="结束编号" TextChanged="BatchInputChanged" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+              <TextBlock Text="班级名称前缀" Classes="label" />
+              <TextBox x:Name="BatchNamePrefix" Classes="batch-cell" AutomationProperties.Name="班级名称前缀" TextChanged="BatchInputChanged" />
+            </StackPanel>
+            <StackPanel Grid.Column="3" Spacing="4">
+              <TextBlock Text="班级代码前缀" Classes="label" />
+              <TextBox x:Name="BatchCodePrefix" Classes="batch-cell" AutomationProperties.Name="班级代码前缀" TextChanged="BatchInputChanged" />
+            </StackPanel>
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock x:Name="BatchSummary" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"
+                       Text="输入起止编号和前缀生成预览，一批最多 100 个班。" AutomationProperties.LiveSetting="Polite" />
+            <Button x:Name="BatchLocateIssueButton" Grid.Column="1" Classes="batch-link" Content="定位首个问题"
+                    IsVisible="False" Click="BatchLocateIssueClicked" />
+          </Grid>
+          <Border Grid.Row="2" Classes="batch-table">
+            <Grid RowDefinitions="Auto,*">
+              <Border Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1"
+                      Padding="11,8,28,8">
+                <Grid x:Name="BatchColumnLabels" ColumnDefinitions="36,1.1*,1.4*,104" ColumnSpacing="10">
+                  <TextBlock Text="序号" Classes="label" />
+                  <TextBlock Grid.Column="1" Text="班级代码" Classes="label" />
+                  <TextBlock Grid.Column="2" Text="班级名称" Classes="label" />
+                  <TextBlock Grid.Column="3" Text="允许学生自选" Classes="label" />
+                </Grid>
+              </Border>
+              <ScrollViewer x:Name="BatchRowScroll" Grid.Row="1" VerticalScrollBarVisibility="Visible"
+                            AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl x:Name="BatchRows">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:BatchDraftRow">
+                      <Border Classes="batch-row" Classes.has-issue="{Binding HasError}" Padding="11,4">
+                        <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="36,1.1*,1.4*,104" ColumnSpacing="10">
+                          <TextBlock Text="{Binding Position}" Classes="muted" VerticalAlignment="Center" />
+                          <TextBox Grid.Column="1" Classes="batch-cell" Text="{Binding Code, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                   AutomationProperties.Name="班级代码" AutomationProperties.AutomationId="{Binding CodeId}" />
+                          <TextBox Grid.Column="2" Classes="batch-cell" Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                   AutomationProperties.Name="班级名称" AutomationProperties.AutomationId="{Binding NameId}" />
+                          <CheckBox Grid.Column="3" MinHeight="0" IsChecked="{Binding IsStudentSelectable, Mode=TwoWay}"
+                                    AutomationProperties.Name="允许学生自选" AutomationProperties.AutomationId="{Binding StudentSelectableId}" />
+                          <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,3,0,2" Text="{Binding Error}"
+                                     Classes="creation-error" TextWrapping="Wrap" IsVisible="{Binding HasError}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+              <TextBlock x:Name="BatchEmpty" Grid.Row="1" Text="生成预览后，可在表内逐行编辑代码、名称和学生自选设置。"
+                         Classes="muted" Margin="12" IsHitTestVisible="False" />
+            </Grid>
+          </Border>
+        </Grid>
+        <Grid x:Name="BatchResultPane" Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="8" IsVisible="False">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+            <TextBlock x:Name="BatchResultSummary" Classes="label" FontSize="{x:Static local:ConsoleType.Emphasis}"/>
+            <SelectableTextBlock Grid.Column="1" x:Name="BatchReceiptId" FontSize="{x:Static local:ConsoleType.Caption}" Foreground="{DynamicResource MutedBrush}"
+                                 HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap"/>
+          </Grid>
+          <Border Grid.Row="1" Classes="batch-table">
+            <Grid RowDefinitions="Auto,*">
+              <Border Background="{DynamicResource AccentSoftBrush}" Padding="12,8,28,8">
+                <Grid ColumnDefinitions="180,*,105" ColumnSpacing="10">
+                  <TextBlock Text="班级代码" Classes="label" />
+                  <TextBlock Grid.Column="1" Text="已创建班级" Classes="label" />
+                  <TextBlock Grid.Column="2" Text="允许学生自选" Classes="label" />
+                </Grid>
+              </Border>
+              <ListBox x:Name="BatchResults" Grid.Row="1" Background="Transparent" Classes="batch-receipt"
+                       SelectionChanged="BatchResultSelectionChanged" AutomationProperties.Name="服务器回执中的班级">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:BatchResultItem">
+                    <Grid ColumnDefinitions="180,*,105" ColumnSpacing="10" Margin="5,4">
+                      <TextBlock Text="{Binding Class.Code}" Classes="muted" TextWrapping="Wrap" />
+                      <TextBlock Grid.Column="1" Text="{Binding Class.Name}" TextWrapping="Wrap" />
+                      <TextBlock Grid.Column="2" Text="{Binding StudentChoiceText}" Classes="muted" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+          </Border>
+        </Grid>
+      </Grid>
+      <Border x:Name="BatchWorkspaceActions" IsVisible="{Binding !#CreationExit.IsVisible}" Grid.Row="2" Background="{DynamicResource SurfaceBrush}"
+              BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="20,8">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+          <WrapPanel ItemSpacing="7" LineSpacing="4">
+            <Button x:Name="BatchCancelButton" Content="返回建班" Classes="action" Click="BatchCancelClicked" />
+            <Button x:Name="BatchCloseButton" Content="关闭" Classes="action" Click="CloseClicked" />
+            <Button x:Name="ReloadBatchContextButton" Content="刷新学期" Classes="action" Click="ReloadClicked" IsVisible="False" />
+          </WrapPanel>
+          <WrapPanel Grid.Column="1" HorizontalAlignment="Right" ItemSpacing="7" LineSpacing="4">
+            <Button x:Name="BatchPreviewButton" Content="生成预览" Classes="action" Click="BatchPreviewClicked" />
+            <Button x:Name="BatchValidateButton" Content="核对" Classes="action" IsEnabled="False" Click="BatchValidateClicked" />
+            <Button x:Name="BatchSubmitButton" Content="保存开班" Classes="action accent" IsEnabled="False" Click="BatchSubmitClicked" />
+            <Button x:Name="BatchVerifyReceiptButton" Content="核对结果" Classes="action accent" IsVisible="False" Click="BatchVerifyReceiptClicked" />
+            <Button x:Name="BatchOpenSubjectSetupButton" Content="配置授课科目" Classes="action" IsVisible="False" IsEnabled="False"
+                    Click="BatchOpenSubjectSetupClicked" />
+            <Button x:Name="BatchOpenRosterButton" Content="录入学生名单" Classes="action accent" IsVisible="False" IsEnabled="False"
+                    Click="BatchOpenRosterClicked" />
+          </WrapPanel>
+        </Grid>
+      </Border>
+    </Grid>
+    <Border Grid.Row="1" x:Name="CreationExit" IsVisible="False" Background="{DynamicResource SurfaceBrush}" Padding="16,10">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock x:Name="CreationExitText" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+        <Button x:Name="CreationKeep" Grid.Column="1" Classes="action accent" Content="继续编辑" Click="KeepClicked"/>
+        <Button x:Name="CreationDiscard" Grid.Column="2" Classes="action" Content="放弃并返回" Click="DiscardClicked"/>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

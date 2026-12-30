@@ -10,14 +10,16 @@ public sealed record TermTeachingSubjectLine(string Id, string Name, string Deta
 public sealed partial class GradeTeachingPlanView
 {
     private CancellationTokenSource? _staffRead;
-    private StaffResponsibilitiesWindow? _staffEditor;
-    private StaffReviewWindow? _staffReview;
-    private ClassSubjectRulesWindow? _classRulesEditor;
+    private StaffResponsibilitiesView? _staffEditor;
+    private StaffReviewView? _staffReview;
+    private bool _openingClassRules;
     internal Func<string, string, string?, Task<(bool Returned, bool Changed)>>? OpenClassRules { get; init; }
     private sealed record LinkedClassRule(string ClassId, string SubjectId, string Action);
     private LinkedClassRule? _linkedClassRule;
     private sealed record LinkedTeacher(string? GradeId, string? SubjectId, string? ClassId, string? GroupId, string AccountId);
     private LinkedTeacher? _linkedTeacher;
+    private bool _historyEditingStarted, _historyMatched;
+    private bool ViewingHistory => FromArchiveDirectory && !_historyEditingStarted;
     private bool _openedFromStaffReview;
     private StaffSnapshot? _gradeStaff, _classStaff;
     private string? _staffReadError;
@@ -88,7 +90,7 @@ public sealed partial class GradeTeachingPlanView
     private void TermPlanTabChanged(object? sender, SelectionChangedEventArgs args)
     {
         if (_closed || args.Source != PlanTabs) return;
-        if (_inWorkspace && PlanTabs.SelectedItem is { } selected && selected != PlanReviewTab) _workspaceEditTab = selected;
+        if (PlanTabs.SelectedItem is { } selected && selected != PlanReviewTab) _workspaceEditTab = selected;
         if (_specifiedTermId is null) return;
         UpdateReviewLayout();
         if (PlanTabs.SelectedItem == PlanStaffTab) _ = ReadRolesAsync();
@@ -174,11 +176,12 @@ public sealed partial class GradeTeachingPlanView
 
     private async void OpenPlanStaffReviewClicked(object? sender, RoutedEventArgs args)
     {
-        if (_staffReview is not null || _catalog?.Term is not { } term || HasDraft || Pending is not null) return;
-        var window = new StaffReviewWindow(_client, _school, term.Id, grade: _gradeId, classroom: StaffClassId)
+        if (!IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not MainWindow shell ||
+            _staffReview is not null || _catalog?.Term is not { } term || HasDraft || Pending is not null) return;
+        var window = new StaffReviewView(_client, _school, term.Id, grade: _gradeId, classroom: StaffClassId)
         { SessionExpired = SessionExpired };
         _staffReview = window;
-        try { await window.ShowDialog(OwnerWindow); }
+        try { if (!await window.ShowInShellAsync(shell)) return; }
         finally { _staffReview = null; }
         if (_closed) return;
         WorkspaceChanged |= window.WorkspaceChanged;
@@ -189,7 +192,7 @@ public sealed partial class GradeTeachingPlanView
     private void OpenLinkedTeacher()
     {
         if (_linkedTeacher is not { } target || _catalog is not { } catalog || HasDraft || Pending is not null) return;
-        _linkedTeacher = null;
+        if (!ViewingHistory) _linkedTeacher = null;
         var teacher = catalog.Teachers.FirstOrDefault(row => row.Id == target.AccountId);
         var room = target.ClassId is { } classId ? catalog.Classes.FirstOrDefault(row => row.Id == classId) : null;
         var group = target.GroupId is { } groupId ? catalog.Groups.FirstOrDefault(row => row.Id == groupId) : null;
@@ -197,25 +200,42 @@ public sealed partial class GradeTeachingPlanView
             (room is null || !room.Rules.Any(row => row.SubjectId == target.SubjectId && row.Mode == "ADMIN_CLASS")) &&
             (group is not { IsActive: true } || group.SubjectId != target.SubjectId))
         {
-            Notice("原教师、教学空间或科目已变化。请返回师资核对并重新选择。", true);
+            Notice("原教师、教学空间或科目已变化。请返回并重新选择。", true);
             return;
         }
         if (room is not null && target.SubjectId is { } subject) FocusKey(RowKey(room.Id, subject));
         PlanTeachingTarget.SelectedItem = PlanTeachingTarget.Items.OfType<Option>().FirstOrDefault(row => row.Id == (group?.Id ?? ""));
         PlanTeacher.SelectedItem = teacher;
         PlanTabs.SelectedIndex = 2;
-        Notice($"正在为 {teacher} 核对任课。请选择主讲或协同，加入方案后预览保存。");
-        Focus(catalog.Term?.Status == "ARCHIVED" ? PlanEditArchive : PlanTeacherRole);
+        if (FromArchiveDirectory)
+        {
+            var match = PlanTeachingExisting.Items.OfType<GradePlanAssignment>()
+                .FirstOrDefault(row => row.AccountId == teacher.Id && row.SubjectId == target.SubjectId);
+            PlanTeachingExisting.SelectedItem = match;
+            if (match is null)
+            {
+                Notice("原任课记录已变化，请返回教师分配刷新。", true);
+                return;
+            }
+            _historyMatched = true;
+            PlanHistoryTeacher.Text = teacher.ToString();
+            PlanHistorySpace.Text = $"{(PlanGrade.SelectedItem as GradePlanLabel)?.Name} · {room?.Name ?? group?.Name}（{room?.Code ?? group?.Code}）";
+            PlanHistoryRole.Text = $"{(PlanSubject.SelectedItem as GradePlanLabel)?.Name} · {(match.Position == "PRIMARY" ? "主讲" : "协同")}";
+            Notice(null);
+        }
+        else Notice($"正在为 {teacher} 核对任课。请选择主讲或协同，加入方案后预览保存。");
+        Focus(ViewingHistory ? PlanBack : catalog.Term?.Status == "ARCHIVED" ? PlanEditArchive : PlanTeacherRole);
     }
 
     private async Task OpenStaffAsync(StaffSnapshot? snapshot, Button source)
     {
-        if (_staffEditor is not null || !source.IsEnabled || snapshot is null || _catalog is not { Term: { } term } catalog) return;
-        var editor = new StaffResponsibilitiesWindow(_client, _school, term.Id, snapshot.Kind, snapshot.TargetId,
+        if (!IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not MainWindow shell ||
+            _staffEditor is not null || !source.IsEnabled || snapshot is null || _catalog is not { Term: { } term } catalog) return;
+        var editor = new StaffResponsibilitiesView(_client, _school, term.Id, snapshot.Kind, snapshot.TargetId,
             null, term, catalog.ActiveTerm, catalog.ScopeVersion) { SessionExpired = SessionExpired };
         _staffEditor = editor;
         Render();
-        try { await editor.ShowDialog(OwnerWindow); }
+        try { if (!await editor.ShowInShellAsync(shell)) return; }
         finally { _staffEditor = null; }
         if (_closed) return;
         WorkspaceChanged |= editor.RolesChanged;
@@ -225,7 +245,13 @@ public sealed partial class GradeTeachingPlanView
 
     private void EditArchiveClicked(object? sender, RoutedEventArgs args)
     {
-        if (_catalog?.Term?.Status != "ARCHIVED") return;
+        if (_catalog?.Term?.Status != "ARCHIVED" || _scopeLost || _busy) return;
+        if (ViewingHistory)
+        {
+            if (!_historyMatched) return;
+            _historyEditingStarted = true;
+            _linkedTeacher = null;
+        }
         _archiveEditable = true;
         Notice("正在更正归档学期的安排。每次保存前会核对所选学期、对象与已有关系。");
         Render();
@@ -238,8 +264,8 @@ public sealed partial class GradeTeachingPlanView
         PlanOpenSubjectFromClass.IsEnabled = !_busy && !_scopeLost && !HasDraft && Pending is null &&
             SummaryClass is not null && PlanClassSubjects.SelectedItem is TermTeachingSubjectLine;
         PlanEditClassRules.IsEnabled = !_busy && !_scopeLost && !HasDraft && Pending is null &&
-            !_fromClassRules && _classRulesEditor is null && SummaryClass is not null && _catalog?.Term is not null;
-        PlanEditClassRules.IsVisible = !_fromClassRules;
+            !_fromClassRules && !_openingClassRules && SummaryClass is not null && _catalog?.Term is not null;
+        PlanEditClassRules.IsVisible = !_fromClassRules && OpenClassRules is not null;
         PlanOpenGradeStaff.IsEnabled = editable && _staffEditor is null && _staffReadError is null && _gradeStaff is not null;
         PlanOpenClassStaff.IsEnabled = editable && _staffEditor is null && _staffReadError is null && _classStaff is not null;
         PlanOpenStaffReview.IsVisible = !_openedFromStaffReview;
@@ -252,26 +278,19 @@ public sealed partial class GradeTeachingPlanView
 
     private async void EditClassRulesClicked(object? sender, RoutedEventArgs args)
     {
-        if (!PlanEditClassRules.IsEnabled || SummaryClass is not { } room || _catalog?.Term is not { } term) return;
+        if (_closed || _openingClassRules || !PlanEditClassRules.IsEffectivelyVisible || !PlanEditClassRules.IsEnabled ||
+            OpenClassRules is not { } open || SummaryClass is not { } room || _catalog?.Term is not { } term) return;
         var subject = (PlanClassSubjects.SelectedItem as TermTeachingSubjectLine)?.Id;
         var scroll = PlanClassSubjects.Scroll as ScrollViewer;
         var offset = scroll?.Offset;
-        if (OpenClassRules is { } open)
+        _openingClassRules = true;
+        try
         {
             var (returned, changed) = await open(term.Id, room.Id, subject);
             if (!returned || _closed) return;
             WorkspaceChanged |= changed;
         }
-        else
-        {
-            var window = new ClassSubjectRulesWindow(_client, _school, term.Id, room.Id, subject) { AccessChanged = SessionExpired };
-            _classRulesEditor = window;
-            Render();
-            try { await window.ShowDialog(OwnerWindow); }
-            finally { _classRulesEditor = null; }
-            WorkspaceChanged |= window.WorkspaceChanged;
-        }
-        if (_closed) return;
+        finally { _openingClassRules = false; }
         await RunAsync(LoadAsync);
         Dispatcher.UIThread.Post(() =>
         {
@@ -365,7 +384,7 @@ public sealed partial class GradeTeachingPlanView
         }
         foreach (string key in _changedKeys.Concat(preview.Issues.Select(issue => issue.Key)).Distinct().Except(lines.Select(row => row.Key)))
             lines.Add(new(key, TargetName(key), "原预览", "请重新核对", Issue(key)));
-        bool compactWorkspace = _inWorkspace && _compact;
+        bool compactWorkspace = _compact;
         if (compactWorkspace)
             lines = lines.OrderByDescending(line => line.Key == focusKey).ThenByDescending(line => line.HasIssue).ToList();
         PlanScopedReview.SetRows(lines, focusKey ?? PlanScopedReview.SelectedKey);
@@ -392,12 +411,7 @@ public sealed partial class GradeTeachingPlanView
         }
     }
 
-    private void UpdateReviewActions()
-    {
-        bool simpleTeachingPreview = _preview is { CanApply: true } preview && preview.TeacherChanges.Length > 0 &&
-            preview.Notices.Length == 0 && _changedKeys.Count == 0 && _rules.Count == 0 && _groups.Count == 0;
-        PlanReviewActions.IsVisible = !_compact || !_inWorkspace && !simpleTeachingPreview;
-    }
+    private void UpdateReviewActions() => PlanReviewActions.IsVisible = !_compact;
 
     private static string DescribeTeachers(IEnumerable<GradePlanTeacherChange> changes, bool after) =>
         string.Join("\n", changes.Select(change => $"{change.TeacherName}" +

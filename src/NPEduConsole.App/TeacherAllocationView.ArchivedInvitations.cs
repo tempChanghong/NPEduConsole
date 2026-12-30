@@ -10,46 +10,25 @@ namespace NPEduConsole.App;
 
 public sealed partial class TeacherAllocationView
 {
-    private Window? _archiveInvitationConfirmation;
-
-    private async Task ConfirmArchivedRevocationAsync(TeacherAllocationCatalog catalog, AllocationWorkspace room, AllocationInvitation invite)
+    private void ConfirmArchivedRevocation(TeacherAllocationCatalog catalog, AllocationWorkspace room,
+        AllocationInvitation invite, Button origin)
     {
-        if (!CanEdit || _archiveInvitationConfirmation is not null || !ReferenceEquals(_catalog, catalog) || Term is not { } term) return;
-        var cancel = new Button {Content = "取消", Classes = {"action"}};
-        var revoke = new Button {Content = "确认撤回这条邀请", Classes = {"action", "accent"}};
-        AutomationProperties.SetAutomationId(revoke, "ConfirmArchivedInvitationRevocation");
-        var confirmation = new Window
+        if (_closed || !CanEdit || _inline is not null || !ReferenceEquals(_catalog, catalog) ||
+            Term is not { Status: "ARCHIVED" } term || !_archivedCorrection) return;
+        OpenInline(origin, "撤回归档邀请", $"{_school.Name} · {term.Name}（已归档）", "确认撤回这条邀请", async () =>
         {
-            Title = "撤回归档邀请", Width = 470, SizeToContent = SizeToContent.Height, CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
-            {
-                Margin = new Thickness(18), Spacing = 10,
-                Children =
-                {
-                    new TextBlock {Text = $"{_school.Name} · {term.Name}（已归档）", Classes = {"label"}, TextWrapping = Avalonia.Media.TextWrapping.Wrap},
-                    Description($"{room.Name}（{room.Code}）\n邮箱：{invite.NormalizedEmail}\n角色：{RoleLabel(invite.Role)}"),
-                    Description("仅撤回所选待认领邀请。其他邀请、已有直接成员、任课和职责继续有效。"),
-                    new StackPanel {Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8,
-                        Children = {cancel, revoke}}
-                }
-            }
-        };
-        cancel.Click += (_, _) => confirmation.Close(false);
-        revoke.Click += (_, _) => confirmation.Close(true);
-        confirmation.Opened += (_, _) => cancel.Focus();
-        confirmation.KeyDown += (_, args) =>
-        {
-            if (args.Key != Key.Escape) return;
-            args.Handled = true;
-            confirmation.Close(false);
-        };
-        _archiveInvitationConfirmation = confirmation;
-        bool approved;
-        try { approved = await confirmation.ShowDialog<bool>(HostWindow); }
-        finally { _archiveInvitationConfirmation = null; }
-        if (!approved || _closed || !ReferenceEquals(_catalog, catalog)) return;
+            if (_closed || !CanEdit || !ReferenceEquals(_catalog, catalog) || Term != term ||
+                !catalog.CanRevokeArchivedInvitations || invite.WorkspaceId != room.Id || invite.ClaimedAt is not null) return;
+            DismissInline(restoreFocus: false);
+            await RevokeArchivedAsync(catalog, room, invite);
+        });
+        AutomationProperties.SetAutomationId(AllocationInlineApply, "ConfirmArchivedInvitationRevocation");
+        AllocationInlineFields.Children.Add(Description($"{room.Name}（{room.Code}）\n邮箱　{invite.NormalizedEmail}\n角色　{RoleLabel(invite.Role)}"));
+        AllocationInlineFields.Children.Add(Description("只撤回这条待认领邀请。已有成员、其他邀请、任课和职责保持不变。"));
+    }
 
+    private async Task RevokeArchivedAsync(TeacherAllocationCatalog catalog, AllocationWorkspace room, AllocationInvitation invite)
+    {
         await RunAsync(async () =>
         {
             bool confirmed = false;

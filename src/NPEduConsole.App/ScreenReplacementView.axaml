@@ -1,10 +1,10 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
              x:Class="NPEduConsole.App.ScreenReplacementView">
   <Border Classes="card" Padding="20">
     <StackPanel Spacing="12">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <StackPanel Spacing="4">
-          <TextBlock Text="大屏换机审核" FontSize="18" FontWeight="SemiBold" />
+          <TextBlock Text="大屏换机审核" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold" />
           <TextBlock x:Name="ReplacementScope" Classes="muted" TextWrapping="Wrap" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">

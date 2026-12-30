@@ -114,11 +114,16 @@ internal static partial class Program
         async Task CheckDirectionAsync(string classId, bool monitoring)
         {
             string kind = monitoring ? "监测策略" : "自习排期";
-            var workspace = new SchoolStudyWindow(client, school, classId);
-            workspace.Show();
-            SchoolStudyEditWindow? Child() => typeof(SchoolStudyWindow).GetField("_child", BindingFlags.Instance | BindingFlags.NonPublic)!
-                .GetValue(workspace) as SchoolStudyEditWindow;
-            async Task<SchoolStudyEditWindow> OpenAsync(bool editMonitoring)
+            var workspace = new SchoolStudyView(client, school, classId);
+            var shell = new MainWindow();
+            Find<Grid>(shell, "LoginShell").IsVisible = false;
+            Find<Grid>(shell, "Workspace").IsVisible = true;
+            shell.Show();
+            var page = (Task<bool>)typeof(MainWindow).GetMethod("PushAcademicPage", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(shell, [workspace, (Func<bool>)(() => true), (Action)workspace.End])!;
+            SchoolStudyEditView? Child() => typeof(SchoolStudyView).GetField("_child", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(workspace) as SchoolStudyEditView;
+            async Task<SchoolStudyEditView> OpenAsync(bool editMonitoring)
             {
                 var entry = Find<Button>(workspace, editMonitoring ? "StudyClassMonitoring" : "StudyEditClassButton");
                 await AwaitAsync(() => entry.IsEnabled, "the school workspace did not load the class");
@@ -168,11 +173,15 @@ internal static partial class Program
             Check(!Find<Button>(reopenedOther, "StudyReadSave").IsVisible && !reopenedOther.Published,
                 "confirmed original releases the common write gate without labeling the other workflow as saved");
             reopenedOther.Close();
-            workspace.Close();
+            await AwaitAsync(() => Child() is null, "other editor returned to the calendar");
+            typeof(MainWindow).GetMethod("ReturnFromAcademicPage", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .Invoke(shell, [workspace]);
+            Check(await page.WaitAsync(token), "the calendar closed through the single-window stack");
+            shell.Close();
             Console.WriteLine("PASS C03: " + kind + " retains the original ID and can be confirmed only by the matching editor.");
         }
 
-        static string Status(Window window) => Find<TextBlock>(window, "StudyEditStatus").Text ?? "";
+        static string Status(Control window) => Find<TextBlock>(window, "StudyEditStatus").Text ?? "";
 
         async Task<SchoolStudyReview> ReadReviewAsync(HttpContext context, bool saved)
         {

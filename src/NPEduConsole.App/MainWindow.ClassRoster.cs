@@ -23,7 +23,10 @@ public sealed partial class MainWindow
             _classroom != room || room.TermId is null) return false;
         var page = _page;
         var offset = ClassWorkspaceScroll.Offset;
-        var view = _classRosterView = new ClassRosterView(client, school, room);
+        var view = _classRosterView = new ClassRosterView(client, school, room)
+        {
+            ReturnLabel = page == ShellPage.Overview ? "返回学校总览" : "返回班级"
+        };
         bool returned;
         try { returned = await ShowRosterPageAsync(client, school, view); }
         finally
@@ -39,9 +42,7 @@ public sealed partial class MainWindow
     {
         view.SessionExpired += error => AcademicScopeUnavailable(error, client, school);
         view.CloseRequested = () => ReturnFromAcademicPage(view);
-        var exit = PushAcademicPage(view, view.CanClose, view.End);
-        await view.StartAsync();
-        return await exit;
+        return await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync);
     }
 
     private void RestoreClassAction(ConsoleClient client, School school, Classroom room, Control action, Action? beforeFocus = null) =>

@@ -7,7 +7,7 @@
     <Border Classes="card" Padding="12">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
         <StackPanel Spacing="4">
-          <TextBlock x:Name="StructureTarget" Classes="label" FontSize="20" TextWrapping="Wrap"/>
+          <TextBlock x:Name="StructureTarget" Classes="label" FontSize="{x:Static local:ConsoleType.Heading}" TextWrapping="Wrap"/>
           <TextBlock x:Name="StructureActiveTerm" Classes="muted" TextWrapping="Wrap"/>
         </StackPanel>
         <Button x:Name="StructureReload" Grid.Column="1" Classes="action" Content="刷新" Click="ReloadClicked" VerticalAlignment="Top"/>
@@ -36,7 +36,7 @@
           <Button x:Name="StructureBackToClasses" Classes="action" Content="返回班级列表" Click="BackToClassesClicked" HorizontalAlignment="Left"/>
           <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Spacing="8">
-              <TextBlock x:Name="StructureClassName" Classes="label" FontSize="19" TextWrapping="Wrap"/>
+              <TextBlock x:Name="StructureClassName" Classes="label" FontSize="{x:Static local:ConsoleType.Heading}" TextWrapping="Wrap"/>
               <TextBlock x:Name="StructureClassMeta" Classes="muted" TextWrapping="Wrap"/>
               <TextBlock x:Name="StructureRosterSummary" Classes="muted" TextWrapping="Wrap"/>
               <ListBox x:Name="StructureRosterRows" Classes="object-list" MaxHeight="285" Background="Transparent"

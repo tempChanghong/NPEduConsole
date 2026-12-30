@@ -220,7 +220,11 @@ public sealed partial class GradeTeachingPlanView
                 access = $"\n{TeachingImpact(observed!, false)} → {TeachingImpact(observed!, true)}";
             changes.Add(new(index.ToString(), $"{TargetName(edit.WorkspaceKey)} · {role} · {teacher}{access}", "移出", "teacher"));
         }
-        PlanChangeCount.Text = HasDraft ? $"授课规则 {_rules.Count} 项 · 教学班 {_groups.Count} 项 · 任课 {_assignments.Count} 项" : "选定调整后，可在此统一预览。";
+        PlanDraftTotal.Text = $"{_rules.Count + _groups.Count + _assignments.Count} 项";
+        PlanPhase.Text = Pending is not null ? "待查回执" : _receipt is not null && !HasDraft ? "已保存" :
+            _changedKeys.Count > 0 ? "待复核" : _preview?.CanApply == false ? "需要处理" :
+            _confirmedPreview ? "已核对" : HasDraft ? "编辑中" : "查看安排";
+        PlanChangeCount.Text = HasDraft ? $"授课规则 {_rules.Count} 项 · 教学班 {_groups.Count} 项 · 任课 {_assignments.Count} 项" : "选择班级并加入调整后，在这里核对整份方案。";
         PlanChangeRows.ItemsSource = changes;
     }
 
@@ -286,13 +290,6 @@ public sealed partial class GradeTeachingPlanView
                 _assignments.RemoveAt(index); break;
         }
         DraftChanged();
-    }
-
-    private void ShowPlanChanges(object? sender, RoutedEventArgs args)
-    {
-        if (_inWorkspace && _compact) { OpenWorkspaceChanges(sender, args); return; }
-        if (_compact) PlanTabs.SelectedIndex = 2;
-        Focus(PlanChangeRows);
     }
 
     private void FocusKey(string key)

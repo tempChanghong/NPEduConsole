@@ -314,9 +314,7 @@ internal static partial class Program
             System.Console.Error.WriteLine(error);
             try
             {
-                var visible = desktop.Windows.OfType<TeachingWindow>().FirstOrDefault(window => window.IsVisible);
-                if (visible is not null) await Capture(visible, output, "failure-dialog");
-                else if (main.IsVisible) await Capture(main, output, "failure");
+                if (main.IsVisible) await Capture(main, output, "failure");
             }
             catch (Exception captureError) { System.Console.Error.WriteLine(captureError.Message); }
             Finish(error.ToString(), 1);

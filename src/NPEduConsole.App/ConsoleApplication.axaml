@@ -1,117 +1,102 @@
-<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
              x:Class="NPEduConsole.App.ConsoleApplication">
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="avares://NPEduConsole.App/Styles/WindowFrame.axaml"/>
       </ResourceDictionary.MergedDictionaries>
+      <FontFamily x:Key="ContentControlThemeFontFamily">avares://NPEduConsole.App/Assets/Fonts/Inter#Inter, avares://NPEduConsole.App/Assets/Fonts/MiSans#MiSans, MiSans, Microsoft YaHei UI, Segoe UI, sans-serif</FontFamily>
+      <FontFamily x:Key="ConsoleCodeFont">Cascadia Mono, Consolas, avares://NPEduConsole.App/Assets/Fonts/MiSans#MiSans, MiSans, Microsoft YaHei UI, monospace</FontFamily>
+      <CornerRadius x:Key="ConsoleControlRadius">9</CornerRadius>
+      <CornerRadius x:Key="CardRadius">16</CornerRadius>
+      <CornerRadius x:Key="ItemRadius">10</CornerRadius>
+      <CornerRadius x:Key="CompactRadius">6</CornerRadius>
+      <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
       <x:Double x:Key="TextControlPlaceholderOpacity">1</x:Double>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-          <LinearGradientBrush x:Key="LoginCanvasBrush" StartPoint="0%,100%" EndPoint="78%,28%">
-            <GradientStop Offset="0" Color="#EAF2FA"/>
-            <GradientStop Offset=".68" Color="#FCFDFE"/>
-          </LinearGradientBrush>
-          <SolidColorBrush x:Key="FrameBrush">#EFF3F7</SolidColorBrush>
-          <SolidColorBrush x:Key="FieldBrush">#F5F7FA</SolidColorBrush>
-          <SolidColorBrush x:Key="FieldEdgeBrush">#AAB8C6</SolidColorBrush>
-          <SolidColorBrush x:Key="CaptionButtonForeground">#3D4C5A</SolidColorBrush>
-          <LinearGradientBrush x:Key="OverviewBannerBrush" StartPoint="0%,0%" EndPoint="100%,75%">
-            <GradientStop Offset="0" Color="#D9E9FB" />
-            <GradientStop Offset="0.52" Color="#EAF2FC" />
-            <GradientStop Offset="1" Color="#F2F6FC" />
-          </LinearGradientBrush>
-          <SolidColorBrush x:Key="CanvasBrush">#F3F6FA</SolidColorBrush>
-          <SolidColorBrush x:Key="SidebarBrush">#E7EEF6</SolidColorBrush>
+          <SolidColorBrush x:Key="MarkRibbonBrush">#30AA99</SolidColorBrush>
+          <SolidColorBrush x:Key="TeachingBrush">#3169A5</SolidColorBrush>
+          <SolidColorBrush x:Key="EquipmentBrush">#754CA9</SolidColorBrush>
+          <BoxShadows x:Key="PickerShadow">0 8 24 0 #22142D3B</BoxShadows>
+          <SolidColorBrush x:Key="CanvasBrush">#F2F6F8</SolidColorBrush>
+          <SolidColorBrush x:Key="SidebarBrush">#FBFDFD</SolidColorBrush>
+          <SolidColorBrush x:Key="FrameBrush">#FBFDFD</SolidColorBrush>
           <SolidColorBrush x:Key="SurfaceBrush">#FFFFFF</SolidColorBrush>
-          <SolidColorBrush x:Key="InkBrush">#162B42</SolidColorBrush>
-          <SolidColorBrush x:Key="MutedBrush">#486078</SolidColorBrush>
-          <SolidColorBrush x:Key="LineBrush">#D5E0EB</SolidColorBrush>
-          <SolidColorBrush x:Key="ScrollGripBrush">#71869D</SolidColorBrush>
-          <SolidColorBrush x:Key="ScrollRailBrush">#DEE7F0</SolidColorBrush>
-          <SolidColorBrush x:Key="AccentBrush">#2668B2</SolidColorBrush>
-          <SolidColorBrush x:Key="AccentStrongBrush">#1B4878</SolidColorBrush>
-          <SolidColorBrush x:Key="AccentTintBrush">#E3EEFC</SolidColorBrush>
-          <SolidColorBrush x:Key="AccentSoftBrush">#F2F7FF</SolidColorBrush>
+          <SolidColorBrush x:Key="RaisedBrush">#F0F5F7</SolidColorBrush>
+          <SolidColorBrush x:Key="FieldBrush">#F0F5F7</SolidColorBrush>
+          <SolidColorBrush x:Key="FieldEdgeBrush">#768C99</SolidColorBrush>
+          <SolidColorBrush x:Key="CaptionButtonForeground">#42596A</SolidColorBrush>
+          <SolidColorBrush x:Key="InkBrush">#142D3B</SolidColorBrush>
+          <SolidColorBrush x:Key="MutedBrush">#546A79</SolidColorBrush>
+          <SolidColorBrush x:Key="LineBrush">#DCE5EA</SolidColorBrush>
+          <SolidColorBrush x:Key="ScrollGripBrush">#627E8C</SolidColorBrush>
+          <SolidColorBrush x:Key="ScrollRailBrush">#E6EDF0</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentBrush">#006D63</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentStrongBrush">#005D55</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentTintBrush">#D9F3EE</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentSoftBrush">#E8F2F5</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentButtonBackground">#006D63</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver">#006257</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentButtonBackgroundPressed">#004F48</SolidColorBrush>
           <SolidColorBrush x:Key="AccentButtonForeground">#FFFFFF</SolidColorBrush>
-          <SolidColorBrush x:Key="FocusBrush">#2668B2</SolidColorBrush>
-          <SolidColorBrush x:Key="ErrorBrush">#9B2D36</SolidColorBrush>
-          <SolidColorBrush x:Key="ErrorTintBrush">#FDF0F0</SolidColorBrush>
-          <SolidColorBrush x:Key="WarningBrush">#775017</SolidColorBrush>
-          <SolidColorBrush x:Key="WarningTintBrush">#FCF2E1</SolidColorBrush>
-          <SolidColorBrush x:Key="SuccessBrush">#20654D</SolidColorBrush>
-          <SolidColorBrush x:Key="SuccessTintBrush">#E5F4ED</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBackground">#FFFFFF</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBorderBrush">#D5E0EB</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver">#F2F7FF</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver">#2668B2</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBackgroundPressed">#E3EEFC</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBorderBrushPressed">#2668B2</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBackgroundBorderBrushFocused">#2668B2</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxDropDownBackground">#FFFFFF</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush">#D5E0EB</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver">#F2F7FF</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundPressed">#E3EEFC</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected">#E3EEFC</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBorderBrushSelected">#2668B2</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver">#E3EEFC</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBorderBrushSelectedPointerOver">#2668B2</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPressed">#E3EEFC</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBorderBrushSelectedPressed">#2668B2</SolidColorBrush>
+          <SolidColorBrush x:Key="FocusBrush">#006D63</SolidColorBrush>
+          <SolidColorBrush x:Key="ErrorBrush">#B93244</SolidColorBrush>
+          <SolidColorBrush x:Key="ErrorTintBrush">#FFE9E8</SolidColorBrush>
+          <SolidColorBrush x:Key="WarningBrush">#925100</SolidColorBrush>
+          <SolidColorBrush x:Key="WarningTintBrush">#FFF1D8</SolidColorBrush>
+          <SolidColorBrush x:Key="SuccessBrush">#087160</SolidColorBrush>
+          <SolidColorBrush x:Key="SuccessTintBrush">#D9F3EE</SolidColorBrush>
+          <LinearGradientBrush x:Key="LoginCanvasBrush" StartPoint="0%,0%" EndPoint="100%,80%">
+            <GradientStop Offset="0" Color="#D9F3EE" />
+            <GradientStop Offset="1" Color="#F2F6F8" />
+          </LinearGradientBrush>
+          <LinearGradientBrush x:Key="OverviewBannerBrush" StartPoint="0%,0%" EndPoint="100%,80%">
+            <GradientStop Offset="0" Color="#D9F3EE" />
+            <GradientStop Offset="1" Color="#FFFFFF" />
+          </LinearGradientBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Dark">
-          <LinearGradientBrush x:Key="LoginCanvasBrush" StartPoint="0%,100%" EndPoint="78%,28%">
-            <GradientStop Offset="0" Color="#212D37"/>
-            <GradientStop Offset=".68" Color="#1B1F24"/>
+          <SolidColorBrush x:Key="MarkRibbonBrush">#32B8A9</SolidColorBrush>
+          <SolidColorBrush x:Key="TeachingBrush">#88BCFF</SolidColorBrush>
+          <SolidColorBrush x:Key="EquipmentBrush">#BFABFF</SolidColorBrush>
+          <BoxShadows x:Key="PickerShadow">0 10 30 0 #6505090E</BoxShadows>
+          <SolidColorBrush x:Key="CanvasBrush">#0D141E</SolidColorBrush>
+          <SolidColorBrush x:Key="SidebarBrush">#101924</SolidColorBrush>
+          <SolidColorBrush x:Key="FrameBrush">#101924</SolidColorBrush>
+          <SolidColorBrush x:Key="SurfaceBrush">#15202E</SolidColorBrush>
+          <SolidColorBrush x:Key="RaisedBrush">#1A293A</SolidColorBrush>
+          <SolidColorBrush x:Key="FieldBrush">#101B29</SolidColorBrush>
+          <SolidColorBrush x:Key="FieldEdgeBrush">#647F99</SolidColorBrush>
+          <SolidColorBrush x:Key="CaptionButtonForeground">#C4D4E6</SolidColorBrush>
+          <SolidColorBrush x:Key="InkBrush">#EEF4FC</SolidColorBrush>
+          <SolidColorBrush x:Key="MutedBrush">#A4B5C9</SolidColorBrush>
+          <SolidColorBrush x:Key="LineBrush">#283648</SolidColorBrush>
+          <SolidColorBrush x:Key="ScrollGripBrush">#8499B0</SolidColorBrush>
+          <SolidColorBrush x:Key="ScrollRailBrush">#223043</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentBrush">#5DE1C9</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentStrongBrush">#8BEEDE</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentTintBrush">#173C40</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentSoftBrush">#203247</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentButtonBackground">#5DE1C9</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver">#83EBD7</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentButtonBackgroundPressed">#40C1AC</SolidColorBrush>
+          <SolidColorBrush x:Key="AccentButtonForeground">#052E2B</SolidColorBrush>
+          <SolidColorBrush x:Key="FocusBrush">#70EDDB</SolidColorBrush>
+          <SolidColorBrush x:Key="ErrorBrush">#FF9595</SolidColorBrush>
+          <SolidColorBrush x:Key="ErrorTintBrush">#442B35</SolidColorBrush>
+          <SolidColorBrush x:Key="WarningBrush">#FFC377</SolidColorBrush>
+          <SolidColorBrush x:Key="WarningTintBrush">#403328</SolidColorBrush>
+          <SolidColorBrush x:Key="SuccessBrush">#67DEC8</SolidColorBrush>
+          <SolidColorBrush x:Key="SuccessTintBrush">#173C40</SolidColorBrush>
+          <LinearGradientBrush x:Key="LoginCanvasBrush" StartPoint="0%,0%" EndPoint="100%,80%">
+            <GradientStop Offset="0" Color="#173C40" />
+            <GradientStop Offset="1" Color="#0D141E" />
           </LinearGradientBrush>
-          <SolidColorBrush x:Key="FrameBrush">#242A31</SolidColorBrush>
-          <SolidColorBrush x:Key="FieldBrush">#252C34</SolidColorBrush>
-          <SolidColorBrush x:Key="FieldEdgeBrush">#65778A</SolidColorBrush>
-          <SolidColorBrush x:Key="CaptionButtonForeground">#CFD8E1</SolidColorBrush>
-          <LinearGradientBrush x:Key="OverviewBannerBrush" StartPoint="0%,0%" EndPoint="100%,75%">
-            <GradientStop Offset="0" Color="#284462" />
-            <GradientStop Offset="0.52" Color="#22364D" />
-            <GradientStop Offset="1" Color="#1C2D40" />
+          <LinearGradientBrush x:Key="OverviewBannerBrush" StartPoint="0%,0%" EndPoint="100%,80%">
+            <GradientStop Offset="0" Color="#173C40" />
+            <GradientStop Offset="1" Color="#15202E" />
           </LinearGradientBrush>
-          <SolidColorBrush x:Key="AccentButtonForeground">#142639</SolidColorBrush>
-          <SolidColorBrush x:Key="AccentButtonForegroundPointerOver">#142639</SolidColorBrush>
-          <SolidColorBrush x:Key="AccentButtonForegroundPressed">#142639</SolidColorBrush>
-          <SolidColorBrush x:Key="CanvasBrush">#1A1E22</SolidColorBrush>
-          <SolidColorBrush x:Key="SidebarBrush">#22272C</SolidColorBrush>
-          <SolidColorBrush x:Key="SurfaceBrush">#292F35</SolidColorBrush>
-          <SolidColorBrush x:Key="InkBrush">#E8F0FA</SolidColorBrush>
-          <SolidColorBrush x:Key="MutedBrush">#AEC2D8</SolidColorBrush>
-          <SolidColorBrush x:Key="LineBrush">#394B60</SolidColorBrush>
-          <SolidColorBrush x:Key="ScrollGripBrush">#8399AF</SolidColorBrush>
-          <SolidColorBrush x:Key="ScrollRailBrush">#354458</SolidColorBrush>
-          <SolidColorBrush x:Key="AccentBrush">#82B9F2</SolidColorBrush>
-          <SolidColorBrush x:Key="AccentStrongBrush">#B4D6FA</SolidColorBrush>
-          <SolidColorBrush x:Key="AccentTintBrush">#293F59</SolidColorBrush>
-          <SolidColorBrush x:Key="AccentSoftBrush">#202F43</SolidColorBrush>
-          <SolidColorBrush x:Key="FocusBrush">#8ABDFA</SolidColorBrush>
-          <SolidColorBrush x:Key="ErrorBrush">#FFB3B6</SolidColorBrush>
-          <SolidColorBrush x:Key="ErrorTintBrush">#492B37</SolidColorBrush>
-          <SolidColorBrush x:Key="WarningBrush">#F5CE8E</SolidColorBrush>
-          <SolidColorBrush x:Key="WarningTintBrush">#45382B</SolidColorBrush>
-          <SolidColorBrush x:Key="SuccessBrush">#93D7B8</SolidColorBrush>
-          <SolidColorBrush x:Key="SuccessTintBrush">#224239</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBackground">#202D3A</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBorderBrush">#394B60</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver">#202F43</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBorderBrushPointerOver">#82B9F2</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBackgroundPressed">#293F59</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBorderBrushPressed">#82B9F2</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxBackgroundBorderBrushFocused">#8ABDFA</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxDropDownBackground">#202D3A</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxDropDownBorderBrush">#394B60</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundPointerOver">#202F43</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundPressed">#293F59</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelected">#293F59</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBorderBrushSelected">#82B9F2</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPointerOver">#293F59</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBorderBrushSelectedPointerOver">#82B9F2</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBackgroundSelectedPressed">#293F59</SolidColorBrush>
-          <SolidColorBrush x:Key="ComboBoxItemBorderBrushSelectedPressed">#82B9F2</SolidColorBrush>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>
@@ -119,8 +104,8 @@
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Light" Accent="#2668B2" />
-        <ColorPaletteResources x:Key="Dark" Accent="#70ADE6" />
+        <ColorPaletteResources x:Key="Light" Accent="#006D63" />
+        <ColorPaletteResources x:Key="Dark" Accent="#5DE1C9" />
       </FluentTheme.Palettes>
     </FluentTheme>
     <StyleInclude Source="avares://NPEduConsole.App/Styles/ComboBox.axaml" />
@@ -137,10 +122,27 @@
       <Setter Property="ExtendClientAreaTitleBarHeightHint" Value="44"/>
       <Setter Property="WindowDecorationsTheme" Value="{DynamicResource ConsoleWindowFrame}"/>
       <Setter Property="Padding" Value="{Binding WindowDecorationMargin, RelativeSource={RelativeSource Self}}"/>
-      <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI, sans-serif" />
-      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontFamily" Value="{DynamicResource ContentControlThemeFontFamily}" />
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Body}" />
+      <Setter Property="FontFeatures" Value="tnum" />
       <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
       <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
+    </Style>
+    <Style Selector="Button, ToggleButton">
+      <Setter Property="CornerRadius" Value="{DynamicResource ConsoleControlRadius}" />
+    </Style>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Body}" />
+    </Style>
+    <Style Selector="Button.accent">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Background" Value="{DynamicResource AccentButtonBackground}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentButtonBackground}" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentButtonForeground}" />
+    </Style>
+    <Style Selector="ProgressBar">
+      <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+      <Setter Property="Background" Value="{DynamicResource LineBrush}" />
     </Style>
     <Style Selector="TextBlock.muted">
       <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
@@ -154,15 +156,16 @@
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="14" />
+      <Setter Property="CornerRadius" Value="{DynamicResource CardRadius}" />
     </Style>
     <Style Selector="Button.action">
       <Setter Property="MinHeight" Value="40" />
       <Setter Property="Padding" Value="14,8" />
-      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="CornerRadius" Value="{DynamicResource ConsoleControlRadius}" />
     </Style>
     <Style Selector="Button.action:not(.accent):not(.device)">
-      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="Background" Value="{DynamicResource RaisedBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource InkBrush}" />
       <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="1" />
     </Style>
@@ -172,6 +175,10 @@
     </Style>
     <Style Selector="Button.action:not(.accent):not(.device):pressed /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+    </Style>
+    <Style Selector="Button.action:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+      <Setter Property="BorderThickness" Value="2" />
     </Style>
     <Style Selector="Button.device">
       <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />

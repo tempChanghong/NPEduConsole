@@ -20,7 +20,7 @@
     <Border x:Name="TeacherBatchPinReview" Classes="card" Padding="11" IsVisible="False" AutomationProperties.AutomationId="TeacherBatchPinReview" AutomationProperties.Name="核对本次初始 PIN 交付">
       <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
         <StackPanel Spacing="3">
-          <TextBlock Text="核对本次初始 PIN 交付" Classes="label" FontSize="18"/>
+          <TextBlock Text="核对本次初始 PIN 交付" Classes="label" FontSize="{x:Static local:ConsoleType.Section}"/>
           <TextBlock x:Name="BatchPinTarget" TextWrapping="Wrap" Classes="label"/>
           <TextBlock x:Name="BatchPinWebsite" TextWrapping="Wrap" Classes="muted"/>
           <TextBlock Text="CSV 含明文 PIN，请只交给负责发放的人。用 Excel 导入时，将短账号和 PIN 列设为文本。" TextWrapping="Wrap"/>

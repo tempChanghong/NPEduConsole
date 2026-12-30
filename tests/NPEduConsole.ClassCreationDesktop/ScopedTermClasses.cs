@@ -58,7 +58,7 @@ internal static partial class Program
             await Until(() => grade.ItemCount == 2, "草稿年级");
             grade.SelectedIndex = 1;
             await PressScoped(structure, "StructureGradeEdit");
-            var gradeEditor = await Show<TermGradeEditWindow>();
+            var gradeEditor = await AcademicPageAsync<TermGradeEditView>(main);
             Find<TextBox>(gradeEditor, "GradeNameInput").Text = "高二 · 春季";
             Find<TextBox>(gradeEditor, "GradeCodeInput").Text = "SG2";
             Find<TextBox>(gradeEditor, "GradeOrderInput").Text = "25";
@@ -73,20 +73,24 @@ internal static partial class Program
             await PressScoped(gradeEditor, "GradeEditClose");
             await Until(() => !gradeEditor.IsVisible && grade.SelectedItem?.ToString()?.Contains("SG2") == true, "刷新且保留原年级 ID");
             await PressScoped(structure, "StructureGradeEdit");
-            var concurrentGradeEditor = await Show<TermGradeEditWindow>();
+            var concurrentGradeEditor = await AcademicPageAsync<TermGradeEditView>(main);
             var order = Find<TextBox>(concurrentGradeEditor, "GradeOrderInput");
             order.Text = "37";
+            await PressScoped(concurrentGradeEditor, "GradeEditClose");
+            Check(Find<Grid>(concurrentGradeEditor, "GradeExit").IsEffectivelyVisible, "离开前确认是否放弃年级顺序");
+            await PressScoped(concurrentGradeEditor, "GradeKeep");
+            Check(order.Text == "37" && !Find<Grid>(concurrentGradeEditor, "GradeExit").IsVisible, "继续编辑保留年级顺序");
             await Step("second-admin-renames-grade");
             await PressScoped(concurrentGradeEditor, "GradeEditSave");
             await Until(() => Read(concurrentGradeEditor, "GradeServerValue").Contains("第二位管理员已更名") &&
                 Find<Button>(concurrentGradeEditor, "GradeAdoptVersion").IsEffectivelyEnabled, "同年级另一管理员更名，读回服务器现值");
             await Step("grade-conflict-no-write");
-            await CaptureWithFrame(concurrentGradeEditor, output, "01a-grade-current-name-and-order-draft");
+            await CaptureWithFrame(main, output, "01a-grade-current-name-and-order-draft");
             await PressScoped(concurrentGradeEditor, "GradeAdoptVersion");
             Check(order.Text == "37" && Find<TextBox>(concurrentGradeEditor, "GradeNameInput").Text == "高二 · 第二位管理员已更名" &&
                 Read(concurrentGradeEditor, "GradeScope").Contains("第二位管理员已更名"), "采用服务器版本同时保留自己的顺序、对方的名称和同一目标");
             await Step("grade-rebase-ready");
-            await CaptureWithFrame(concurrentGradeEditor, output, "01b-grade-rebased-order-draft");
+            await CaptureWithFrame(main, output, "01b-grade-rebased-order-draft");
             await PressScoped(concurrentGradeEditor, "GradeEditSave");
             await Until(() => !concurrentGradeEditor.IsVisible && grade.SelectedItem?.ToString()?.Contains("第二位管理员已更名") == true,
                 "保存核对后的草稿，按原年级刷新目录");
@@ -98,7 +102,7 @@ internal static partial class Program
             await CaptureWithFrame(main, output, "02-wide-draft-and-current");
 
             await PressScoped(structure, "StructureCreateClass");
-            var batch = await Show<ClassCreationWindow>();
+            var batch = await AcademicPageAsync<ClassCreationView>(main);
             await Until(() => (Find<ComboBox>(batch, "CreationGrade").SelectedItem as ClassCreationGrade)?.Id == access.SpringGradeId,
                 "批量开班自动带入选中年级");
             await PressScoped(batch, "OpenClassBatchButton");
@@ -111,11 +115,12 @@ internal static partial class Program
             await PressScoped(batch, "BatchCloseButton");
             await Until(() => !batch.IsVisible && Find<Button>(structure, "StructureCreateClass").IsEffectivelyEnabled, "批量返回");
             await PressScoped(structure, "StructureCreateClass");
-            var single = await Show<ClassCreationWindow>();
+            var single = await AcademicPageAsync<ClassCreationView>(main);
             Find<TextBox>(single, "CreationName").Text = "春季单建示例班";
             Find<TextBox>(single, "CreationCode").Text = "SPRING-ONE";
             await PressScoped(single, "SubmitClassCreationButton");
-            await Until(() => Read(single, "CreationFeedback").Contains("先只读核对"), "首次回包模拟丢失");
+            await Until(() => Read(single, "CreationFeedback").Contains("建班结果未确认") &&
+                Find<Button>(single, "SubmitClassCreationButton").Content is "核对结果", "首次回包模拟丢失");
             await PressScoped(single, "SubmitClassCreationButton");
             var singleRoster = await AcademicPageAsync<ClassRosterView>(main);
             await Until(() => Read(singleRoster, "RosterScope").Contains("春季单建示例班"), "同一编号找回真实班 ID，并打开原班名单");
@@ -263,7 +268,7 @@ internal static partial class Program
 
             SelectTerm(access.SpringId);
             await PressScoped(terms, "TermStatusActivate");
-            var activation = await Show<TermStatusWindow>();
+            var activation = await AcademicPageAsync<TermStatusView>(main);
             await PressScoped(activation, "StatusCommit");
             await Until(() => Read(activation, "StatusAfterLabel") == "服务器确认的结果", "正常启用草稿");
             await PressScoped(activation, "StatusBack");
@@ -293,11 +298,6 @@ internal static partial class Program
             {
                 using var response = await control.PostAsync("/fixture/scoped/" + name, null);
                 if (!response.IsSuccessStatusCode) throw new InvalidOperationException(name + " → " + await response.Content.ReadAsStringAsync());
-            }
-            async Task<T> Show<T>() where T : Window
-            {
-                await Until(() => desktop.Windows.OfType<T>().Any(window => window.IsVisible), $"打开 {typeof(T).Name}");
-                return desktop.Windows.OfType<T>().Single(window => window.IsVisible);
             }
         }
         catch (Exception error)

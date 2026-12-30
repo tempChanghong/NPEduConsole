@@ -1,0 +1,45 @@
+<Project>
+  <!-- Keep raw fonts out of the source distribution. Only the application ships these resources. -->
+  <PropertyGroup>
+    <_MiSansCache>$(MSBuildProjectDirectory)/../../.artifacts/misans-4.009</_MiSansCache>
+    <_MiSansZip Condition="'$(MiSansArchive)' == ''">$(_MiSansCache)/MiSans.zip</_MiSansZip>
+    <_MiSansZip Condition="'$(MiSansArchive)' != ''">$(MiSansArchive)</_MiSansZip>
+    <!-- A clean offline build can use installed fonts. Explicit embedding fails closed on bad input. -->
+    <EmbedMiSans Condition="'$(EmbedMiSans)' == '' and ('$(MiSansArchive)' != '' or Exists('$(_MiSansZip)'))">true</EmbedMiSans>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="Assets/Fonts/MiSans/LICENSE.pdf;Assets/Fonts/MiSans/SOURCE.md"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="PrepareMiSans" BeforeTargets="_GenerateAvaloniaResourcesDependencyCache"
+          Condition="'$(DesignTimeBuild)' != 'true' and '$(EmbedMiSans)' == 'true'"
+          DependsOnTargets="ExtractMiSans">
+    <ItemGroup>
+      <FileWrites Include="$(IntermediateOutputPath)MiSans/otf/MiSans-Regular.otf;$(IntermediateOutputPath)MiSans/otf/MiSans-Semibold.otf" />
+      <AvaloniaResource Include="$(IntermediateOutputPath)MiSans/otf/MiSans-Regular.otf" Link="Assets/Fonts/MiSans/MiSans-Regular.otf" />
+      <AvaloniaResource Include="$(IntermediateOutputPath)MiSans/otf/MiSans-Semibold.otf" Link="Assets/Fonts/MiSans/MiSans-Semibold.otf" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="ExtractMiSans">
+    <PropertyGroup>
+      <_MiSansInput>$(_MiSansZip)</_MiSansInput>
+      <_MiSansInput Condition="'$(MiSansArchive)' == '' and !Exists('$(_MiSansZip)')">$(IntermediateOutputPath)MiSans.zip</_MiSansInput>
+    </PropertyGroup>
+    <MakeDir Directories="$(_MiSansCache)" Condition="'$(_MiSansInput)' != '$(_MiSansZip)'" />
+    <DownloadFile Condition="'$(_MiSansInput)' != '$(_MiSansZip)'"
+                  SourceUrl="https://hyperos.mi.com/font-download/MiSans.zip"
+                  DestinationFolder="$(IntermediateOutputPath)" DestinationFileName="MiSans.zip" />
+    <VerifyFileHash File="$(_MiSansInput)" Algorithm="SHA256"
+                    Hash="B6AA1FC827035922612DF8EDF36E5609BCA1C5441E25CD57572204569B7B81D9" />
+    <!-- Cache only a complete, verified download. An offline input stays at its original path. -->
+    <Move Condition="'$(_MiSansInput)' != '$(_MiSansZip)'" SourceFiles="$(_MiSansInput)" DestinationFiles="$(_MiSansZip)" />
+    <Unzip SkipUnchangedFiles="true" SourceFiles="$(_MiSansZip)" DestinationFolder="$(IntermediateOutputPath)"
+           Include="MiSans/otf/MiSans-Regular.otf;MiSans/otf/MiSans-Semibold.otf" />
+    <VerifyFileHash File="$(IntermediateOutputPath)MiSans/otf/MiSans-Regular.otf" Algorithm="SHA256"
+                    Hash="8E9CAA6F34F27C6BAAD1ECF0058CC13E1801EFFF698BC23E6E0B095D9A9ED9CB" />
+    <VerifyFileHash File="$(IntermediateOutputPath)MiSans/otf/MiSans-Semibold.otf" Algorithm="SHA256"
+                    Hash="8A194C3E7F6813F73A2C68988BF77483296268416FB0C1D0870338A0B23B8C9A" />
+  </Target>
+</Project>

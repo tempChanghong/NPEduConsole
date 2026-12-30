@@ -149,6 +149,15 @@ public sealed partial class TeacherAllocationView
     private void AllocationKeyDown(object? sender, KeyEventArgs args)
     {
         if (_closed || _busy || _discard) return;
+        if (AllocationInline.IsVisible)
+        {
+            if (args.Key == Key.Escape)
+            {
+                args.Handled = true;
+                DismissInline();
+            }
+            return;
+        }
         if (args.Key == Key.Escape && AllocationPinBatch.Reviewing)
         {
             AllocationPinBatch.CancelReview();
@@ -311,7 +320,7 @@ public sealed partial class TeacherAllocationView
     {
         var heading = AllocationEditorHeading.Text?.Trim();
         AutomationProperties.SetName(AllocationOpenEditor,
-            string.IsNullOrEmpty(heading) ? "展开班级访问" : $"展开 {heading} 的班级访问");
+            string.IsNullOrEmpty(heading) ? "展开班级访问" : $"展开 {heading}");
         AutomationProperties.SetName(AllocationBackToTable, "返回教师表");
     }
 }

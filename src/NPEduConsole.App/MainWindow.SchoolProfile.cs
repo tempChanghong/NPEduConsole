@@ -1,23 +1,25 @@
-using Avalonia.Controls;
 using NPEduConsole.Core;
 
 namespace NPEduConsole.App;
 
 public sealed partial class MainWindow
 {
-    private SchoolProfileWindow? _schoolProfileWindow;
     private SchoolProfile? _pendingSchoolLabel;
 
-    private async Task<bool> ShowSchoolProfileAsync(Window owner, ConsoleClient client, School school)
+    private async Task<bool> ShowSchoolProfileAsync(ConsoleClient client, School school)
     {
-        if (_schoolProfileWindow is not null || _client != client || _school != school) return false;
-        var window = _schoolProfileWindow = new SchoolProfileWindow(client, school)
+        if (_client != client || _school != school || _academicPages.Any(page => page.Content is SchoolProfileView)) return false;
+        var view = new SchoolProfileView(client, school)
         {
-            SessionExpired = error => { if (_client == client && _school == school) ReturnToLoginIfExpired(error); }
+            SessionExpired = error => AcademicScopeUnavailable(error, client, school),
+            OpenTarget = row => row.Action == "TEACHER_ACCOUNT"
+                ? ShowTeacherAccountsAsync(client, school, row.Id)
+                : ShowTeacherAllocationPageAsync(client, school, row.TermId, null, false, null,
+                    fixedScope: false, invitationId: row.Id)
         };
-        try { await window.ShowDialog(owner); }
-        finally { if (_schoolProfileWindow == window) _schoolProfileWindow = null; }
-        if (_client != client || _school != school || window.SavedProfile is not { } saved) return false;
+        view.CloseRequested = () => ReturnFromAcademicPage(view);
+        await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync);
+        if (_client != client || _school != school || view.SavedProfile is not { } saved) return false;
         if (saved.Name != school.Name) _pendingSchoolLabel = saved;
         ApplyPendingSchoolLabel();
         return true;
@@ -25,8 +27,8 @@ public sealed partial class MainWindow
 
     private void ApplyPendingSchoolLabel()
     {
-        if (_schoolProfileWindow is not null || _schoolManagementAccountsWindow is not null ||
-            _academicPages.Any(page => page.Content is TeacherAccountsView) || _teacherAllocationWindow is not null ||
+        if (_academicPages.Any(page => page.Content is SchoolProfileView or
+            TeacherAccountsView or SchoolManagementAccountsView or TeacherAllocationView) ||
             _pendingSchoolLabel is not { } saved || _school is not { } selected || selected.Id != saved.Id) return;
         _pendingSchoolLabel = null;
         var renamed = selected with {Name = saved.Name};
@@ -43,10 +45,5 @@ public sealed partial class MainWindow
         UpdateStudyWorkspace();
     }
 
-    private void CloseSchoolProfile()
-    {
-        _schoolProfileWindow?.CloseForScopeChange();
-        _schoolProfileWindow = null;
-        _pendingSchoolLabel = null;
-    }
+    private void CloseSchoolProfile() => _pendingSchoolLabel = null;
 }

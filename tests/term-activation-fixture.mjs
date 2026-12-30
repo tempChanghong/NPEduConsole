@@ -211,6 +211,11 @@ async function verify({prisma, origin, fixture, directory, evidence, web, native
       assert.equal((await prisma.academicTerm.findUniqueOrThrow({where: {id: current.id}})).status, 'ACTIVE');
       assert.equal((await prisma.classroomScreenBinding.findUniqueOrThrow({where: {id: binding.id}})).administrativeClassId, rooms[0].id);
       await page.screenshot({path: join(evidence, 'browser-legacy-stale.png'), animations: 'disabled'});
+      // The web client can keep its stale preview open. Close it before asking for a new proof.
+      if (await dialog.isVisible()) {
+        await dialog.getByRole('button', {name: '取消', exact: true}).click();
+        await dialog.waitFor({state: 'hidden'});
+      }
       const fresh = await review();
       assert.notEqual(fresh, stale);
       await submit(fresh, 'APPLIED');

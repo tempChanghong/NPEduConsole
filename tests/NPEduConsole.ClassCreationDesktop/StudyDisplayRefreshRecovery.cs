@@ -106,9 +106,8 @@ internal static partial class Program
         using var client = new ConsoleClient(service.Urls.Single());
         await client.LoginAsync("FIXTURE", "admin", "fixture-only", token);
 
-        SchoolStudyDisplayWindow NewWindow(SchoolStudyCatalog basis) =>
-            (SchoolStudyDisplayWindow)Activator.CreateInstance(typeof(SchoolStudyDisplayWindow),
-                BindingFlags.Instance | BindingFlags.NonPublic, null, [client, school, basis, classId, date, false], null)!;
+        SchoolStudyDisplayView NewWindow(SchoolStudyCatalog basis) =>
+            new(client, school, basis, classId, date, false);
         var window = NewWindow(catalog);
         Button Action(string name) => Find<Button>(window, "Display" + name);
         TextBlock? Receipt() => window.FindControl<TextBlock>("DisplaySavedReceipt");
@@ -174,7 +173,7 @@ internal static partial class Program
                 "changed scope did not protect the original result or close old-scope editing");
             Console.WriteLine("PASS lost response recovered only by original number, retained through a 503 and changed term without replay.");
 
-            window.Close();
+            window.End();
             window = NewWindow(catalog with { Settings = [Volatile.Read(ref currentPolicy)] });
             Volatile.Write(ref directory, (int)StudyDisplayCatalogReply.Forbidden);
             Volatile.Write(ref dropSave, 0);
@@ -187,7 +186,7 @@ internal static partial class Program
                 "authorization loss published old result details, left stale actions enabled or issued another request");
             Console.WriteLine("PASS permission loss hid scoped receipt details and held the write controls.");
         }
-        finally { window.Close(); }
+        finally { window.End(); }
 
         StudyDisplaySnapshot Display(JsonElement policy)
         {

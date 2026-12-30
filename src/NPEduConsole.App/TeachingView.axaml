@@ -1,6 +1,15 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.TeachingView">
   <UserControl.Styles>
+    <Style Selector="Grid.preview-stacked, TextBlock.compact-status">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
+    <Style Selector="ListBox.compact-preview Grid.preview-stacked, ListBox.compact-preview TextBlock.compact-status">
+      <Setter Property="IsVisible" Value="True"/>
+    </Style>
+    <Style Selector="ListBox.compact-preview Grid.preview-columns">
+      <Setter Property="IsVisible" Value="False"/>
+    </Style>
     <Style Selector="Border.teaching-row">
       <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
       <Setter Property="BorderThickness" Value="0,0,0,1" />
@@ -34,48 +43,51 @@
     </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
-    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="22,12">
+    <Grid Margin="20,15,20,2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
       <StackPanel Spacing="3">
-        <TextBlock x:Name="TeachingHeading" Text="行政班任课" FontSize="25" FontWeight="SemiBold"/>
-        <TextBlock x:Name="TeachingContext" Classes="muted" MaxLines="1" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="TeachingHeading" Text="任课分配" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold"/>
+        <TextBlock x:Name="TeachingContext" Classes="muted" MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap"/>
       </StackPanel>
-    </Border>
+      <Border Grid.Column="1" Background="{DynamicResource AccentSoftBrush}" CornerRadius="9" Padding="12,7" VerticalAlignment="Center">
+        <TextBlock x:Name="TeachingPhase" Foreground="{DynamicResource AccentStrongBrush}" FontWeight="SemiBold"/>
+      </Border>
+    </Grid>
     <Grid x:Name="TeachingContentArea" Grid.Row="1" ColumnDefinitions="*,Auto">
     <Grid x:Name="TeachingWorkspaceBody" ColumnDefinitions="305,*" ColumnSpacing="12" Margin="20,12">
       <Border Classes="card" ClipToBounds="True">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="12,10" Spacing="10">
+          <StackPanel Margin="15,14" Spacing="12">
             <StackPanel x:Name="TeachingFields" Spacing="10" IsEnabled="False">
               <StackPanel Spacing="4">
-                <TextBlock Text="任教学科" Classes="label"/>
+                <TextBlock Text="授课科目" Classes="muted"/>
                 <ComboBox x:Name="TeachingSubjectPicker" SelectionChanged="SubjectChanged" HorizontalAlignment="Stretch"
                           PlaceholderText="选择本班科目" AutomationProperties.Name="任教学科"/>
-                <TextBlock x:Name="TeachingPinnedSubject" IsVisible="False" Classes="label" />
+                <TextBlock x:Name="TeachingPinnedSubject" IsVisible="False" Classes="label" FontSize="{x:Static local:ConsoleType.Heading}" />
               </StackPanel>
               <StackPanel x:Name="TeachingSubjectDetails" Spacing="10" IsVisible="False">
                 <StackPanel Spacing="5">
                   <TextBlock Text="本班已有任课" Classes="label"/>
-                  <TextBlock x:Name="TeachingExistingEmpty" Text="此科目暂无任课关系。" Classes="muted"/>
+                  <TextBlock x:Name="TeachingExistingEmpty" Text="本班还没有安排这门课的教师。" TextWrapping="Wrap" Classes="muted"/>
                   <ComboBox x:Name="TeachingExistingPicker" SelectionChanged="ExistingChanged" IsVisible="False"
                             HorizontalAlignment="Stretch" AutomationProperties.Name="选择已有任课关系"/>
-                  <WrapPanel ItemSpacing="5" LineSpacing="4">
+                  <WrapPanel ItemSpacing="5" LineSpacing="4" IsVisible="{Binding #TeachingExistingPicker.IsVisible}">
                     <Button x:Name="TeachingAddButton" Classes="action teaching-action" Content="新增任课" Click="AddClicked"/>
                     <Button x:Name="TeachingChangeButton" Classes="action teaching-action" Content="修改所选" IsEnabled="False" Click="ChangeClicked"/>
                     <Button x:Name="TeachingRemoveButton" Classes="action teaching-action" Content="移除所选" IsEnabled="False" Click="RemoveClicked"/>
                   </WrapPanel>
                 </StackPanel>
                 <Border Height="1" Background="{DynamicResource LineBrush}"/>
-                <TextBlock x:Name="TeachingOperation" FontSize="16" Classes="label"/>
+                <TextBlock x:Name="TeachingOperation" FontSize="{x:Static local:ConsoleType.Emphasis}" Classes="label"/>
                 <Grid x:Name="TeachingAssignmentFields" ColumnDefinitions="*,98" ColumnSpacing="8">
                   <StackPanel Spacing="4">
                     <TextBlock Text="本校教师" Classes="label"/>
-                    <ComboBox x:Name="TeachingTeacherPicker" SelectionChanged="DraftChanged" HorizontalAlignment="Stretch"
+                    <ComboBox x:Name="TeachingTeacherPicker" IsVisible="False" SelectionChanged="DraftChanged" HorizontalAlignment="Stretch"
                               AutomationProperties.Name="本校教师"/>
-                    <Button x:Name="OpenTeachingTeacherChoice" Classes="action" IsVisible="False" HorizontalAlignment="Stretch"
+                    <Button x:Name="OpenTeachingTeacherChoice" Classes="action" HorizontalAlignment="Stretch"
                             HorizontalContentAlignment="Left" AutomationProperties.Name="选择本校教师" Click="OpenTeacherChoiceClicked">
                       <StackPanel Spacing="2">
                         <TextBlock x:Name="TeachingChosenTeacherName" Text="选择教师" TextWrapping="Wrap"/>
-                        <TextBlock x:Name="TeachingChosenTeacherAccount" Classes="muted" FontSize="12" IsVisible="False"/>
+                        <TextBlock x:Name="TeachingChosenTeacherAccount" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}" IsVisible="False"/>
                       </StackPanel>
                     </Button>
                   </StackPanel>
@@ -88,9 +100,9 @@
                     </ComboBox>
                   </StackPanel>
                 </Grid>
-                <Button x:Name="TeachingNewTeacher" Classes="action" Content="新建教师" Click="NewTeacherClicked"/>
+                <Button x:Name="TeachingNewTeacher" Classes="class-link" Content="＋ 新建教师" Click="NewTeacherClicked"/>
                 <StackPanel x:Name="TeachingPeers" Spacing="5">
-                  <TextBlock Text="同时办理同年级其他班" Classes="label"/>
+                  <TextBlock Text="同时安排到同年级其他班" FontSize="{x:Static local:ConsoleType.CompactBody}" Classes="label"/>
                   <StackPanel x:Name="TeachingClassChoices" Spacing="2"/>
                 </StackPanel>
               </StackPanel>
@@ -100,46 +112,74 @@
         </ScrollViewer>
       </Border>
       <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="8">
-        <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="10,7">
-          <TextBlock x:Name="TeachingFeedback" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="10" Padding="12,9">
+          <TextBlock x:Name="TeachingFeedback" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
         </Border>
         <TextBlock x:Name="TeachingAccessNote" Grid.Row="1" TextWrapping="Wrap" Classes="muted" />
         <Border Grid.Row="2" Classes="card" ClipToBounds="True">
           <Grid RowDefinitions="Auto,*">
-            <Border Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource LineBrush}"
+            <Border x:Name="PreviewColumns" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource LineBrush}"
                     BorderThickness="0,0,0,1" Padding="10,8,28,8">
-              <Grid x:Name="TeachingPreviewHeader" ColumnDefinitions="125,*,*" ColumnSpacing="10">
+              <Grid x:Name="TeachingPreviewHeader" ColumnDefinitions="0.9*,*,1.25*" ColumnSpacing="10">
                 <TextBlock Text="行政班" Classes="label"/>
                 <TextBlock x:Name="TeachingBeforeHeading" Grid.Column="1" Text="当前任课" Classes="label"/>
                 <TextBlock x:Name="TeachingAfterHeading" Grid.Column="2" Text="提交后" Classes="label"/>
               </Grid>
             </Border>
             <ListBox x:Name="TeachingPreviewList" Grid.Row="1" Classes="teaching-list" Background="Transparent"
-                     AutomationProperties.Name="逐班任课对照" ScrollViewer.VerticalScrollBarVisibility="Visible"
+                     AutomationProperties.Name="逐班任课对照" ScrollViewer.VerticalScrollBarVisibility="Auto"
                      ScrollViewer.AllowAutoHide="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="local:TeachingPreviewRow">
                   <Border Classes="teaching-row" Classes.issue="{Binding NeedsAttention}" Padding="10,7" Focusable="True"
                           AutomationProperties.AutomationId="{Binding AutomationId}">
-                    <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="125,*,*" ColumnSpacing="10">
+                    <StackPanel Spacing="4">
+                    <Grid Classes="preview-columns" ColumnDefinitions="0.9*,*,1.25*" ColumnSpacing="10">
                       <StackPanel Spacing="3">
-                        <TextBlock Text="{Binding ClassName}" Classes="label"/>
+                        <TextBlock Text="{Binding ClassName}" TextWrapping="Wrap" Classes="label"/>
                         <TextBlock Text="{Binding Status}" Classes="teaching-status muted" Classes.issue="{Binding NeedsAttention}" />
                       </StackPanel>
                       <TextBlock Grid.Column="1" Text="{Binding Before}" TextWrapping="Wrap"/>
                       <TextBlock Grid.Column="2" Text="{Binding After}" TextWrapping="Wrap"/>
-                      <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,0"
-                                 Text="{Binding Reason}" Classes="muted" IsVisible="{Binding HasReason}"/>
-                      <Button Grid.Row="2" Grid.ColumnSpan="3" Content="定位此班选择" Classes="action teaching-action" Margin="0,4,0,0"
+                    </Grid>
+                    <Grid Classes="preview-stacked" RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="Auto,*" ColumnSpacing="10" RowSpacing="4">
+                      <TextBlock Grid.ColumnSpan="2" Text="{Binding ClassName}" TextWrapping="Wrap" Classes="label"/>
+                      <TextBlock Grid.Row="1" Text="{Binding BeforeLabel}" Classes="muted"/>
+                      <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Before}" TextWrapping="Wrap"/>
+                      <TextBlock Grid.Row="2" Text="{Binding AfterLabel}" Classes="muted"/>
+                      <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding After}" TextWrapping="Wrap"/>
+                    </Grid>
+                    <TextBlock Text="{Binding Status}" Classes="compact-status teaching-status muted" Classes.issue="{Binding NeedsAttention}" TextWrapping="Wrap"/>
+                      <TextBlock Margin="0,4,0,0"
+                                 Text="{Binding Reason}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding HasReason}"/>
+                      <Button Content="定位此班选择" Classes="action teaching-action" Margin="0,4,0,0"
                               IsVisible="{Binding CanLocatePeer}" Tag="{Binding Row.ClassId}" Click="LocateTeachingPeerClicked"
                               AutomationProperties.AutomationId="{Binding LocateAutomationId}"/>
-                    </Grid>
+                    </StackPanel>
                   </Border>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
-            <TextBlock x:Name="TeachingPreviewEmpty" Grid.Row="1" Text="预览后可逐班对照当前任课和本次变化。"
-                       Classes="muted" Margin="11" IsHitTestVisible="False"/>
+            <Grid Grid.RowSpan="2" IsVisible="{Binding #TeachingPreviewEmpty.IsVisible}" RowDefinitions="Auto,*">
+              <Grid Margin="15,12" RowDefinitions="Auto,Auto" RowSpacing="6">
+                <TextBlock x:Name="TeachingScopeTitle" FontSize="{x:Static local:ConsoleType.Section}" FontWeight="SemiBold"/>
+                <TextBlock x:Name="TeachingPreviewEmpty" Grid.Row="1" Text="选好教师后，可核对各班调整前后的任课安排。" TextWrapping="Wrap" Classes="muted"/>
+              </Grid>
+              <ListBox x:Name="TeachingScopeList" Grid.Row="1" Classes="teaching-list" Background="Transparent" BorderThickness="0"
+                       ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="本次选择的班级与任课">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:TeachingScopeRow">
+                    <Border BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="15,12">
+                      <StackPanel Spacing="5">
+                        <TextBlock Text="{Binding Name}" FontSize="{x:Static local:ConsoleType.Emphasis}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Current}" Classes="muted" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Change}" Foreground="{DynamicResource AccentStrongBrush}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
           </Grid>
         </Border>
       </Grid>
@@ -149,7 +189,7 @@
               KeyDown="TeacherChoiceKeyDown">
         <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="7">
           <StackPanel Spacing="3">
-            <TextBlock Text="选择本校教师" Classes="label" FontSize="18"/>
+            <TextBlock Text="选择本校教师" Classes="label" FontSize="{x:Static local:ConsoleType.Section}"/>
             <TextBlock x:Name="TeachingChoiceContext" Classes="muted" />
           </StackPanel>
           <TextBox x:Name="TeachingTeacherSearch" Grid.Row="1" Classes="search-field" PlaceholderText="搜索姓名或账号"
@@ -163,7 +203,7 @@
                         AutomationProperties.Name="{Binding AccessibleName}">
                   <StackPanel Spacing="2">
                     <TextBlock Text="{Binding Teacher.Name}" Classes="label"/>
-                    <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12"/>
+                    <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="{x:Static local:ConsoleType.Caption}"/>
                   </StackPanel>
                 </Border>
               </DataTemplate>
@@ -183,14 +223,18 @@
             BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="20,8">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
         <WrapPanel ItemSpacing="7" LineSpacing="4">
-          <Button x:Name="CloseTeachingButton" Content="返回" Classes="action" Click="CloseClicked"/>
+          <Button x:Name="CloseTeachingButton" IsVisible="{Binding !#TeachingDiscard.IsVisible}" Content="返回" Classes="action" Click="CloseClicked"/>
           <Button x:Name="TeachingKeepDraft" Content="保留草稿并返回" Classes="action" IsVisible="False" Click="PauseTeachingClicked"/>
           <Button x:Name="TeachingDiscard" Content="放弃草稿并返回" Classes="action" IsVisible="False" Click="DiscardTeachingClicked"/>
-          <Button x:Name="TeachingReadButton" Classes="action" Content="刷新安排" Click="ReadClicked"/>
+          <Button x:Name="TeachingReadButton" IsVisible="{Binding !#TeachingDiscard.IsVisible}" Classes="action" Content="刷新安排" Click="ReadClicked"/>
         </WrapPanel>
-        <TextBlock x:Name="TeachingTargetCount" Grid.Column="1" Classes="muted" VerticalAlignment="Center"/>
-        <WrapPanel Grid.Column="2" ItemSpacing="7" LineSpacing="4">
-          <Button x:Name="TeachingPreviewButton" Classes="action" Content="预览安排" Click="PreviewClicked" IsEnabled="False"/>
+        <TextBlock x:Name="TeachingTargetCount" TextTrimming="CharacterEllipsis" Grid.Column="1" Classes="muted" VerticalAlignment="Center"/>
+        <Button Grid.Column="2" x:Name="ContinueTeaching" IsVisible="{Binding #TeachingDiscard.IsVisible}"
+                Classes="action accent" Content="继续编辑" Click="ContinueEditingClicked"/>
+        <WrapPanel Grid.Column="2" ItemSpacing="7" LineSpacing="4" IsVisible="{Binding !#TeachingDiscard.IsVisible}">
+          <Button x:Name="TeachingPreviewButton" Classes="action" Content="核对安排" Click="PreviewClicked" IsEnabled="False"/>
+          <Button x:Name="TeachingStage" Classes="action accent" Click="Stage" IsVisible="False" Content="加入草稿"/>
+          <Button x:Name="TeachingStageReview" Classes="action accent" Click="Stage" IsVisible="False" Content="加入并核对"/>
           <Button x:Name="TeachingApplyButton" Classes="action accent" Content="确认提交" Click="ApplyClicked" IsEnabled="False"/>
         </WrapPanel>
       </Grid>

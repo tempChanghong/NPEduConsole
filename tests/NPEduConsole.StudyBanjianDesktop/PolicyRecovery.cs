@@ -46,12 +46,20 @@ internal static partial class Program
         var writes = new ConcurrentQueue<Guid>();
         var lookups = new ConcurrentQueue<Guid>();
         int phase = (int)PolicyRecoveryPhase.Missing, catalogs = 0, previews = 0;
+        int identityReads = 0;
+        var releaseIdentity = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releasePreview = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
         await using var service = builder.Build();
         service.MapPost("/accounts/local/login", () => Results.Json(new { success = true, data = new { access_token = "fixture.account.token" } }));
+        service.MapGet("/accounts/profile", async () =>
+        {
+            if (Interlocked.Increment(ref identityReads) <= 2) return Results.StatusCode(503);
+            await releaseIdentity.Task.WaitAsync(ct);
+            return Results.Json(new { success = true, data = new { id = "fixture-owner" } });
+        });
         service.MapGet("/api/v2/me/schools", () => Results.Json(new { success = true,
             data = new[] { new { role = "OWNER", school = new { id = schoolId, name = school.Name, terms = Array.Empty<object>() } } } }));
         service.MapGet(route, (HttpContext context) =>
@@ -117,7 +125,7 @@ internal static partial class Program
         window.Show();
         try
         {
-            await (Task)type.GetMethod("StartAsync", internalMethod)!.Invoke(view, null)!;
+            await (Task)type.GetMethod("StartAsync", internalMethod)!.Invoke(view, [null, false])!;
             var targets = Control<ComboBox>(view, "Target");
             var refresh = Control<Button>(view, "Refresh");
             var preview = Control<Button>(view, "SavePreview");
@@ -142,7 +150,16 @@ internal static partial class Program
             await Until(() => publish.IsEffectivelyVisible, "publish preview ready", ct);
             Control<CheckBox>(view, "Confirmed").IsChecked = true;
             Click(publish);
+            await Until(() => Volatile.Read(ref identityReads) == 2 && publish.IsEffectivelyEnabled, "failed identity check keeps the preview", ct);
+            Require(writes.IsEmpty && publish.IsEffectivelyVisible, "failed identity check never submits");
+            Click(publish);
+            await Until(() => Volatile.Read(ref identityReads) == 3, "identity lookup held", ct);
+            publish.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Require(!publish.IsEffectivelyEnabled && !(bool)type.GetMethod("CanClose", internalMethod)!.Invoke(view, null)! &&
+                writes.IsEmpty, "a slow identity lookup blocks reentry and closing");
+            releaseIdentity.TrySetResult();
             await Until(() => retry.IsEffectivelyVisible && retry.IsEffectivelyEnabled, "typed absence makes original retry available", ct);
+            Require(Volatile.Read(ref identityReads) == 3, "only one identity check in flight");
             var original = writes.Single();
             Require(Status().Contains(original.ToString("D")) && lookups.SequenceEqual([original]), "typed absence belongs to the original request");
 
@@ -200,6 +217,7 @@ internal static partial class Program
         }
         finally
         {
+            releaseIdentity.TrySetResult();
             releasePreview.TrySetResult();
             type.GetMethod("End", internalMethod)!.Invoke(view, null);
             window.Close();

@@ -47,6 +47,7 @@ public sealed partial class ClassRosterView : UserControl
     public ClassRosterView()
     {
         InitializeComponent();
+        SizeChanged += (_, _) => LayoutImport();
         RosterRows.ItemsSource = _rows;
         RosterImportMode.SelectedIndex = 0;
         AddHandler(KeyDownEvent, CloseOnEscape, RoutingStrategies.Tunnel);
@@ -65,12 +66,29 @@ public sealed partial class ClassRosterView : UserControl
         ShowRosterIdentity();
     }
 
+    internal string ReturnLabel { init => CloseRosterButton.Content = value; }
+
+    private void LayoutImport()
+    {
+        bool narrow = Bounds.Width < 840 || Bounds.Height < 525;
+        Grid.SetRow(RosterImportMode, narrow ? 0 : 2);
+        Grid.SetColumn(RosterImportMode, narrow ? 1 : 0);
+        Grid.SetColumnSpan(RosterImportMode, narrow ? 1 : 3);
+        Grid.SetRow(ApplyRosterImport, narrow ? 0 : 1);
+        Grid.SetColumn(ApplyRosterImport, narrow ? 1 : 0);
+        RosterTablePane.IsVisible = !narrow || !RosterImportPanel.IsVisible;
+        Grid.SetColumn(RosterImportPanel, narrow ? 0 : 1);
+        Grid.SetColumnSpan(RosterImportPanel, narrow ? 2 : 1);
+        RosterImportPanel.Width = narrow ? double.NaN : 300;
+    }
+
     internal async Task StartAsync()
     {
         await LoadAsync(compare: false);
         if (_closed) return;
         var action = RosterCorrectArchived.IsEffectivelyVisible ? RosterCorrectArchived :
-            OpenRosterImport.IsEffectivelyVisible ? OpenRosterImport : CloseRosterButton;
+            OpenRosterImport.IsEffectivelyVisible ? OpenRosterImport :
+            _baseline is null && ReloadRosterButton.IsEffectivelyEnabled ? ReloadRosterButton : CloseRosterButton;
         action.Focus(NavigationMethod.Tab);
     }
 
@@ -293,6 +311,7 @@ public sealed partial class ClassRosterView : UserControl
         _importOpen = !_importOpen;
         Render();
         if (_importOpen) RosterPasteText.Focus(NavigationMethod.Tab);
+        else OpenRosterImport.Focus(NavigationMethod.Tab);
     }
 
     private void EnableCorrectionClicked(object? sender, RoutedEventArgs args)
@@ -351,6 +370,8 @@ public sealed partial class ClassRosterView : UserControl
         }
         catch (ArgumentException error) { SetFeedback(error.Message, error: true); }
         Render();
+        if (!_importOpen) PreviewRosterButton.Focus(NavigationMethod.Tab);
+        else RosterPasteText.Focus(NavigationMethod.Tab);
     }
 
     private void PreviewClicked(object? sender, RoutedEventArgs args)
@@ -358,7 +379,9 @@ public sealed partial class ClassRosterView : UserControl
         if (_baseline is not { } baseline || _checkingRequired || _request is not null) return;
         if (HasPaste)
         {
-            SetFeedback("还有未应用的粘贴内容，请先应用到草稿或清空粘贴区。", error: true);
+            if (!_importOpen) ToggleImportClicked(sender, args);
+            SetFeedback("请先将粘贴内容应用到草稿，或清空粘贴区。", error: true);
+            RosterPasteText.Focus(NavigationMethod.Tab);
             return;
         }
         try
@@ -569,6 +592,7 @@ public sealed partial class ClassRosterView : UserControl
         args.Handled = true;
         if (_discard != DiscardAction.None) KeepEditingClicked(sender, args);
         else if (_preview is not null && !_saving) CancelReviewClicked(sender, args);
+        else if (_importOpen && RosterImportPanel.IsEffectivelyVisible) ToggleImportClicked(sender, args);
         else CloseRequested?.Invoke();
     }
 
@@ -645,6 +669,8 @@ public sealed partial class ClassRosterView : UserControl
         RosterRows.IsEnabled = !readOnly;
         OpenRosterImport.IsVisible = !readOnly;
         RosterImportPanel.IsVisible = _importOpen && !readOnly;
+        LayoutImport();
+        ReloadRosterButton.Content = !loaded && !busy && !_permissionLost ? "重试加载" : "重新载入";
         RosterSelectedActions.IsVisible = !readOnly && _selected is not null;
         SelectedRosterStudent.Text = _selected is { } row
             ? $"第 {row.Position} 行 · {row.Name} · 学号 {(row.StudentNumber.Length > 0 ? row.StudentNumber : "无")}" : "选择一位学生以调整或移出";

@@ -6,8 +6,6 @@ namespace NPEduConsole.App;
 
 public sealed partial class MainWindow
 {
-    private DeviceDiagnosticsWindow? _deviceDiagnosticsWindow;
-
     private async void OpenScreenReportsClicked(object? sender, RoutedEventArgs args)
     {
         if (_client is not { } client || _school is not { } school || _classroom is not { TermId: { } term } room ||
@@ -27,27 +25,27 @@ public sealed partial class MainWindow
     {
         view.CloseRequested = () => ReturnFromAcademicPage(view);
         view.OpenFieldPage = field => ShowsAcademicPage(view) ? ShowDeviceFieldActionAsync(field) : Task.FromResult(false);
-        var returned = PushAcademicPage(view, () => true, view.End);
-        await view.StartAsync();
-        return await returned;
+        return await RunAcademicPageAsync(view, () => true, view.End, view.StartAsync);
     }
 
     private async Task ShowDeviceDiagnosticsAsync(string search, Control anchor)
     {
-        if (_client is not { } client || _school is not { } school || _deviceDiagnosticsWindow is not null) return;
-        var window = new DeviceDiagnosticsWindow(client, school, search)
-        { SessionExpired = error => { if (_client == client && _school == school) ReturnToLoginIfExpired(error); } };
-        _deviceDiagnosticsWindow = window;
-        window.Closed += (_, _) => { if (_deviceDiagnosticsWindow == window) _deviceDiagnosticsWindow = null; };
-        try { await window.ShowDialog(this); }
-        finally { if (_deviceDiagnosticsWindow == window) _deviceDiagnosticsWindow = null; }
-        if (_client == client && _school == school && _deviceDiagnosticsWindow is null && anchor.IsEffectivelyVisible) anchor.Focus();
+        if (_client is not { } client || _school is not { } school || _academicPages.Count != 0) return;
+        var view = new DeviceDiagnosticsView(client, school, search)
+        {
+            SessionExpired = error =>
+            {
+                if (error.StatusCode == 401 || error.Code == "SCHOOL_ADMIN_REQUIRED")
+                    AcademicScopeUnavailable(error, client, school);
+            }
+        };
+        await view.ShowInShellAsync(this);
+        if (_client == client && _school == school && anchor.IsEffectivelyVisible) anchor.Focus();
     }
 
     private void CloseDeviceRunReports()
     {
         CloseDeviceConnections();
         CloseClassroomActionPolicy();
-        _deviceDiagnosticsWindow?.Close();
     }
 }

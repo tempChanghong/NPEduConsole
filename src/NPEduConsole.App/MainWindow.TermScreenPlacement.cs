@@ -1,34 +1,31 @@
-using Avalonia.Controls;
 using NPEduConsole.Core;
 
 namespace NPEduConsole.App;
 
 public sealed partial class MainWindow
 {
-    private TermScreenPlacementWindow? _termScreenPlacementWindow;
+    private TermScreenPlacementView? _termScreenPlacement;
 
     private async Task<TermPreparationView.ScreenDestination?> ShowTermScreenPlacementAsync(
-        Window owner, ConsoleClient client, School school, string termId, string bindingId, Guid? activationRequestId = null)
+        ConsoleClient client, School school, string termId, string bindingId, Guid? activationRequestId = null,
+        string backLabel = "返回")
     {
-        if (_termScreenPlacementWindow is not null || _client != client || _school != school) return null;
-        var window = new TermScreenPlacementWindow(client, school, termId, bindingId, activationRequestId)
+        if (_termScreenPlacement is not null || _client != client || _school != school) return null;
+        var view = new TermScreenPlacementView(client, school, termId, bindingId, activationRequestId)
         {
-            SessionExpired = error => { if (_client == client && _school == school) ReturnToLoginIfExpired(error); }
+            BackLabel = backLabel,
+            SessionExpired = error => AcademicScopeUnavailable(error, client, school)
         };
-        _termScreenPlacementWindow = window;
-        try { await window.ShowDialog(owner); }
+        _termScreenPlacement = view;
+        try
+        {
+            bool returned = await view.ShowInShellAsync(this);
+            return returned && _client == client && _school == school ? view.Destination : null;
+        }
         finally
         {
-            if (_termScreenPlacementWindow == window) _termScreenPlacementWindow = null;
+            if (_termScreenPlacement == view) _termScreenPlacement = null;
         }
-        return _client == client && _school == school ? window.Destination : null;
-    }
-
-    private void CloseTermScreenPlacement()
-    {
-        var placement = _termScreenPlacementWindow;
-        _termScreenPlacementWindow = null;
-        placement?.CloseForScopeChange();
     }
 
     private async Task OpenTermResultDestinationAsync(ConsoleClient client, School school, TermPreparationView.ScreenDestination target)

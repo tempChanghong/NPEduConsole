@@ -16,6 +16,7 @@ namespace NPEduConsole.App;
 /// </summary>
 public sealed record StaffReviewLine(string Key, string Title, string Detail, string Status)
 {
+    public bool NeedsAction => Status == "需处理";
     public string AutomationName => $"{Title}；{Detail}；{Status}";
 
     public string ToolTipText => $"{Title}\n{Detail}";
@@ -137,18 +138,20 @@ public sealed partial class StaffReviewList : UserControl
         }
     }
 
-    /// <summary>容器还没生成（虚拟化）时退回到列表本身，保证键盘不会掉出这一页。</summary>
     private void FocusRow(object? item)
     {
-        var container = item is null ? null : StaffReviewListBox.ContainerFromItem(item) as Control;
-        if (container is null)
-        {
-            StaffReviewListBox.Focus();
-            return;
-        }
+        if (!IsEffectivelyVisible || !IsEffectivelyEnabled || item is null ||
+            !ReferenceEquals(item, StaffReviewListBox.SelectedItem)) return;
 
-        container.BringIntoView();
-        container.Focus();
+        // After a handoff, the next issue can be outside the realized rows on a short screen.
+        StaffReviewListBox.ScrollIntoView(item);
+        StaffReviewListBox.UpdateLayout();
+        if (StaffReviewListBox.ContainerFromItem(item) is ListBoxItem row)
+        {
+            row.BringIntoView();
+            row.Focus(NavigationMethod.Tab);
+        }
+        else StaffReviewListBox.Focus(NavigationMethod.Tab);
     }
 
     private void RowsSelectionChanged(object? sender, SelectionChangedEventArgs e)

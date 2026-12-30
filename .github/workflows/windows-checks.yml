@@ -43,6 +43,8 @@ jobs:
         run: dotnet ./tests/NPEduConsole.Smoke/bin/Release/net10.0/NPEduConsole.Smoke.dll --server-status-checks
       - name: Website policy response checks
         run: dotnet ./tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll --website-policy-errors
+      - name: Pending policy receipt storage
+        run: dotnet ./tests/NPEduConsole.ClassCreationDesktop/bin/Release/net10.0/NPEduConsole.ClassCreationDesktop.dll --policy-pending-receipt
       - name: Classroom policy recovery
         run: dotnet ./tests/NPEduConsole.StudyBanjianDesktop/bin/Release/net10.0/NPEduConsole.StudyBanjianDesktop.dll --verify-policy-recovery
       - name: Academic editing recovery

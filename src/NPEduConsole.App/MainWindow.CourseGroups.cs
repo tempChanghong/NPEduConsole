@@ -36,8 +36,6 @@ public sealed partial class MainWindow
             AccessLost = error => AcademicScopeUnavailable(error, client, school)
         };
         view.CloseRequested = () => ReturnFromAcademicPage(view);
-        var returned = PushAcademicPage(view, view.CanClose, view.End);
-        await view.StartAsync();
-        return await returned;
+        return await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync);
     }
 }

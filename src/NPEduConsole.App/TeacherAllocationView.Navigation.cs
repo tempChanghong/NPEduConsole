@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using NPEduConsole.Core;
 
 namespace NPEduConsole.App;
@@ -197,6 +198,42 @@ public sealed partial class TeacherAllocationView
         await ContinueTeachingAsync(term, room, account, AllocationReceiptTeaching);
     }
 
+    internal Func<AllocationWorkspace, string, string, Task<bool>>? OpenHistory { get; set; }
+
+    private async Task OpenHistoryAsync(TeacherAllocationCatalog catalog, AllocationWorkspace room,
+        string teacher, string subject, Button origin)
+    {
+        if (_closed || _busy || !_archivedCorrection || !ReferenceEquals(_catalog, catalog) ||
+            Term is not { Status: "ARCHIVED" } term || room.TermId != term.Id || OpenHistory is not { } open) return;
+        if (_dirty || Pending is not null || _rescope)
+        {
+            Status("请先保存或核对教师表中的访问变更。");
+            return;
+        }
+        await RunAsync(async () =>
+        {
+            var current = await _client.GetTeacherAllocationAsync(_school.Id, term.Id, catalog.GradeId, false,
+                _lifetime.Token, archivedCorrection: true);
+            if (_closed || !ReferenceEquals(catalog, _catalog)) return;
+            if (current.TermId != term.Id || current.GradeId != catalog.GradeId ||
+                !current.Terms.Any(row => row.Id == term.Id && row.Status == "ARCHIVED") ||
+                !current.Workspaces.Any(row => row.Id == room.Id && row.TermId == term.Id && row.GradeId == room.GradeId && row.IsGroup == room.IsGroup) ||
+                !current.Accounts.Any(row => row.Id == teacher && row.Manageable && !row.Disabled) ||
+                !current.Teaching.Any(row => row.WorkspaceId == room.Id && row.Subject.Id == subject && row.AccountId == teacher))
+            {
+                Status("历史任课已变化，请刷新当前范围后再查看。");
+                return;
+            }
+            if (await open(room, teacher, subject) && !_closed && ReferenceEquals(_catalog, catalog))
+                await LoadAsync(term.Id, catalog.GradeId);
+        });
+        if (_closed || !IsEffectivelyVisible || _inline is not null || _discard) return;
+        var details = _stage == Stage.BySpace ? AllocationSpaceDetails : AllocationTeacherDetails;
+        var action = details.GetVisualDescendants().OfType<Button>().FirstOrDefault(button =>
+            button.IsEffectivelyVisible && AutomationProperties.GetAutomationId(button) == AutomationProperties.GetAutomationId(origin));
+        FocusLater((Control?)action ?? (_stage == Stage.BySpace ? AllocationDirectorySpaces : AllocationDirectoryTeachers));
+    }
+
     private async Task ContinueTeachingAsync(OrganizationTerm term, AllocationWorkspace room, string accountId, Control origin)
     {
         if (_busy || _dirty || Pending is not null || _rescope)
@@ -205,12 +242,7 @@ public sealed partial class TeacherAllocationView
             return;
         }
 
-        if (OpenTeaching is not { } open)
-        {
-            TeachingTarget = (term.Id, room.Id, room.SubjectId, accountId, room.IsGroup);
-            CloseRequested?.Invoke();
-            return;
-        }
+        if (_closed || !IsEffectivelyVisible || _archivedCorrection || OpenTeaching is not { } open) return;
 
         await RunAsync(async () =>
         {
@@ -225,10 +257,8 @@ public sealed partial class TeacherAllocationView
                 return;
             }
 
-            TeachingTarget = (term.Id, room.Id, room.SubjectId, accountId, room.IsGroup);
             ClearPinDeliveries();
-            try { await open(); }
-            finally { TeachingTarget = null; }
+            await open(term.Id, room.Id, room.SubjectId, accountId, room.IsGroup);
         });
         FocusLater(origin);
     }

@@ -1,5 +1,3 @@
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
@@ -28,6 +26,8 @@ internal static partial class Program
             schools.SelectedItem = schools.Items.Cast<School>().Single(school => school.Id == access.ZeroGradeSchoolId);
             await Until(() => Find<TextBlock>(main, "ClassListMessage").Text == "该学校暂无可查看班级。", "zero-class list loaded");
             Check(classes.ItemCount == 0 && entry.IsEnabled, "zero grades and zero classes retain the class-creation entry");
+            Click(Find<Button>(main, "OpenClassWorkspaceButton"));
+            await Until(() => entry.IsEffectivelyVisible, "class directory");
             var dialog = await OpenCreation();
             var gradePicker = Find<ComboBox>(dialog, "CreationGrade");
             Check(gradePicker.ItemCount == 0 && !Find<Button>(dialog, "SubmitClassCreationButton").IsEnabled,
@@ -40,7 +40,7 @@ internal static partial class Program
             Check(!Find<TextBox>(dialog, "NewGradeCode").IsEnabled && gradePicker.SelectedItem is null,
                 "receipt must be verified before updating the target list or editing the same request");
             await Capture(dialog, output, "02-check-original-request");
-            dialog.Close();
+            LeaveCreation(dialog);
             await Until(() => Notice().Contains("结果待核对"), "pending creation survives closing the dialog");
             dialog = await OpenCreation(pending: true);
             Check(Find<TextBox>(dialog, "NewGradeCode").Text == "G-FIRST" && GradeAction(dialog).Content is "核对结果", "exact normalized request restored");
@@ -89,18 +89,18 @@ internal static partial class Program
             Check(Find<TextBox>(dialog, "NewGradeCode").Text == "STALE-GRADE" && Find<ComboBox>(dialog, "CreationGrade").SelectedItem is null,
                 "term refresh preserves input for review and clears the old selected grade");
             await Capture(dialog, output, "05-term-changed");
-            dialog.Close();
+            LeaveCreation(dialog);
             Click(main.GetVisualDescendants().OfType<Button>().Single(button => button.Content is "退出登录"));
             await Until(() => Find<Button>(main, "LoginButton").IsEffectivelyVisible, "sign out");
             End("PASS: Windows Console + real KV/PostgreSQL, zero grades → receipt verified by GET → exact grade selected → first class and roster; duplicate code and stale term refused.", 0);
 
-            async Task<ClassCreationWindow> OpenCreation(bool pending = false)
+            async Task<ClassCreationView> OpenCreation(bool pending = false)
             {
                 Click(entry);
-                await Until(() => desktop.Windows.OfType<ClassCreationWindow>().Any(window => window.IsVisible &&
-                    (pending ? GradeAction(window).IsEnabled && GradeAction(window).Content is "核对结果" : Find<Button>(window, "OpenGradeCreationButton").IsEnabled)),
-                    "enter the grade creation flow through New Administrative Class");
-                return desktop.Windows.OfType<ClassCreationWindow>().Single(window => window.IsVisible);
+                var window = await AcademicPageAsync<ClassCreationView>(main);
+                await Until(() => pending ? GradeAction(window).IsEnabled && GradeAction(window).Content is "核对结果" :
+                    Find<Button>(window, "OpenGradeCreationButton").IsEnabled, "enter the grade creation flow");
+                return window;
             }
 
             string Notice() => Find<TextBlock>(main, "ClassCreationNoticeText").Text ?? "";
@@ -115,9 +115,9 @@ internal static partial class Program
         }
     }
 
-    private static Button GradeAction(ClassCreationWindow dialog) => Find<Button>(dialog, "SubmitGradeCreationButton");
-    private static string Feedback(ClassCreationWindow dialog) => Find<TextBlock>(dialog, "CreationFeedback").Text ?? "";
-    private static void FillGrade(ClassCreationWindow dialog, string code, string name)
+    private static Button GradeAction(ClassCreationView dialog) => Find<Button>(dialog, "SubmitGradeCreationButton");
+    private static string Feedback(ClassCreationView dialog) => Find<TextBlock>(dialog, "CreationFeedback").Text ?? "";
+    private static void FillGrade(ClassCreationView dialog, string code, string name)
     {
         Find<TextBox>(dialog, "NewGradeCode").Text = code;
         Find<TextBox>(dialog, "NewGradeName").Text = name;
@@ -125,15 +125,13 @@ internal static partial class Program
 
     private static async Task ActivateNextTermAsync(Access access)
     {
-        using var http = new HttpClient { BaseAddress = new Uri(access.Origin), Timeout = TimeSpan.FromSeconds(10) };
-        using var login = await http.PostAsJsonAsync("/accounts/local/login", new { access.SchoolCode, access.Username, access.Password });
-        login.EnsureSuccessStatusCode();
-        var response = await login.Content.ReadFromJsonAsync<JsonElement>();
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", response.GetProperty("data").GetProperty("access_token").GetString());
-        using var change = await http.PostAsJsonAsync($"/api/v2/admin/terms/{Uri.EscapeDataString(access.NextTermId!)}/status",
-            new { status = "ACTIVE", force = true, rebindScreens = false });
-        change.EnsureSuccessStatusCode();
-        using var logout = await http.PostAsync("/accounts/logout", null);
-        logout.EnsureSuccessStatusCode();
+        using var client = new ConsoleClient(access.Origin);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var ct = timeout.Token;
+        await client.LoginAsync(access.SchoolCode, access.Username, access.Password, ct);
+        var preview = await client.PreviewTermStatusAsync(access.ZeroGradeSchoolId!, access.NextTermId!, "ACTIVATE", false, ct);
+        var result = await client.SaveTermStatusAsync(preview, preview.CanForce, Guid.NewGuid(), ct);
+        Check(result.State == "APPLIED", "activate the next term in the isolated school");
+        await client.LogoutAsync(ct);
     }
 }

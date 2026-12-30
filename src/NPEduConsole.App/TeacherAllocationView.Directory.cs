@@ -15,7 +15,7 @@ public sealed partial class TeacherAllocationView
         public override string ToString() => $"{Name}（{Username ?? Email ?? Id}）{(Disabled ? " · 已停用" : "")}";
     }
     private TeacherAllocationReceipt? _lastReceipt;
-    private TeacherAccessWindow? _targetedAccess;
+    private bool _checkingAccess;
     private Guid[] _visibleAccessRequests = [];
     private string _appliedTeacherQuery = "", _appliedSpaceQuery = "";
 
@@ -78,6 +78,7 @@ public sealed partial class TeacherAllocationView
         AllocationDirectorySpaces.ItemsSource = data.Workspaces.Where(row => row.ToString().Contains(_appliedSpaceQuery, StringComparison.OrdinalIgnoreCase)).ToArray();
         AllocationDirectorySpaces.SelectedItem = AllocationDirectorySpaces.Items.OfType<AllocationWorkspace>().FirstOrDefault(row => row.Id == board?.Id)
             ?? AllocationDirectorySpaces.Items.OfType<AllocationWorkspace>().FirstOrDefault();
+        if (_stage is Stage.ByTeacher or Stage.BySpace) AllocationFooter.Text = DirectoryCount();
         RenderTeacherDirectory();
         RenderSpaceDirectory();
     }
@@ -213,18 +214,33 @@ public sealed partial class TeacherAllocationView
             {
                 var revoke = new Button {Content = "撤回这条邀请", Classes = { "action" }};
                 Avalonia.Automation.AutomationProperties.SetAutomationId(revoke, "RevokeArchivedInvitation-" + archived.Id);
-                revoke.Click += async (_, _) => await ConfirmArchivedRevocationAsync(data, room, archived);
+                revoke.Click += (_, _) => ConfirmArchivedRevocation(data, room, archived, revoke);
                 actions.Children.Add(revoke);
             }
             else content.Children.Add(Description("此 KV 版本未提供归档邀请的核对式撤回。"));
         }
         if (teacher.Id is { } id && teacher.Manageable && !teacher.Disabled && Term is { } term &&
-            (term.Status == "ACTIVE" || _archivedCorrection && term.Status == "ARCHIVED") &&
             (member is not null || duties.Length > 0 || assignments.Length > 0))
         {
-            var teach = new Button {Content = _archivedCorrection ? "查看历史任课" : "继续分配任课", Classes = { "action" }};
-            teach.Click += async (_, _) => await ContinueTeachingAsync(term, room, id, teach);
-            actions.Children.Add(teach);
+            if (_archivedCorrection && term.Status == "ARCHIVED" && OpenHistory is not null)
+            {
+                var subjects = assignments.Select(row => row.Subject).DistinctBy(row => row.Id).ToArray();
+                if (subjects.Length == 0)
+                    content.Children.Add(Description("这位教师在此教学空间没有任课记录。"));
+                foreach (var subject in subjects)
+                {
+                    var history = new Button { Content = subjects.Length == 1 ? "查看历史任课" : $"查看{subject.Name}任课", Classes = { "action" } };
+                    Avalonia.Automation.AutomationProperties.SetAutomationId(history, $"History-{room.Id}-{id}-{subject.Id}");
+                    history.Click += async (_, _) => await OpenHistoryAsync(data, room, id, subject.Id, history);
+                    actions.Children.Add(history);
+                }
+            }
+            else if (!_archivedCorrection && term.Status == "ACTIVE")
+            {
+                var teach = new Button { Content = "继续分配任课", Classes = { "action" } };
+                teach.Click += async (_, _) => await ContinueTeachingAsync(term, room, id, teach);
+                actions.Children.Add(teach);
+            }
         }
         if (actions.Children.Count > 0) content.Children.Add(actions);
         return new Border {Classes = { "card" }, Padding = new Thickness(8), Child = content, Tag = invite?.Id, Focusable = invite is not null};
@@ -232,13 +248,13 @@ public sealed partial class TeacherAllocationView
 
     private async Task OpenTargetedAccessAsync(TeacherAllocationCatalog catalog, TeacherAccessTarget target, Control anchor)
     {
-        if (_closed || _targetedAccess is not null || !ReferenceEquals(_catalog, catalog)) return;
-        var window = new TeacherAccessWindow(_client, _school, target) { AccessLost = SessionExpired };
-        _targetedAccess = window;
-        try { await window.ShowDialog(HostWindow); }
-        finally { _targetedAccess = null; }
-        if (_closed || !ReferenceEquals(_catalog, catalog)) return;
-        if (!window.Changed) { Render(); anchor.Focus(); return; }
+        if (_closed || _busy || _checkingAccess || !IsEffectivelyVisible || !ReferenceEquals(_catalog, catalog)) return;
+        var access = new TeacherAccessView(_client, _school, target) { SessionExpired = SessionExpired };
+        _checkingAccess = true;
+        try { await access.ShowInShellAsync(HostWindow); }
+        finally { _checkingAccess = false; }
+        if (_closed || !IsEffectivelyVisible || !ReferenceEquals(_catalog, catalog)) return;
+        if (!access.Changed) { Render(); FocusLater(anchor); return; }
         AccessChanged = true;
         await RunAsync(async () =>
         {
@@ -246,6 +262,8 @@ public sealed partial class TeacherAllocationView
             if (!_closed) Status(target.Action == "REVOKE" ? "已撤回原邀请。其他访问与邀请按原规则保留。" :
                 "已移除原直接成员。任课和职责未改动。");
         });
+        if (!_closed) FocusLater(_stage == Stage.BySpace ? AllocationDirectorySpaces :
+            _stage == Stage.ByTeacher ? AllocationDirectoryTeachers : AllocationClose);
     }
 
     private void UpdateAccessPendingActions()
@@ -253,7 +271,7 @@ public sealed partial class TeacherAllocationView
         if (AllocationAccessPendingActions is null || _closed || _client is null) return;
         var catalog = _catalog;
         var pending = catalog is {CanManageTargetedAccess: true, TermId: { } term} ?
-            TeacherAccessWindow.PendingFor(_client, _school.Id, term) : [];
+            TeacherAccessView.PendingFor(_client, _school.Id, term) : [];
         var ids = pending.Select(row => row.Id).ToArray();
         AllocationAccessPendingActions.IsVisible = ids.Length > 0 && !_discard;
         AllocationAccessPendingActions.IsEnabled = !_busy;

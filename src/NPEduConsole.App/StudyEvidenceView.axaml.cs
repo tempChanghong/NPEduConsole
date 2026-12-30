@@ -21,8 +21,8 @@ public partial class StudyEvidenceView : UserControl
     private StudyEvidenceScope? _scope;
     private CancellationTokenSource? _deviceRead, _reportRead;
     private StudyEvidenceReceipt? _receipt;
-    private StudyRecordsWindow? _records;
-    private DeviceFieldActionWindow? _fieldAction;
+    private StudyRecordsPage? _records;
+    private DeviceFieldActionView? _fieldAction;
     private StudyReportGroup? _loadedReport;
     private string? _schoolName, _className;
     private DeviceOption[] _devices = [];
@@ -52,7 +52,8 @@ public partial class StudyEvidenceView : UserControl
     {
         Cancel(ref _deviceRead);
         Cancel(ref _reportRead);
-        _fieldAction?.Close();
+        _fieldAction?.End();
+        _fieldAction = null;
         _clock.Stop();
         _receipt = null;
         _scope = null;
@@ -77,7 +78,7 @@ public partial class StudyEvidenceView : UserControl
             .Select(group => group.Key).ToHashSet();
         _devices = devices.Select(item => duplicateNames.Contains(item.Caption)
             ? item with { Caption = $"{item.Caption}（{item.Device.Id}）" } : item).ToArray();
-        DevicePicker.IsEnabled = _devices.Length > 0;
+        ReceiptActions.IsVisible = DevicePicker.IsEnabled = _devices.Length > 0;
         DevicePicker.ItemsSource = _devices;
         ReceiptStatus.Text = _devices.Length == 0 ? "本班暂无已接入的大屏。" : "请选择设备查看回执。";
         if (_devices.Length > 0) DevicePicker.SelectedIndex = 0;
@@ -100,7 +101,7 @@ public partial class StudyEvidenceView : UserControl
 
     private async void DeviceChanged(object? sender, SelectionChangedEventArgs e)
     {
-        _fieldAction?.Close();
+        _fieldAction?.End();
         StudyEvidenceField.IsEnabled = DevicePicker.SelectedItem is DeviceOption;
         await ReadReceipt();
     }
@@ -108,19 +109,20 @@ public partial class StudyEvidenceView : UserControl
     private async void OpenFieldAction(object? sender, RoutedEventArgs e)
     {
         if (_client is not { } client || _scope is not { } scope || _fieldAction is not null ||
-            DevicePicker.SelectedItem is not DeviceOption selected || TopLevel.GetTopLevel(this) is not Window owner) return;
-        var window = new DeviceFieldActionWindow(client, new(scope.SchoolId, scope.TermId, scope.ClassId, selected.BindingId, selected.Device.Id),
-            _schoolName ?? scope.SchoolId, _className ?? scope.ClassId, selected.ScreenName, selected.Device.Name);
+            DevicePicker.SelectedItem is not DeviceOption selected || TopLevel.GetTopLevel(this) is not MainWindow owner) return;
+        var window = new DeviceFieldActionView(client, new(scope.SchoolId, scope.TermId, scope.ClassId, selected.BindingId, selected.Device.Id),
+            _schoolName ?? scope.SchoolId, _className ?? scope.ClassId, selected.ScreenName, selected.Device.Name) { SessionExpired = error => owner.HandleStudyEvidenceError(error, client, scope.SchoolId) };
         _fieldAction = window;
-        try { await window.ShowDialog(owner); }
+        try { await owner.ShowDeviceFieldActionAsync(window); }
         finally { if (_fieldAction == window) _fieldAction = null; }
-        if (_scope != scope || _client != client || !ReferenceEquals(DevicePicker.SelectedItem, selected) || !IsEffectivelyVisible) return;
+        if (_scope != scope || _client != client || !IsEffectivelyVisible) return;
         if (!window.Revoked) { StudyEvidenceField.Focus(); return; }
 
-        int position = DevicePicker.SelectedIndex;
+        Cancel(ref _deviceRead);
+        int position = Math.Max(0, DevicePicker.SelectedIndex);
         _devices = _devices.Where(option => option.Device.Id != selected.Device.Id || option.BindingId != selected.BindingId).ToArray();
         DevicePicker.ItemsSource = _devices;
-        DevicePicker.IsEnabled = _devices.Length > 0;
+        ReceiptActions.IsVisible = DevicePicker.IsEnabled = _devices.Length > 0;
         if (_devices.Length > 0)
         {
             DevicePicker.SelectedIndex = Math.Min(position, _devices.Length - 1);
@@ -188,7 +190,8 @@ public partial class StudyEvidenceView : UserControl
 
     private void ClearReportDetail()
     {
-        _records?.Close();
+        _records?.End();
+        _records = null;
         _loadedReport = null;
         StudySessionRecords.IsVisible = false;
         FragmentList.Children.Clear();
@@ -263,11 +266,11 @@ public partial class StudyEvidenceView : UserControl
     private async void OpenSessionRecords(object? sender, RoutedEventArgs e)
     {
         if (_records is not null || _scope is not { } scope || _client is not { } client ||
-            _loadedReport is not { } report || TopLevel.GetTopLevel(this) is not Window owner) return;
-        var window = _records = new StudyRecordsWindow(client, scope, _schoolName ?? scope.SchoolId,
+            _loadedReport is not { } report || TopLevel.GetTopLevel(this) is not MainWindow owner) return;
+        var window = _records = new StudyRecordsPage(client, scope, _schoolName ?? scope.SchoolId,
             _className ?? scope.ClassId, null, report, _devices.GroupBy(row => row.Device.Id)
-                .ToDictionary(group => group.Key, group => group.First().Caption));
-        try { await window.ShowDialog(owner); }
+                .ToDictionary(group => group.Key, group => group.First().Caption), returnLabel: "返回场次");
+        try { await owner.ShowStudyRecordsAsync(window); }
         finally
         {
             if (_records == window) _records = null;
@@ -296,11 +299,18 @@ public partial class StudyEvidenceView : UserControl
     }
 
     private static bool IsReadError(Exception ex) => ex is ConsoleApiException or HttpRequestException or OperationCanceledException;
-    private bool SessionEnded(Exception ex) => TopLevel.GetTopLevel(this) is MainWindow main && main.HandleStudyEvidenceError(ex);
+    private bool SessionEnded(Exception ex) => _client is { } client && _scope is { } scope &&
+        TopLevel.GetTopLevel(this) is MainWindow main && main.HandleStudyEvidenceError(ex, client, scope.SchoolId);
     private static string ErrorText(Exception ex) => ex is ConsoleApiException service ? service.Message : "读取失败，请刷新重试。";
 }
 
 public sealed partial class MainWindow
 {
-    internal bool HandleStudyEvidenceError(Exception error) => ReturnToLoginIfExpired(error);
+    internal bool HandleStudyEvidenceError(Exception error, ConsoleClient client, string schoolId)
+    {
+        if (_client != client || _school is not { } school || school.Id != schoolId) return true;
+        if (error is not ConsoleApiException api || api.StatusCode != 401 && api.Code != "SCHOOL_ADMIN_REQUIRED") return false;
+        AcademicScopeUnavailable(api, client, school);
+        return true;
+    }
 }

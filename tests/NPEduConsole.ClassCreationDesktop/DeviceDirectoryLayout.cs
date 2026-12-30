@@ -168,8 +168,37 @@ internal static partial class Program
                     new("AWAITING_LOGIN", null), new("AWAITING_PAIRING", null)))).ToArray();
                 directory.SetSnapshot(snapshot with { Screens = largeDirectory, Counts = new(1, 203, largeDirectory.Length) }, "核对完成");
                 await Until(() => rows.ItemCount == 204 && rows.ContainerFromIndex(0) is not null, "204 rows available on the same directory");
+                await CaptureViewport("05-large-directory");
                 int realizedRows = rows.GetVisualDescendants().OfType<ListBoxItem>().Count();
                 Check(realizedRows is > 0 and < 102, "the compact directory keeps virtualizing its 204 rows");
+
+                Click(Find<Button>(directory, "ByClass"));
+                var grouped = Find<ListBox>(directory, "ClassScreenGroups");
+                await Until(() => grouped.ItemCount >= 198 && grouped.ContainerFromIndex(0) != null, "grouped directory ready");
+                await CaptureViewport("06-large-groups");
+                Check(grouped.GetVisualDescendants().OfType<ListBoxItem>().Count() is > 0 and < 102,
+                    "classroom groups remain virtualized");
+
+                // The same display can report a read-only exam schedule. No command is sent by this fixture.
+                var schedule = new ExamScheduleView();
+                window.Content = schedule;
+                schedule.SetSchedule([
+                    new("语文", "2026-12-22T08:30:00", "2026-12-22T11:00:00", 15),
+                    new("数学", "2026-12-22T14:00:00", "2026-12-22T16:00:00", 0),
+                    new("跨日时段", "2026-12-22T23:00:00+08:00", "2026-12-23T00:30:00+08:00", 5)
+                ]);
+                await Until(() => schedule.FindControl<ScrollViewer>("ExamScheduleCompact")!.IsEffectivelyVisible, "compact schedule ready");
+                await CaptureViewport("07-device-schedule");
+                var cells = schedule.GetVisualDescendants().OfType<TextBlock>().Where(b => b.IsEffectivelyVisible)
+                    .Select(b => b.Text ?? "").ToArray();
+                Check(cells.Any(text => text.EndsWith("14:00–16:00")) &&
+                    cells.Any(text => text.Contains("23 日") && text.Contains("+08:00")) && cells.Contains("不提醒"),
+                    "the display schedule preserves the local day, time zone and optional reminders");
+                window.Width = 1024;
+                await Until(() => schedule.FindControl<Grid>("ExamScheduleWide")!.IsEffectivelyVisible, "wide schedule ready");
+                await CaptureViewport("08-wide-device-schedule");
+                Check(schedule.GetVisualDescendants().OfType<TextBlock>().Any(cell => cell.IsEffectivelyVisible &&
+                    cell.Text == "2026-12-23  00:30 +08:00"), "wide schedule retains the reported date and offset");
 
                 void Record(string value, Control? source) => (route, anchor) = (value, source);
 
@@ -193,11 +222,11 @@ internal static partial class Program
                     await Task.Delay(150);
                     Check(DirectoryForegroundWindow() != handle, "the fixture does not activate its native window");
                     double scale = window.RenderScaling;
-                    var size = PixelSize.FromSizeWithDpi(directory.Bounds.Size, 96 * scale);
+                    var size = PixelSize.FromSizeWithDpi(window.ClientSize, 96 * scale);
                     using var bitmap = new RenderTargetBitmap(size, new Vector(96 * scale, 96 * scale));
                     bitmap.Render(window);
                     bitmap.Save(Path.Combine(output, name + ".png"), new PngBitmapEncoderOptions());
-                    viewportResults.Add(new { name, directory.Bounds.Width, directory.Bounds.Height, scale, pixels = size.ToString() });
+                    viewportResults.Add(new { name, window.ClientSize.Width, window.ClientSize.Height, scale, pixels = size.ToString() });
                 }
             }
             catch (Exception error)

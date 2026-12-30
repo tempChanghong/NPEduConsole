@@ -77,13 +77,19 @@ public sealed partial class WebsitePolicyView : UserControl
         UpdateActions();
     }
 
-    internal Task StartAsync()
+    internal Task StartAsync(ClassroomActionTarget? initial = null, bool fromScreen = false)
     {
+        if (initial is { ScopeKind: "CLASS" }) ReturnButton.Content = fromScreen ? "返回大屏详情" : "返回班级";
         (_pending.Value is null ? ReadScopeButton : ReceiptButton).BringIntoView();
         return RunAsync(async () =>
         {
             await AttachPendingAsync();
             await LoadCatalogAsync();
+            if (_closing || initial is not { ScopeKind: "CLASS" } || _pending.Value is not null) return;
+            ScopeKind.SelectedIndex = 1;
+            ScopeChoice.SelectedItem = _catalog?.Term?.Id == initial.TermId
+                ? ScopeChoice.Items.OfType<Choice>().FirstOrDefault(choice => choice.Id == initial.ScopeId) : null;
+            if (ScopeChoice.SelectedItem is null) Feedback.Text = "学期或班级已变化，请返回班级目录刷新。";
         });
     }
 
@@ -314,7 +320,7 @@ public sealed partial class WebsitePolicyView : UserControl
 
     private async void PublishClicked(object? sender, RoutedEventArgs args)
     {
-        if (_posting || _reading) return;
+        if (_closing || _posting || _reading) return;
         if (_pending.Value is not { } write)
         {
             if (_downgradeBlocked || NeedsDomain || _preview is not { CanApply: true } preview || _target is not { } target) return;
@@ -340,27 +346,39 @@ public sealed partial class WebsitePolicyView : UserControl
                 UpdateActions();
                 return;
             }
-            write = new(Guid.NewGuid(), target, preview.AfterHosts, preview.Version, useTimed, publishDraft,
-                _scope?.ScopeName, _catalog?.Term?.Name);
-            if (_owner is null)
+            // Identity discovery may need a round trip. Hold the same gate as the POST.
+            _posting = true;
+            UpdateActions();
+            try
             {
-                try { _owner = await _client.IdentifyDeviceOperationOwnerAsync(_lifetime.Token); }
-                catch (ConsoleApiException e)
+                var owner = await _client.IdentifyDeviceOperationOwnerAsync(_lifetime.Token);
+                if (_closing || !ReferenceEquals(_preview, preview) || _target != target || _pending.Value is not null) return;
+                if (_owner is not null && _owner != owner)
                 {
-                    if (_closing) return;
-                    if (e.StatusCode is 401 or 403) { LoseAccess(e); return; }
-                    _owner = null;
+                    Feedback.Text = "登录账号已变化，请重新进入网站策略。";
+                    return;
                 }
-                catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
-                catch (Exception) { _owner = null; }
+                _owner = owner;
+                write = new(Guid.NewGuid(), target, preview.AfterHosts, preview.Version, useTimed, publishDraft,
+                    _scope?.ScopeName, _catalog?.Term?.Name);
+                if (!TryPersistPending(write))
+                {
+                    Feedback.Text = "无法保存申请编号，未发布。请检查是否有待核对的申请或本机目录不可写。";
+                    return;
+                }
+                _pending.Value = write;
             }
-            if (_owner is not null && !TryPersistPending(write))
+            catch (ConsoleApiException e)
             {
-                Feedback.Text = "无法在本机保存原申请编号，已取消本次发布。请检查当前 Windows 用户的配置目录。";
-                UpdateActions();
+                if (e.StatusCode is 401 or 403) LoseAccess(e);
+                else if (!_closing) Feedback.Text = "暂时无法核对登录账号，未发布。草稿已保留，请稍后重试。";
                 return;
             }
-            _pending.Value = write;
+            catch (OperationCanceledException) when (_closing) { return; }
+            finally
+            {
+                if (_pending.Value is null) { _posting = false; UpdateActions(); }
+            }
         }
         else if (!_canRetry || write.Restored) return;
         _posting = true;
@@ -576,6 +594,9 @@ public sealed partial class WebsitePolicyView : UserControl
         ReadScopeButton.IsEnabled = ScopeChoice.IsEnabled && ScopeChoice.SelectedItem is not null && _catalog?.Term is not null;
         Editor.IsVisible = _scope is not null;
         EditorEmpty.IsVisible = _scope is null && !unresolved;
+        EditorEmpty.Text = ScopeChoice.SelectedItem is null ? "选择年级或班级，查看当前网站规则。"
+            : ScopeKind.SelectedIndex == 1 ? "读取网站规则后，可查看本班沿用的年级规则和单独设置。"
+            : "读取网站规则后，可查看本年级的默认设置。";
         ReviewEmpty.IsVisible = _scope is null;
         ReviewEmpty.Text = unresolved ? "按原编号查学校保存结果。" : "读取范围后，可在这里核对班级规则和逐屏状态。";
         PublicationNote.IsVisible = _scope is not null;

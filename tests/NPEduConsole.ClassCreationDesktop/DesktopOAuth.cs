@@ -100,11 +100,11 @@ internal static partial class Program
             await SelectSchool(wide, access.SchoolId);
             var handoffProof = await OpenAccounts(wide);
             Check(Find<Button>(handoffProof,"ManagementCreate").IsEffectivelyVisible, "OAuth owner can manage school accounts in the first school");
-            handoffProof.Close();
+            Click(Find<Button>(handoffProof, "ManagementClose"));
             await SelectSchool(wide, access.OtherId);
             var adminDirectory = await OpenAccounts(wide);
             Check(!Find<Button>(adminDirectory,"ManagementCreate").IsEffectivelyVisible, "OAuth administrator does not receive OWNER actions in the second school");
-            adminDirectory.Close();
+            Click(Find<Button>(adminDirectory, "ManagementClose"));
 
             await LocalSignIn(compact);
             await SelectSchool(compact, access.SchoolId);
@@ -122,7 +122,7 @@ internal static partial class Program
             Click(confirm);
             await Until(() => Find<TextBlock>(oldOwner,"ManagementScope").Text?.Contains("当前会话为学校管理员")==true, "owner handover saved in actual compact Console");
             await Signal("owner-handoff-saved");
-            oldOwner.Close();
+            Click(Find<Button>(oldOwner, "ManagementClose"));
             await SignOut(compact);
 
             var lostClaim = await Start(compact, compactLinks);
@@ -225,12 +225,13 @@ internal static partial class Program
             Picker(window).SelectedItem = Picker(window).Items.OfType<School>().Single(school => school.Id == id);
             await Until(() => Usable(Find<Button>(window,"OpenSchoolManagementAccountsButton")), "school workspace is ready");
         }
-        async Task<SchoolManagementAccountsWindow> OpenAccounts(Window window)
+        async Task<SchoolManagementAccountsView> OpenAccounts(Window window)
         {
             Click(Find<Button>(window,"OpenSchoolManagementAccountsButton"));
-            await Until(() => desktop.Windows.OfType<SchoolManagementAccountsWindow>().Any(view => view.IsVisible &&
-                Find<ListBox>(view,"ManagementRows").ItemCount > 0 && Find<ListBox>(view,"ManagementRows").IsEffectivelyEnabled), "management directory refreshed with the scoped session");
-            return desktop.Windows.OfType<SchoolManagementAccountsWindow>().Single(view => view.IsVisible);
+            var page = await AcademicPageAsync<SchoolManagementAccountsView>((MainWindow)window);
+            await Until(() => Find<ListBox>(page,"ManagementRows").ItemCount > 0 &&
+                Find<ListBox>(page,"ManagementRows").IsEffectivelyEnabled, "management directory refreshed with the scoped session");
+            return page;
         }
     }
 }

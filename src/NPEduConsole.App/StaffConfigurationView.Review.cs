@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -11,6 +12,8 @@ namespace NPEduConsole.App;
 
 public sealed partial class StaffConfigurationView
 {
+    private bool _issuesOnly;
+
     private void Render()
     {
         if (_closed) return;
@@ -30,6 +33,11 @@ public sealed partial class StaffConfigurationView
         StaffPlanStatus.IsVisible = !string.IsNullOrEmpty(StaffPlanStatus.Text) && !StaffPlanPinBatch.Reviewing;
         StaffPlanPendingBar.IsVisible = _pending is null && _receipt is null && _available.Length > 0;
         StaffPlanPendingBar.IsEnabled = !_busy;
+        StaffPlanStage.Text = _receipt is not null ? "导入回执" : _pending is not null ? "待核对回执" :
+            _preview is { Issues.Length: > 0 } ? "需处理" : _preview is not null ? "核对变更" :
+            _document is not null ? "待预览" : "选择文件";
+        StaffPlanEmptyHeading.Text = _pending is not null ? "核对原申请" : ActiveTerm is null ? "核对启用学期" :
+            _document is not null ? "核对文件范围后预览" : "账号、班级访问、任课与岗位";
         StaffPlanEmpty.IsVisible = !HasRows;
         StaffPlanPanes.IsVisible = HasRows;
         StaffPlanReceiptContent.IsVisible = StaffPlanMainActions.IsVisible = !StaffPlanPinBatch.Reviewing;
@@ -43,7 +51,8 @@ public sealed partial class StaffConfigurationView
             { Term: null } => "请先在学期管理核对启用学期，再导入师资方案。",
             _ when ActiveTerm is null => "启用学期已切换。要办理新学期，请从更新后的开学配置重新进入。",
             { Mode: "OAUTH_EMAIL" } => "本校使用邮箱登录。请在「教师与岗位」使用批量分配教师访问和邮箱邀请。",
-            _ => "选择网页首次初始化所用的完整师资 JSON。预览会分别列出账号、直接访问、任课与岗位。已有账号沿用原凭据，文件内的旧 PIN 不会覆盖它。"
+            _ when _document is not null => "请核对文件中的学校、学年和学期。预览时可逐人检查变更，已有账号沿用原凭据。",
+            _ => "选择完整师资 JSON 文件后，先预览每位教师的变更。已有账号沿用原凭据，文件中的 PIN 不会覆盖它。"
         };
         StaffPlanSummary.Text = _receipt is { } done
             ? $"{done.Teachers.Length} 位教师 · {done.Teachers.Count(row => row.Created)} 个新建账号"
@@ -68,7 +77,7 @@ public sealed partial class StaffConfigurationView
         StaffPlanKeepRequest.IsEnabled = StaffPlanConfirmCancel.IsEnabled = !_busy;
         StaffPlanNew.IsVisible = _receipt is not null;
         StaffPlanNew.IsEnabled = !_busy;
-        StaffPlanSearch.IsEnabled = StaffPlanRows.IsEnabled = !_busy;
+        StaffPlanFilter.IsEnabled = StaffPlanSearch.IsEnabled = StaffPlanRows.IsEnabled = !_busy;
         Arrange();
         RenderDetail();
     }
@@ -99,14 +108,38 @@ public sealed partial class StaffConfigurationView
     private void SetRows(StaffPlanRow[] rows, int? selectedIndex = null)
     {
         _rows = rows;
+        // Re-read after resolving a conflict can move the original teacher out of the results.
+        _issuesOnly = _issuesOnly && selectedIndex is not null &&
+            rows.Any(row => row.Index == selectedIndex && row.Issues.Length > 0);
+        StaffPlanFilter.IsVisible = rows.Any(row => row.Issues.Length > 0);
+        if (selectedIndex is null || rows.FirstOrDefault(row => row.Index == selectedIndex) is not { } target ||
+            !Matches(target, SearchTerms())) StaffPlanSearch.Clear();
         ApplySearch(selectedIndex);
+    }
+
+    private string[] SearchTerms() => (StaffPlanSearch.Text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+    private static bool Matches(StaffPlanRow row, string[] words) => words.All(word =>
+        row.Title.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+        row.Subtitle.Contains(word, StringComparison.OrdinalIgnoreCase) ||
+        (row.Teacher?.Changes ?? row.Saved?.Changes ?? []).Any(change => change.Label.Contains(word, StringComparison.OrdinalIgnoreCase)) ||
+        row.Issues.Concat(row.Warnings).Any(issue => issue.Message.Contains(word, StringComparison.OrdinalIgnoreCase)));
+
+    private void FilterIssues(object? sender, RoutedEventArgs args)
+    {
+        _issuesOnly = !_issuesOnly;
+        ApplySearch(Selected?.Index);
     }
 
     private void ApplySearch(int? selectedIndex)
     {
-        var query = StaffPlanSearch.Text?.Trim() ?? "";
-        var rows = _rows.Where(row => row.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            row.Subtitle.Contains(query, StringComparison.OrdinalIgnoreCase) || row.Index == -1).ToArray();
+        var words = SearchTerms();
+        var rows = _rows.Where(row => row.Index == -1 ||
+            (!_issuesOnly || row.Issues.Length > 0) && Matches(row, words)).ToArray();
+        StaffPlanFilter.Content = _issuesOnly ? "显示全部" : "只看阻断";
+        StaffPlanFilter.Classes.Set("accent", _issuesOnly);
+        StaffPlanNoMatch.IsVisible = rows.Length == 0;
+        StaffPlanDetailScroll.Offset = default;
         _binding = true;
         StaffPlanRows.ItemsSource = rows;
         StaffPlanRows.SelectedItem = rows.FirstOrDefault(row => row.Index == selectedIndex) ?? rows.FirstOrDefault();
@@ -170,7 +203,9 @@ public sealed partial class StaffConfigurationView
                 body.Children.Add(values);
             }
             else body.Children.Add(Line($"保持：{DisplayValue(change.Before)}", "muted"));
-            StaffPlanDetail.Children.Add(new Border { Classes = { "card" }, Padding = new Thickness(8, 5), Child = body });
+            var section = new Border { Padding = new Thickness(11, 8), CornerRadius = new CornerRadius(9), Child = body };
+            section[!Border.BackgroundProperty] = new DynamicResourceExtension("CanvasBrush");
+            StaffPlanDetail.Children.Add(section);
         }
     }
 
@@ -205,7 +240,9 @@ public sealed partial class StaffConfigurationView
             Grid.SetColumn(action, 1);
             layout.Children.Add(action);
         }
-        StaffPlanDetail.Children.Add(new Border { Classes = { "card" }, Padding = new Thickness(8, 6), Child = layout });
+        var section = new Border { Padding = new Thickness(11, 9), CornerRadius = new CornerRadius(9), Child = layout };
+        section[!Border.BackgroundProperty] = new DynamicResourceExtension(warning ? "WarningTintBrush" : "ErrorTintBrush");
+        StaffPlanDetail.Children.Add(section);
     }
 
     private static string FilePosition(StaffConfigurationIssue issue)
@@ -237,7 +274,11 @@ public sealed partial class StaffConfigurationView
                 Status("启用学期已变化，原文件已保留。请从开学配置进入新学期。");
                 return;
             }
+            var filtered = _issuesOnly;
             await ReadPreviewAsync(ct, row.Index);
+            if (!_closed && filtered && !_issuesOnly && Selected is { Issues.Length: 0 } resolved &&
+                resolved.Index == row.Index && _preview is not null)
+                Status($"已重新核对，{resolved.Title} 的阻断已解除。已退出「只看阻断」。");
         });
         FocusLater(StaffPlanDetailPane.IsEffectivelyVisible && Compact ? StaffPlanBackList : StaffPlanRows);
     }

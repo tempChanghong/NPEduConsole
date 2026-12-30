@@ -8,8 +8,6 @@ namespace NPEduConsole.App;
 
 public sealed partial class MainWindow
 {
-    private TeachingWindow? _teachingWindow;
-
     private async void OpenTeachingClicked(object? sender, RoutedEventArgs args)
     {
         if (_client is not { } client || _school is not { } school || _page != ShellPage.Classes || _academicPages.Count != 0 ||
@@ -26,37 +24,23 @@ public sealed partial class MainWindow
         }, DispatcherPriority.Loaded);
     }
 
-    private async Task<bool> ShowTeachingPageAsync(ConsoleClient client, School school, string termId, string workspace,
-        string? subject, string? account = null, bool courseGroup = false, string? termName = null)
+    internal async Task<bool> ShowTeachingPageAsync(ConsoleClient client, School school, string termId, string workspace,
+        string? subject, string? account = null, bool courseGroup = false, string? termName = null, bool fromOverview = false, string? batchGrade = null)
     {
         if (_client != client || _school != school) return false;
-        var view = new TeachingView(client, school, termId, workspace, subject, account, courseGroup, inWorkspace: true, termName: termName);
+        var view = new TeachingView(client, school, termId, workspace, subject, account, courseGroup, termName: termName);
+        if (batchGrade is not null) view.UseBatch(batchGrade);
+        if (fromOverview) view.CloseTeachingButton.Content = "返回待办";
+        else if (_academicPages.TryPeek(out var parent))
+        {
+            if (parent.Content is GradeStaffingView) view.CloseTeachingButton.Content = "返回年级任课表";
+            if (parent.Content is AcademicTargetView) view.CloseTeachingButton.Content = "返回班级列表";
+            if (parent.Content is TeacherAllocationView) view.CloseTeachingButton.Content = "返回教师分配";
+            if (parent.Content is TeacherAccountsView) view.CloseTeachingButton.Content = "返回教师目录";
+        }
         view.SessionExpired += error => AcademicScopeUnavailable(error, client, school);
         view.AuthorizationLost += error => AcademicScopeUnavailable(error, client, school);
         view.CloseRequested = () => ReturnFromAcademicPage(view);
-        var exit = PushAcademicPage(view, view.CanClose, view.End);
-        await view.StartAsync();
-        return await exit;
-    }
-
-    private async Task ShowTeachingAsync(ConsoleClient client, School school, string termId, string classId, string? subjectId,
-        string? accountId = null, bool courseGroup = false, Window? owner = null)
-    {
-        if (_teachingWindow is not null || _client != client || _school != school) return;
-        var window = new TeachingWindow(client, school, termId, classId, subjectId, accountId, courseGroup);
-        _teachingWindow = window;
-        window.SessionExpired += error =>
-        {
-            if (_teachingWindow == window && _client == client) ReturnToLoginIfExpired(error);
-        };
-        try { await window.ShowDialog(owner ?? this); }
-        finally { if (_teachingWindow == window) _teachingWindow = null; }
-    }
-
-    private void CloseTeaching()
-    {
-        var window = _teachingWindow;
-        _teachingWindow = null;
-        window?.CloseForScopeChange();
+        return await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync);
     }
 }

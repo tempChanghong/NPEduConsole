@@ -15,6 +15,8 @@ public sealed partial class MainWindow
 
     private bool ShowsAcademicPage(Control view) => _academicPages.TryPeek(out var page) && page.Content == view;
 
+    private bool HasAcademicPage<T>() where T : Control => _academicPages.Any(page => page.Content is T);
+
     private Task<bool> PushAcademicPage(Control view, Func<bool> canClose, Action end)
     {
         if (_academicPages.TryPeek(out var prior)) prior.Content.IsVisible = false;
@@ -34,21 +36,34 @@ public sealed partial class MainWindow
         UpdateShellPage();
     }
 
+    private async Task<bool> RunAcademicPageAsync(Control content, Func<bool> canClose, Action end, Func<Task> start)
+    {
+        var exit = PushAcademicPage(content, canClose, end);
+        try { await start(); }
+        catch
+        {
+            if (ShowsAcademicPage(content))
+            {
+                RemoveAcademicPage(_academicPages.Pop(), returned: false);
+                if (_academicPages.TryPeek(out var parent)) parent.Content.IsVisible = true;
+                UpdateShellPage();
+            }
+            throw;
+        }
+        return await exit;
+    }
+
     private bool CanLeaveAcademicWorkspace()
     {
-        if (!_academicPages.TryPeek(out var top)) return true;
-        if (!top.CanClose()) return false;
-        // A child page can sit above a separate, unfinished draft.
-        var owner = _academicPages.Skip(1).FirstOrDefault(page => page.Content is
-            OrganizationImportView { ReturningWithDraft: true } or TeacherAllocationView { ReturningWithDraft: true } or
-            CourseGroupsView { ReturningWithDraft: true } or GradeTeachingPlanView { ReturningWithDraft: true } or
-            ClassSubjectRulesView { ReturningWithDraft: true });
-        if (owner is null) return true;
-        while (_academicPages.Peek() != owner)
+        // Check each level before removing anything. A hidden parent may still own a draft or write.
+        var blocked = _academicPages.FirstOrDefault(page => !page.CanClose());
+        if (blocked is null) return true;
+        if (_academicPages.Peek() == blocked) return false;
+        while (_academicPages.Peek() != blocked)
             RemoveAcademicPage(_academicPages.Pop(), returned: false);
-        owner.Content.IsVisible = true;
+        blocked.Content.IsVisible = true;
         UpdateShellPage();
-        return owner.CanClose();
+        return false;
     }
 
     private bool LeaveAcademicWorkspace()
@@ -76,9 +91,21 @@ public sealed partial class MainWindow
     private async void AcademicScopeUnavailable(ConsoleApiException error, ConsoleClient client, School school)
     {
         if (_client != client || _school != school || ReturnToLoginIfExpired(error) || error.StatusCode != 403) return;
+        StaffResponsibilitiesView.ForgetPending(client, school.Id);
+        StaffPolicyView.ForgetPending(client, school.Id);
+        TeacherAccountsView.ForgetPending(client, school.Id);
+        TeacherAccountEditor.ForgetPending(client, school.Id);
+        SchoolProfileView.ForgetPending(client, school.Id);
+        SchoolManagementAccountsView.ForgetPending(client, school.Id);
         TeachingView.ForgetSchool(client, school);
         OrganizationImportView.ForgetPending(client, school.Id);
         TeacherAllocationView.ForgetPending(client, school.Id);
+        TermStatusView.ForgetPending(client, school.Id);
+        TermScreenPlacementView.ForgetPending(client, school.Id);
+        TermClassManagementView.ForgetPending(client, school.Id);
+        _unconfirmedClassCreations.Remove(school.Id);
+        _unconfirmedGradeCreations.Remove(school.Id);
+        _unconfirmedClassBatches.Remove(school.Id);
         _settingSelection = true;
         SchoolPicker.ItemsSource = SchoolPicker.Items.OfType<School>().Where(row => row.Id != school.Id).ToArray();
         SchoolPicker.SelectedItem = null;

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -135,7 +136,7 @@ public sealed partial class SchoolSetupView : UserControl
         else _firstTerm = context.Term;
         _pending = null;
         await ShowOwnerAsync(context.School, context.Owner.LocalUsername);
-        SetupNotice.Text = "服务器确认学校数据已写入。请用所有者本人身份真实登录，完成初始化。";
+        SetupNotice.Text = "学校数据已写入。请用所有者账号登录。";
     }
 
     private async Task InitializeAsync()
@@ -209,7 +210,12 @@ public sealed partial class SchoolSetupView : UserControl
         SetupFileName.Text = Path.GetFileName(path);
         SetupPackagePassphrase.Clear();
         ClearPreview();
-        SetupPackagePassphrase.Focus();
+        SetupNotice.Text = "";
+        ScrollToTop();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_closed && SetupPackagePassphrase.IsEffectivelyVisible) SetupPackagePassphrase.Focus();
+        }, DispatcherPriority.Loaded);
     });
 
     private async Task<string?> PickPackageAsync()
@@ -235,17 +241,18 @@ public sealed partial class SchoolSetupView : UserControl
         }
         if (_preview is null)
         {
-            SetupNotice.Text = "正在核对包内容和此目标实例…";
+            SetupNotice.Text = "正在核对迁移包和目标服务器…";
             _preview = await _client.PreviewSchoolTransferAsync(_setup!, _path, passphrase, _lifetime.Token);
-            SetupTransferPreview.Present(_preview, _client.ServerUri.AbsoluteUri);
-            SetupNotice.Text = "请核对源学校、目标服务器、留源数据和逐屏接入安排，再确认迁入。";
+            SetupTransferPreview.Present(_preview);
+            SetupNotice.Text = "确认迁入后，学校数据将写入目标服务器。";
+            ScrollToTop();
             return;
         }
         var preview = _preview;
         var migrationId = preview.Manifest.MigrationId;
         _pending = migrationId;
         SetWriting(true);
-        SetupNotice.Text = "正在写入此目标实例…";
+        SetupNotice.Text = "正在迁入学校，请等待写入完成。";
         SchoolTransferReceipt imported;
         try
         {
@@ -274,7 +281,7 @@ public sealed partial class SchoolSetupView : UserControl
     {
         if (_pending is not { } id) return;
         SetWriting(false);
-        SetupNotice.Text = "正在只读核对迁入回执。可返回连接检查，再从原服务器继续。";
+        SetupNotice.Text = "正在核对迁入回执。可返回连接检查，稍后再连接此服务器继续核对。";
         try
         {
             var receipt = await _client.GetSchoolTransferReceiptAsync(_setup!, id, _lifetime.Token);
@@ -304,16 +311,16 @@ public sealed partial class SchoolSetupView : UserControl
         _pending = null;
         ShowTransferReceipt(receipt);
         await ShowOwnerAsync(receipt.School, context.Owner.LocalUsername);
-        SetupNotice.Text = "KV 已确认这份迁移包写入。核对逐屏接入安排后，用原所有者身份完成登录。";
+        SetupNotice.Text = "学校数据已迁入。请用原所有者账号登录。";
     }
 
     private void ShowTransferReceipt(SchoolTransferReceipt receipt)
     {
         _step = Step.Owner;
         SetupPackagePassphrase.Clear();
-        _preview = new(receipt.Manifest, receipt.Counts, ["学校数据已写入，实例仍需所有者登录后完成初始化。"],
+        _preview = new(receipt.Manifest, receipt.Counts, [],
             null, receipt.ScreenActions, receipt.Retained, receipt.OwnerRoutes);
-        SetupTransferPreview.Present(_preview, _client.ServerUri.AbsoluteUri);
+        SetupTransferPreview.Present(_preview);
     }
 
     private async Task ShowOwnerAsync(TransferSchool school, string? username)
@@ -321,18 +328,45 @@ public sealed partial class SchoolSetupView : UserControl
         _step = Step.Owner;
         _school = school;
         SetupOwnerUsername.Text = username ?? "";
-        SetupOwnerInfo.Text = $"{school.Name}（{school.Code}）的所有者登录验证。需要时可择用该服务器已配置的浏览器方式。";
+        SetupOwnerInfo.Text = $"{school.Name}（{school.Code}）";
         ScrollToTop();
+        Render();
+        await LoadOwnerProvidersAsync();
+    }
+
+    private async void RetryProviders(object? sender, RoutedEventArgs args)
+    {
+        if (_step != Step.Owner || !RetrySetupProviders.IsVisible) return;
+        await RunAsync(LoadOwnerProvidersAsync);
+        if (_closed || _step != Step.Owner) return;
+        if (RetrySetupProviders.IsVisible) RetrySetupProviders.Focus(NavigationMethod.Tab);
+        else if (SetupProviders.IsVisible) SetupProviders.Focus(NavigationMethod.Tab);
+        else SetupOwnerUsername.Focus(NavigationMethod.Tab);
+    }
+
+    private async Task LoadOwnerProvidersAsync()
+    {
+        SetupProviders.IsVisible = SetupOwnerBrowser.IsVisible = RetrySetupProviders.IsVisible = false;
+        SetupProviders.ItemsSource = null;
+        SetupProviderStatus.Text = "正在获取浏览器登录方式…";
+        SetupProviderStatus.IsVisible = true;
         try
         {
             var providers = await _client.GetDesktopOAuthProvidersAsync(_lifetime.Token);
             if (_closed) return;
+            SetupProviderStatus.Text = providers.Count == 0 ? "此服务器未配置浏览器登录。" : null;
+            SetupProviderStatus.IsVisible = providers.Count == 0;
             SetupProviders.ItemsSource = providers;
             SetupProviders.DisplayMemberBinding = new Avalonia.Data.Binding(nameof(DesktopOAuthProvider.Name));
             SetupProviders.SelectedIndex = providers.Count == 1 ? 0 : -1;
             SetupProviders.IsVisible = SetupOwnerBrowser.IsVisible = providers.Count > 0;
         }
-        catch (ConsoleApiException) { }
+        catch (ConsoleApiException)
+        {
+            if (_closed) return;
+            SetupProviderStatus.Text = "没能获取浏览器登录方式。";
+            RetrySetupProviders.IsVisible = true;
+        }
     }
 
     private async Task LocalOwnerAsync()
@@ -341,7 +375,7 @@ public sealed partial class SchoolSetupView : UserControl
         var pin = SetupOwnerPin.Text ?? "";
         if (_school is null || username.Length == 0 || !ValidPin(pin))
         {
-            SetupNotice.Text = "请填写该校所有者的短账号和个人 PIN。";
+            SetupNotice.Text = "请填写所有者短账号和 4 至 8 位数字 PIN。";
             return;
         }
         SetupOwnerPin.Clear();
@@ -352,7 +386,7 @@ public sealed partial class SchoolSetupView : UserControl
     {
         if (SetupProviders.SelectedItem is not DesktopOAuthProvider provider)
         {
-            SetupNotice.Text = "先选择该所有者使用的身份提供方。";
+            SetupNotice.Text = "请选择浏览器登录方式。";
             return;
         }
         var request = await _client.BeginDesktopOAuthAsync(provider, _lifetime.Token);
@@ -361,7 +395,7 @@ public sealed partial class SchoolSetupView : UserControl
             SetupNotice.Text = $"请完成浏览器验证。核对码 {request.ConfirmationCode}。";
             Process.Start(new ProcessStartInfo(request.BrowserUri.AbsoluteUri) { UseShellExecute = true });
             var signIn = await _client.WaitForDesktopOAuthAsync(request, () => Dispatcher.UIThread.Post(() =>
-                SetupNotice.Text = "浏览器认证已完成，正在核对这个实例上的所有者登录。"), _lifetime.Token);
+                SetupNotice.Text = "浏览器认证已完成，正在核对目标服务器上的所有者账号。"), _lifetime.Token);
             await VerifyOwnerAsync(signIn.Schools, signIn.AccountName);
         }
         finally
@@ -414,23 +448,28 @@ public sealed partial class SchoolSetupView : UserControl
     private void ClearPreview()
     {
         _preview = null;
-        SetupTransferPreview.Present(null, _client.ServerUri.AbsoluteUri);
+        SetupTransferPreview.Present(null);
         Render();
     }
     private void Render()
     {
         if (_closed) return;
         SetupHeading.Text = _step == Step.Owner ? "核验所有者并完成初始化" :
-            _work == Work.Import ? "从迁移包恢复学校" : _work == Work.NewSchool ? "新建学校" : "继续初始化";
+            _work == Work.Import ? "学校移交 · 迁入学校" : _work == Work.NewSchool ? "新建学校" : "继续初始化";
         SetupKeyPanel.IsVisible = _step == Step.Key;
         SetupNewPanel.IsVisible = _step == Step.School;
-        SetupFilePanel.IsVisible = _step == Step.Package;
-        SetupPackagePassphrase.IsVisible = _step == Step.Package && _preview is null;
+        bool waitingForReceipt = _step == Step.Package && _pending is not null;
+        SetupFilePanel.IsVisible = _step == Step.Package && !waitingForReceipt && _preview is null;
+        SetupPackagePassphrase.IsVisible = SetupFilePanel.IsVisible;
+        SetupChangePackage.IsVisible = _step == Step.Package && !waitingForReceipt && _preview is not null;
+        SetupChangePackage.IsEnabled = !_busy;
         SetupOwnerPanel.IsVisible = _step == Step.Owner;
         SetupTransferPreview.IsVisible = _preview is not null;
         SetupContent.IsEnabled = !_busy;
         SetupClose.IsEnabled = !_writing;
-        SetupReadReceipt.IsVisible = _step == Step.Package && _pending is not null;
+        SetupTransferPreview.SetProgress(waitingForReceipt, _writing);
+        SetupReadReceipt.IsVisible = waitingForReceipt && !_writing;
+        SetupPrimary.IsVisible = !waitingForReceipt;
         SetupReadReceipt.IsEnabled = !_busy;
         SetupPrimary.IsEnabled = !_busy && (_pending is null || _step == Step.Key);
         SetupPrimary.Content = _step switch
@@ -450,7 +489,7 @@ public sealed partial class SchoolSetupView : UserControl
     private void SetWriting(bool writing)
     {
         _writing = writing;
-        if (!_closed) SetupClose.IsEnabled = !writing;
+        if (!_closed) Render();
     }
     private async Task RunAsync(Func<Task> work)
     {

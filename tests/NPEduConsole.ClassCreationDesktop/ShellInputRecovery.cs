@@ -51,7 +51,8 @@ internal static partial class Program
             var search = Find<TextBox>(picker, "SearchBox");
             picker.Open();
             Settle(window);
-            var first = picker.Selection!;
+            Check(picker.Selection is null, "multiple screens require an explicit choice");
+            var first = catalog[0];
             var (popup, point) = RowPoint(list, first);
             using (var finger = popup.TouchBegin(point))
                 popup.TouchEnd(finger, point);
@@ -61,7 +62,7 @@ internal static partial class Program
 
             picker.Open();
             Settle(window);
-            var startItem = picker.Selection!;
+            var startItem = catalog[0];
             var (scrollPopup, origin) = RowPoint(list, catalog[4]);
             var scroll = (ScrollViewer)list.Scroll!;
             double offset = scroll.Offset.Y;
@@ -92,6 +93,7 @@ internal static partial class Program
             Settle(window);
             var searchHost = TopLevel.GetTopLevel(search)!;
             searchHost.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+            searchHost.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
             searchHost.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             Settle(window);
             Check(!picker.IsOpen && selected.SequenceEqual([first, startItem, catalog[1]]),
@@ -113,8 +115,9 @@ internal static partial class Program
         var workspace = Find<Grid>(window, "Workspace");
         workspace.IsVisible = true;
         Find<Grid>(window, "LoginShell").IsVisible = false;
-        var status = Find<Button>(window, "OpenSchoolServerStatusButton");
-        var migration = Find<Button>(window, "OpenSchoolTransferButton");
+        var status = Find<Button>(window, "OpenPeopleWorkspaceButton");
+        var migration = Find<Button>(window, "OpenSchoolAuditButton");
+        var bottom = Find<Button>(window, "OpenSchoolServerStatusButton");
         status.IsEnabled = migration.IsEnabled = true;
         int activations = 0;
         migration.Click += (_, _) => activations++;
@@ -129,18 +132,20 @@ internal static partial class Program
             Check(FullyInViewport(migration) && migration.Bounds.Height >= 45.5 && migration.Bounds.Width >= 44,
                 $"840×450 DIP at 150% must show the full hit target immediately (target={migration.Bounds.Size})");
             TapMigration();
-            Check(activations == 1, "the first-screen migration target must receive a real touch tap");
+            Check(activations == 1, "the system entry must receive a real touch tap");
+            // Navigating the unauthenticated test shell resets school-scoped actions.
+            status.IsEnabled = migration.IsEnabled = true;
             Console.WriteLine($"Sidebar 840×450: target={migration.Bounds.Size}, scale={window.RenderScaling:F1}.");
 
             // A smaller effective viewport still needs a usable fallback, e.g. if more navigation entries are added.
-            window.MinHeight = 400;
-            window.Height = 406;
+            window.MinHeight = 320;
+            window.Height = 350;
             var scroll = migration.FindAncestorOfType<ScrollViewer>()!;
             scroll.Offset = default;
             Settle(window);
             Check(scroll.Extent.Height > scroll.Viewport.Height && !FullyInViewport(migration),
                 "the fallback exercise must actually clip the target before scrolling");
-            var start = Center(status, window);
+            var start = Center(Find<Button>(window, "OpenStudyWorkspaceButton"), window);
             using (var swipe = window.TouchBegin(start))
             {
                 foreach (double distance in new[] { 10d, 30, 55, 78 })
@@ -149,7 +154,7 @@ internal static partial class Program
             }
             Settle(window);
             Check(FullyInViewport(migration) && activations == 1,
-                "swiping the overflow rail must reveal the whole target without opening migration");
+                $"swiping the overflow rail must reveal the whole target without activation (scroll={scroll.Offset.Y}/{scroll.Extent.Height-scroll.Viewport.Height}, count={activations})");
             TapMigration();
             Check(activations == 2, "school migration must also receive touch after a swipe");
 
@@ -166,9 +171,21 @@ internal static partial class Program
             window.Width = 1160;
             window.Height = 780;
             Settle(window);
-            Check(FullyInViewport(migration) && window.ClientSize.Height - migration.TranslatePoint(default, window)!.Value.Y < 75,
+            Check(FullyInViewport(bottom) && window.ClientSize.Height - bottom.TranslatePoint(default, window)!.Value.Y < 75,
                 "large windows keep the last navigation group at the bottom");
-            Console.WriteLine("Sidebar touch and keyboard activation passed; the expanded navigation remains bottom-aligned.");
+            var audit = Find<SchoolAuditView>(window, "SchoolAuditWorkspace");
+            audit.IsVisible = true;
+            window.Width = 840;
+            window.Height = 450;
+            migration = Find<Button>(audit, "OpenSchoolTransferButton");
+            migration.IsEnabled = true;
+            int transfers = 0;
+            migration.Click += (_, _) => transfers++;
+            Settle(window);
+            Check(FullyInViewport(migration) && migration.IsEffectivelyVisible, "transfer entry in the system page");
+            TapMigration();
+            Check(transfers == 1, "the transfer action must receive one touch on the compact system page");
+            Console.WriteLine("Sidebar and system page transfer passed at 150%.");
         }
         finally { window.Close(); }
 

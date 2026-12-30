@@ -166,6 +166,15 @@ public sealed partial class ClassSubjectRulesView
     private void RulesKeyDown(object? sender, KeyEventArgs args)
     {
         if (_working || _closed) return;
+        if (PresetPane.IsVisible)
+        {
+            if (args.Key == Key.Escape && !PresetKind.IsDropDownOpen)
+            {
+                args.Handled = true;
+                ClosePreset();
+            }
+            return;
+        }
         if (args.Key == Key.F8 && RulesNextUnconfirmed.IsEffectivelyEnabled && RulesNextUnconfirmed.IsEffectivelyVisible)
         {
             args.Handled = true;

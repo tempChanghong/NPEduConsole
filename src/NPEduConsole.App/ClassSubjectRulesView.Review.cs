@@ -118,7 +118,7 @@ public sealed partial class ClassSubjectRulesView
         RulesReviewAfter.Text = line.After;
         RulesClearCheck.IsVisible = !line.IsSubject && preview.ClearsClass;
         var action = SelectedIssue;
-        RulesOpenConflict.IsVisible = action is not null && preview.Current.Classroom.GradeId is not null;
+        RulesOpenConflict.IsVisible = OpenConflict is not null && action is not null && preview.Current.Classroom.GradeId is not null;
         RulesOpenConflict.Content = action?.Action == "TEACHING" ? "处理该科任课" : "办理走班教学班";
         if (line.SubjectId is not { } id)
         {
@@ -132,7 +132,7 @@ public sealed partial class ClassSubjectRulesView
         RulesReviewDetail.Text = string.Join("\n", reasons.Append(summary));
         foreach (var removal in removals)
         {
-            var content = new StackPanel { Spacing = 3 };
+            var content = new StackPanel { Spacing = 2 };
             var group = $"{removal.GroupName}（{removal.GroupCode}）" + (removal.IsActive ? "" : " · 已停用");
             var remaining = JoinOrNone(removal.RemainingSources.Select(source => $"{source.Name}（{source.Code}）"));
             content.Children.Add(new TextBlock { Text = group, Classes = { "label" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
@@ -204,20 +204,12 @@ public sealed partial class ClassSubjectRulesView
     private async void OpenConflictClicked(object? sender, RoutedEventArgs args) => await OpenConflictAsync();
     private async Task OpenConflictAsync()
     {
-        if (_working || _resolver is not null || Pending is not null || SelectedIssue is not { } issue ||
-            _baseline is not { Classroom.GradeId: { } grade } baseline) return;
+        if (_closed || _working || _openingConflict || !IsEffectivelyVisible || OpenConflict is not { } open ||
+            Pending is not null || SelectedIssue is not { } issue || _baseline is not { Classroom.GradeId: { } grade }) return;
+        _openingConflict = true;
         bool changed;
-        if (OpenConflict is { } open)
-            changed = await open(_termId, grade, _classId, issue.SubjectId, issue.Action);
-        else
-        {
-            var window = new GradeTeachingPlanWindow(_client, _school, grade, issue.SubjectId, null, _termId, _classId,
-                ruleAction: issue.Action) { SessionExpired = AccessChanged };
-            _resolver = window;
-            try { await window.ShowDialog(OwnerWindow); }
-            finally { _resolver = null; }
-            changed = window.WorkspaceChanged;
-        }
+        try { changed = await open(_termId, grade, _classId, issue.SubjectId, issue.Action); }
+        finally { _openingConflict = false; }
         if (_closed) return;
         WorkspaceChanged |= changed;
         DropReview();
@@ -330,63 +322,77 @@ public sealed partial class ClassSubjectRulesView
         if (_recoveryRead && Pending is { } operation) await RunAsync(() => SaveAsync(operation));
     }
 
-    private async void PresetClicked(object? sender, RoutedEventArgs args)
+    private void PresetClicked(object? sender, RoutedEventArgs args)
     {
-        if (!CanEdit || _baseline is not { } baseline || _presetWindow is not null) return;
-        var recipes = new Option[] { new("all-walking", "基础随班，其余走班"), new("single-fixed", "单科定班"),
-            new("triple-fixed", "三科完全定班"), new("all-fixed", "全部科目随行政班"), new("custom", "完全自定义") };
-        var kind = new ComboBox { ItemsSource = recipes, SelectedIndex = 4, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch };
-        var subjectChoices = baseline.Rows.Where(row => row.Category != "CORE").Select(row => new Option(row.SubjectId, $"{row.Name} · {row.Code}")).ToArray();
-        var fixedSubjects = new ListBox { ItemsSource = subjectChoices, SelectionMode = SelectionMode.Multiple, MaxHeight = 150 };
-        AutomationProperties.SetName(kind, "授课方式预设");
-        AutomationProperties.SetName(fixedSubjects, "定班科目");
-        var help = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        var cancel = new Button { Content = "取消", Classes = { "action" } };
-        var apply = new Button { Content = "应用到草稿", Classes = { "action", "accent" } };
-        var window = new Window
+        if (!CanEdit || _baseline is not { } baseline || PresetPane.IsVisible) return;
+        ResetExitPrompt();
+        PresetKind.ItemsSource = new Option[] { new("all-walking", "基础随班，其余走班"), new("single-fixed", "单科定班"),
+            new("triple-fixed", "三科完全定班"), new("all-fixed", "全部科目随行政班") };
+        PresetKind.SelectedIndex = -1;
+        PresetSubjects.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<Option>((item, _) =>
+            new TextBlock { Text = item?.Label, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+        PresetSubjects.ItemsSource = baseline.Rows.Where(row => row.Category != "CORE" && !_overlaps.ContainsKey(row.SubjectId))
+            .Select(row => new Option(row.SubjectId, $"{row.Name} · {row.Code}")).ToArray();
+        PresetScope.Text = "仅调整草稿中的授课方式，已开设科目的必修设置保持不变。" +
+            (_overlaps.Count == 0 ? "" : $"另有 {_overlaps.Count} 门科目的学校安排已变化，本次跳过。");
+        PresetPane.IsVisible = true;
+        UpdatePreset();
+        PresetKind.Focus(NavigationMethod.Tab);
+    }
+
+    private void PresetChanged(object? sender, SelectionChangedEventArgs args)
+    {
+        if (!PresetPane.IsVisible) return;
+        PresetSubjects.SelectedItems?.Clear();
+        UpdatePreset();
+    }
+
+    private void PresetSelectionChanged(object? sender, SelectionChangedEventArgs args)
+    {
+        if (PresetPane.IsVisible) UpdatePreset();
+    }
+
+    private bool UpdatePreset()
+    {
+        var preset = (PresetKind.SelectedItem as Option)?.Id;
+        var required = preset switch { "single-fixed" => 1, "triple-fixed" => 3, _ => 0 };
+        var selected = PresetSubjects.SelectedItems?.Count ?? 0;
+        PresetSubjects.IsVisible = required > 0;
+        PresetHelp.Text = preset switch
         {
-            Title = "授课方式预设", Width = 410, SizeToContent = SizeToContent.Height, CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
-            {
-                Margin = new Thickness(16), Spacing = 8,
-                Children = { kind, help, fixedSubjects, new StackPanel { Spacing = 6, Orientation = Avalonia.Layout.Orientation.Horizontal,
-                    HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Children = { cancel, apply } } }
-            }
+            "single-fixed" => "基础科目和所选的 1 门科目随班，其余科目走班。",
+            "triple-fixed" => "基础科目和所选的 3 门科目随班，其余科目不开设。",
+            "all-fixed" => "全部科目随本行政班授课。",
+            "all-walking" => "基础科目随班，其余科目走班。",
+            _ => "选择预设后，可先核对影响，再填入草稿。"
         };
-        void Update()
+        PresetCount.Text = required == 0 ? "" : PresetSubjects.ItemCount < required
+            ? $"只有 {PresetSubjects.ItemCount} 门可选科目，请改用其他预设。" : $"已选 {selected} / {required} 门";
+        return PresetApply.IsEnabled = preset is not null && selected == required && CanEdit && !_closed;
+    }
+
+    private void CancelPresetClicked(object? sender, RoutedEventArgs args) => ClosePreset();
+
+    private void ClosePreset()
+    {
+        PresetPane.IsVisible = false;
+        PresetSubjects.SelectedItems?.Clear();
+        RulesPreset.Focus(NavigationMethod.Tab);
+    }
+
+    private void ApplyPresetClicked(object? sender, RoutedEventArgs args)
+    {
+        if (!PresetPane.IsVisible || !UpdatePreset() || _baseline is not { } baseline || PresetKind.SelectedItem is not Option preset) return;
+        var fixedIds = PresetSubjects.SelectedItems!.OfType<Option>().Select(row => row.Id).ToHashSet();
+        foreach (var row in baseline.Rows.Where(row => !_overlaps.ContainsKey(row.SubjectId)))
         {
-            var preset = (kind.SelectedItem as Option)?.Id;
-            var required = preset == "single-fixed" ? 1 : preset == "triple-fixed" ? 3 : 0;
-            fixedSubjects.IsVisible = required > 0;
-            apply.IsEnabled = preset != "custom" && (required == 0 || fixedSubjects.SelectedItems?.Count == required);
-            help.Text = required == 0 ? "预设只填授课方式，已开的课程保留原有必修属性。" : $"请选择 {required} 门非基础科目固定随班。";
+            var mode = row.Category == "CORE" || preset.Id == "all-fixed" || fixedIds.Contains(row.SubjectId)
+                ? Following : preset.Id == "triple-fixed" ? NotOffered : Walking;
+            ChangeMode(row.SubjectId, mode);
         }
-        kind.SelectionChanged += (_, _) => Update();
-        fixedSubjects.SelectionChanged += (_, _) => Update();
-        cancel.Click += (_, _) => window.Close();
-        apply.Click += (_, _) =>
-        {
-            var preset = (kind.SelectedItem as Option)?.Id;
-            var fixedIds = preset is "single-fixed" or "triple-fixed"
-                ? fixedSubjects.SelectedItems!.OfType<Option>().Select(row => row.Id).ToHashSet()
-                : [];
-            foreach (var row in baseline.Rows.Where(row => !_overlaps.ContainsKey(row.SubjectId)))
-            {
-                var mode = row.Category == "CORE" || preset == "all-fixed" || fixedIds.Contains(row.SubjectId)
-                    ? Following : preset == "triple-fixed" ? NotOffered : Walking;
-                ChangeMode(row.SubjectId, mode);
-            }
-            window.Close();
-            RefreshRows();
-            Render();
-            Notice("预设已填入草稿。请按科目核对授课方式和必修属性。");
-        };
-        Update();
-        _presetWindow = window;
-        window.Closed += (_, _) => { if (_presetWindow == window) _presetWindow = null; };
-        try { await window.ShowDialog(OwnerWindow); }
-        finally { if (_presetWindow == window) _presetWindow = null; }
-        if (!_closed && _presetWindow is null) RulesPreset.Focus();
+        RefreshRows();
+        Render();
+        ClosePreset();
+        Notice("预设已填入草稿。请核对各科的授课方式和必修设置。");
     }
 }

@@ -1,0 +1,186 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.SchoolStudyView">
+  <UserControl.Styles>
+    <Style Selector="ListBox#StudyDays ListBoxItem">
+      <Setter Property="Margin" Value="3,0"/>
+      <Setter Property="Padding" Value="2,8"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Background" Value="{DynamicResource CanvasBrush}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="10"/>
+    </Style>
+    <Style Selector="ListBox#StudyDays ListBoxItem:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}"/>
+    </Style>
+    <Style Selector="ListBox#StudyDays ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentTintBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentStrongBrush}"/>
+    </Style>
+    <Style Selector="ListBox#StudyDays ListBoxItem:focus-visible /template/ ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}"/>
+      <Setter Property="BorderThickness" Value="2"/>
+    </Style>
+    <Style Selector="ListBox#StudyDays TextBlock">
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Secondary}"/>
+    </Style>
+    <Style Selector="TextBlock.one-line"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector=".short TextBlock.one-line"><Setter Property="IsVisible" Value="True"/></Style>
+    <Style Selector=".short StackPanel.two-lines"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector=".short ListBox#StudyDays ListBoxItem"><Setter Property="Padding" Value="1,3"/></Style>
+    <Style Selector=".short Border#StudyWeekCard"><Setter Property="Padding" Value="7,5"/></Style>
+    <Style Selector=".narrow TextBlock#StudyWeekLabel"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="Button.mode">
+      <Setter Property="Padding" Value="12,5"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="Button.mode.selected">
+      <Setter Property="Background" Value="{DynamicResource AccentTintBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource AccentStrongBrush}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
+    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8" Margin="16,10,16,0">
+      <StackPanel Spacing="2">
+        <TextBlock x:Name="CalendarTitle" Text="自习安排" Classes="label" FontSize="{x:Static local:ConsoleType.PageTitle}"/>
+        <TextBlock x:Name="SchoolStudyScope" Classes="muted" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #SchoolStudyScope.Text}"/>
+      </StackPanel>
+      <ComboBox Grid.Column="1" x:Name="SchoolStudyGrade" MinWidth="104" MaxWidth="144" VerticalAlignment="Center" PlaceholderText="选择年级" SelectionChanged="GradeChanged" AutomationProperties.Name="学校自习年级"/>
+      <ComboBox Grid.Column="2" x:Name="StudyRoomPicker" MinWidth="136" MaxWidth="176" VerticalAlignment="Center" PlaceholderText="选择班级" SelectionChanged="PickStudyRoom" AutomationProperties.Name="查看本班周历"/>
+      <Button Grid.Column="3" x:Name="SchoolStudyEditGrade" Classes="action" VerticalAlignment="Center" Click="EditGrade" Content="年级安排"/>
+    </Grid>
+    <Grid x:Name="StudyCalendarContent" Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="10" Margin="14,10">
+      <Border x:Name="StudyWeekCard" Classes="card" Padding="12,10">
+        <Grid RowDefinitions="Auto,Auto" RowSpacing="7">
+          <Grid x:Name="StudyWeekNavigation" ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" ColumnSpacing="6" Margin="3,0">
+            <Button x:Name="StudyPriorWeek" Classes="action" Content="上周" Click="PriorWeek"/>
+            <Button x:Name="StudyThisWeek" Grid.Column="1" Classes="action" Content="本周" Click="ThisWeek"/>
+            <Button x:Name="StudyNextWeek" Grid.Column="2" Classes="action" Content="下周" Click="NextWeek"/>
+            <TextBlock x:Name="StudyWeekLabel" Grid.Column="3" Margin="6,0" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <Border Grid.Column="4" CornerRadius="9" Background="{DynamicResource CanvasBrush}" Padding="3" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal">
+                <Button Classes="mode" x:Name="StudyDailyWeek" Content="日常" Click="WeekModeClicked" AutomationProperties.Name="查看日常自习周历"/>
+                <Button Classes="mode" x:Name="StudyExamWeek" Content="考试" Click="WeekModeClicked" AutomationProperties.Name="查看考试自习周历"/>
+              </StackPanel>
+            </Border>
+            <CalendarDatePicker x:Name="StudyJumpDate" Grid.Column="5" Classes="study-date" Width="155" SelectedDateChanged="JumpDateChanged"
+                                AutomationProperties.Name="跳到指定日期"/>
+          </Grid>
+          <ListBox x:Name="StudyDays" Grid.Row="1" Background="Transparent" BorderThickness="0" Padding="0"
+                   SelectionChanged="DayChanged" AutomationProperties.Name="选择本周日期"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+            <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="7"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:SchoolStudyDayOption">
+                <StackPanel Spacing="2" ToolTip.Tip="{Binding Description}" AutomationProperties.Name="{Binding Description}">
+                  <StackPanel Classes="two-lines" Spacing="2">
+                    <TextBlock Text="{Binding Weekday}"/>
+                    <TextBlock Text="{Binding Day}" FontSize="{x:Static local:ConsoleType.Heading}" FontWeight="SemiBold" Margin="0,0,0,2"/>
+                  </StackPanel>
+                  <TextBlock Classes="one-line" Text="{Binding ShortDate}" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding Start}"/>
+                  <TextBlock Text="{Binding End}"/>
+                </StackPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+      </Border>
+      <Grid x:Name="StudyMainColumns" Grid.Row="1" ColumnDefinitions="3*,2*" ColumnSpacing="10">
+        <Border x:Name="StudyRoomPane" Classes="card" Padding="10,7">
+          <Grid RowDefinitions="Auto,*" RowSpacing="6">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="4,0">
+              <TextBlock x:Name="StudyDateSummary" VerticalAlignment="Center" FontSize="{x:Static local:ConsoleType.Section}" Classes="label"/>
+              <TextBlock x:Name="StudyGradeSummary" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                         Classes="muted" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #StudyGradeSummary.Text}"/>
+              <Button x:Name="StudyRoomOpenButton" Grid.Column="2" Classes="action accent" Click="StudyRoomOpen" Content="本班详情" IsVisible="False"/>
+            </Grid>
+            <ListBox x:Name="StudyRooms" Grid.Row="1" Background="Transparent" BorderThickness="0" Classes="object-list" SelectionChanged="RoomChanged"
+                     AutomationProperties.Name="当天各班实际安排" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.AllowAutoHide="False">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="local:SchoolStudyRoomRow">
+                  <Grid ColumnDefinitions="0.95*,1.45*,1.1*" ColumnSpacing="10">
+                    <StackPanel Spacing="3">
+                      <TextBlock Text="{Binding Name}" Classes="label" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding Source}" Classes="muted" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Daily}" FontSize="{x:Static local:ConsoleType.CompactBody}" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Exam}" FontSize="{x:Static local:ConsoleType.CompactBody}" TextWrapping="Wrap"/>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </Border>
+        <Border x:Name="StudyDetailPane" Grid.Column="1" Classes="card" Padding="12">
+          <Border.Styles>
+            <Style Selector="Button.action">
+              <Setter Property="FocusAdorner">
+                <Template><Border CornerRadius="8" BorderThickness="2" BorderBrush="{DynamicResource FocusBrush}" IsHitTestVisible="False"/></Template>
+              </Setter>
+            </Style>
+          </Border.Styles>
+          <Grid RowDefinitions="Auto,*" RowSpacing="8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock x:Name="StudyRoomTitle" FontSize="{x:Static local:ConsoleType.Heading}" Classes="label" TextWrapping="Wrap"/>
+                <WrapPanel ItemSpacing="8" LineSpacing="2">
+                  <TextBlock x:Name="StudyRoomSource" Classes="muted" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="StudyRoomDate" Classes="muted" TextWrapping="Wrap" IsVisible="False"/>
+                </WrapPanel>
+              </StackPanel>
+              <Button x:Name="StudyRoomBackButton" Grid.Column="1" Classes="action" Content="返回当天班级列表"
+                      VerticalAlignment="Center" Click="StudyRoomBack" IsVisible="False"/>
+            </Grid>
+            <ScrollViewer x:Name="StudyDetailScroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" AllowAutoHide="False">
+              <StackPanel Spacing="8" Margin="0,0,8,0">
+                <Border x:Name="StudyDateCard" Background="{DynamicResource CanvasBrush}" CornerRadius="10" IsVisible="{Binding #StudyRoomDay.IsVisible}">
+                  <StackPanel Spacing="5">
+                    <TextBlock x:Name="StudySelectedDate" Classes="label" Foreground="{DynamicResource AccentStrongBrush}"/>
+                    <TextBlock x:Name="StudyRoomDay" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </Border>
+                <Grid x:Name="StudyDetailActions" ColumnDefinitions="Auto,*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="7" RowSpacing="6">
+                  <Grid.Styles>
+                    <Style Selector="Button.action">
+                      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                      <Setter Property="Padding" Value="6,7"/>
+                    </Style>
+                    <Style Selector="TextBlock.label">
+                      <Setter Property="VerticalAlignment" Value="Center"/>
+                      <Setter Property="Margin" Value="0,0,4,0"/>
+                    </Style>
+                  </Grid.Styles>
+                  <TextBlock Classes="label" Text="安排"/>
+                  <Button Grid.Column="1" x:Name="StudyEditClassButton" Classes="action accent" Click="EditClass" Content="本班安排"/>
+                  <Button Grid.Column="2" x:Name="StudyClassMonitoring" Classes="action" Click="EditClassMonitoring" Content="监测策略"/>
+                  <TextBlock Grid.Row="1" Classes="label" Text="大屏"/>
+                  <Button Grid.Row="1" Grid.Column="1" x:Name="StudyClassDisplay" Classes="action" Click="OpenClassDisplay" Content="自习放映" ToolTip.Tip="自习大屏、当天作业与逐屏回执"/>
+                  <Button Grid.Row="1" Grid.Column="2" x:Name="StudySeatingButton" Classes="action" Click="OpenSeating" Content="座位图" AutomationProperties.Name="座位图与逐屏状态"/>
+                  <TextBlock Grid.Row="2" Classes="label" Text="记录"/>
+                  <Button Grid.Row="2" Grid.Column="1" x:Name="StudyReportsButton" Classes="action" Click="OpenReports" Content="场次与回执"/>
+                  <Button Grid.Row="2" Grid.Column="2" x:Name="StudyClassRecords" Classes="action" Click="OpenClassRecords" Content="照片与退出记录"/>
+                </Grid>
+              </StackPanel>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+    <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="13,8">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+        <Button x:Name="StudyHomeworkButton" Grid.Column="3" Classes="action" IsVisible="False" Content="作业录入设置"/>
+        <Button x:Name="SchoolStudyClose" Classes="action" Content="返回" Click="CloseStudy"/>
+        <Button x:Name="SchoolStudyRefresh" Grid.Column="1" Classes="action" Content="刷新" Click="RefreshStudy"/>
+        <TextBlock x:Name="SchoolStudyStatus" Grid.Column="2" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

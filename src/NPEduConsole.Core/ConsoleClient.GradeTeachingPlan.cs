@@ -25,7 +25,8 @@ public sealed record GradePlanCourse(string Id, string Name, string Code, string
 }
 public sealed record GradePlanCatalog(string SchoolId, string? TermId, string? TermName,
     GradePlanLabel[] Grades, GradePlanLabel[] Subjects, GradePlanClass[] Classes, GradePlanCourse[] Groups, GradePlanTeacher[] Teachers,
-    string? ScopeVersion = null, TermStructureIdentity? Term = null, TermStructureIdentity? ActiveTerm = null);
+    string? ScopeVersion = null, TermStructureIdentity? Term = null, TermStructureIdentity? ActiveTerm = null,
+    bool SupportsTeachingBatches = false);
 
 public sealed record GradePlanRuleEdit(string ClassId, string SubjectId, string Mode, bool Compulsory);
 public sealed record GradePlanGroupEdit(string Key, string? GroupId, string Operation, string SubjectId,

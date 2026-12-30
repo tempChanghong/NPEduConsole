@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:NPEduConsole.App"
              x:Class="NPEduConsole.App.ClassDeactivationImpactView">
   <UserControl.Styles>
     <Style Selector="TextBlock.impact-error">
@@ -7,7 +7,7 @@
   </UserControl.Styles>
   <Border Classes="card" Padding="16">
     <StackPanel Spacing="10">
-      <TextBlock Text="停用影响" FontSize="16" FontWeight="SemiBold" />
+      <TextBlock Text="停用影响" FontSize="{x:Static local:ConsoleType.Emphasis}" FontWeight="SemiBold" />
       <TextBlock x:Name="ImpactStatus" Classes="label" AutomationProperties.LiveSetting="Polite" />
       <TextBlock x:Name="ImpactMessage" Classes="muted" IsVisible="False" TextWrapping="Wrap" />
       <Border x:Name="ImpactKeyPanel" IsVisible="False" CornerRadius="10" Padding="12"

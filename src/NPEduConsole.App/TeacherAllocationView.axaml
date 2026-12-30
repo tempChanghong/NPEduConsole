@@ -2,6 +2,11 @@
         xmlns:core="using:NPEduConsole.Core" xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.TeacherAllocationView"
         Focusable="True">
   <UserControl.Styles>
+    <Style Selector="ListBox#AllocationTeachers > ListBoxItem">
+      <Setter Property="Padding" Value="7,3"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Margin" Value="0,0,0,3"/>
+    </Style>
     <Style Selector="ListBox.allocation-review > ListBoxItem">
       <Setter Property="Padding" Value="0"/>
       <Setter Property="Margin" Value="0"/>
@@ -36,80 +41,97 @@
     </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
-    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,8">
-      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2">
-        <TextBlock x:Name="AllocationHeading" Text="批量导入与分配" FontSize="24" FontWeight="SemiBold"/>
-        <TextBlock Grid.Column="1" x:Name="AllocationStageLabel" Classes="label" VerticalAlignment="Center"/>
-        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" x:Name="AllocationScope" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
-      </Grid>
-    </Border>
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="2" Margin="15,10,15,3">
+      <TextBlock x:Name="AllocationHeading" Text="批量导入与分配" FontSize="{x:Static local:ConsoleType.PageTitle}" Classes="label"/>
+      <Border Grid.Column="1" Grid.RowSpan="2" Background="{DynamicResource AccentTintBrush}" Padding="12,6" CornerRadius="9" VerticalAlignment="Center">
+        <TextBlock x:Name="AllocationStageLabel" Classes="label" Foreground="{DynamicResource AccentStrongBrush}"/>
+      </Border>
+      <TextBlock Grid.Row="1" x:Name="AllocationScope" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+    </Grid>
+    <Grid x:Name="AllocationBody" Grid.Row="1" Grid.RowSpan="3" RowDefinitions="Auto,Auto,*,Auto">
     <Grid Grid.Row="1" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4" Margin="14,5,14,3">
       <Grid x:Name="AllocationTargetFields" ColumnDefinitions="1.35*,1*,Auto,Auto" ColumnSpacing="7">
         <ComboBox x:Name="AllocationTerm" HorizontalAlignment="Stretch" PlaceholderText="目标学期"
                   SelectionChanged="TermChanged" AutomationProperties.Name="目标学期"/>
         <ComboBox Grid.Column="1" x:Name="AllocationGrade" HorizontalAlignment="Stretch" PlaceholderText="目标年级"
                   SelectionChanged="GradeChanged" AutomationProperties.Name="目标年级"/>
-        <Button Grid.Column="2" x:Name="AllocationJson" Content="打开旧 JSON" Classes="action" Click="OpenJsonClicked"/>
+        <Button Grid.Column="2" x:Name="AllocationJson" Content="打开 JSON" Classes="action" Click="OpenJsonClicked"/>
         <Button Grid.Column="3" x:Name="AllocationPaste" Content="从 Excel 粘贴" Classes="action" Click="OpenPasteClicked"/>
       </Grid>
       <TextBlock Grid.Row="1" x:Name="AllocationStatus" Classes="muted" TextWrapping="Wrap" MaxLines="2" IsVisible="False"
                  TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
-      <Border Grid.Row="2" x:Name="AllocationTargetNotice" IsVisible="False" Background="{DynamicResource WarningTintBrush}"
-              CornerRadius="7" Padding="8,4">
-        <StackPanel Spacing="4">
-          <TextBlock x:Name="AllocationTargetDetails" TextWrapping="Wrap" VerticalAlignment="Center"
-                     AutomationProperties.LiveSetting="Polite"/>
-          <WrapPanel ItemSpacing="6" LineSpacing="4">
-            <Button x:Name="AllocationKeepTable" Content="留在原教师表" Classes="action"
-                    IsVisible="False" Click="KeepAllocationTableClicked"/>
-            <Button x:Name="AllocationOpenStaffConfiguration" Content="到完整师资方案核对" Classes="action accent"
-                    IsVisible="False" Click="OpenStaffConfigurationClicked"/>
-          </WrapPanel>
-        </StackPanel>
-      </Border>
       <StackPanel Grid.Row="3" Spacing="3">
         <WrapPanel x:Name="AllocationPendingActions" ItemSpacing="6" LineSpacing="4" IsVisible="False"/>
         <WrapPanel x:Name="AllocationAccessPendingActions" ItemSpacing="6" LineSpacing="4" IsVisible="False"/>
       </StackPanel>
     </Grid>
     <Panel Grid.Row="2" Margin="14,5,14,7">
+      <ScrollViewer x:Name="AllocationConflictScroll" IsVisible="{Binding #AllocationTargetNotice.IsVisible}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <Border x:Name="AllocationTargetNotice" IsVisible="False" Background="{DynamicResource WarningTintBrush}"
+              CornerRadius="12" Padding="16,12" VerticalAlignment="Top">
+        <StackPanel Spacing="9">
+          <TextBlock x:Name="AllocationConflictTitle" Classes="label" FontSize="{x:Static local:ConsoleType.Section}"/>
+          <TextBlock x:Name="AllocationTargetDetails" TextWrapping="Wrap" VerticalAlignment="Center"
+                     AutomationProperties.LiveSetting="Polite"/>
+          <WrapPanel ItemSpacing="6" LineSpacing="4">
+            <Button x:Name="AllocationKeepTable" Content="继续编辑教师表" Classes="action"
+                    IsVisible="False" Click="KeepAllocationTableClicked"/>
+            <Button x:Name="AllocationOpenStaffConfiguration" Content="核对完整方案" Classes="action accent"
+                    IsVisible="False" Click="OpenStaffConfigurationClicked"/>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      </ScrollViewer>
+      <Border x:Name="AllocationPendingCard" IsVisible="False" Classes="card" Padding="18,14" VerticalAlignment="Top">
+        <StackPanel Spacing="7">
+          <TextBlock Text="核对原批次" Classes="label" FontSize="{x:Static local:ConsoleType.Heading}"/>
+          <TextBlock x:Name="AllocationPendingHint" TextWrapping="Wrap"/>
+        </StackPanel>
+      </Border>
       <Grid x:Name="AllocationEditLayout" ColumnDefinitions="3*,2*" ColumnSpacing="9">
-        <Grid x:Name="AllocationTeacherTable" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
-          <Grid ColumnDefinitions="*,1.2*" ColumnSpacing="7">
-            <TextBox x:Name="AllocationSearchExisting" PlaceholderText="搜索已有教师" TextChanged="SearchExistingChanged"
-                     AutomationProperties.Name="搜索已有教师"/>
-            <ComboBox Grid.Column="1" x:Name="AllocationExisting" HorizontalAlignment="Stretch" PlaceholderText="从目录加入"
-                      SelectionChanged="ExistingChosen" AutomationProperties.Name="已有教师搜索结果"/>
-          </Grid>
-          <Grid Grid.Row="1" x:Name="AllocationTeacherHeader" ColumnDefinitions="1.3*,1*,1*,Auto" ColumnSpacing="5" Margin="7,0">
-            <TextBlock x:Name="AllocationIdentityHeader" Text="短账号" Classes="label"/>
-            <TextBlock Grid.Column="1" Text="姓名" Classes="label"/>
-            <TextBlock Grid.Column="2" x:Name="AllocationPinHeader" Text="初始 PIN" Classes="label"/>
-          </Grid>
-          <ListBox Grid.Row="2" x:Name="AllocationTeachers" SelectionChanged="TeacherSelected"
-                   Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                   AutomationProperties.Name="待导入教师表"/>
-          <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="7">
-            <Button x:Name="AllocationAddTeacher" Content="添加教师行" Classes="action" Click="AddTeacherClicked"/>
-            <Button x:Name="AllocationOpenEditor" Content="展开班级访问" Classes="action" Click="OpenEditorClicked" IsVisible="False"/>
-          </StackPanel>
+        <Grid x:Name="AllocationTeacherTable">
+          <Border Classes="card" Padding="10,8">
+            <Grid RowDefinitions="Auto,Auto,*" RowSpacing="5">
+              <Grid ColumnDefinitions="*,1.15*,Auto,Auto" ColumnSpacing="6">
+                <TextBox x:Name="AllocationSearchExisting" Classes="search-field" PlaceholderText="搜索已有教师" TextChanged="SearchExistingChanged"
+                         AutomationProperties.Name="搜索已有教师"/>
+                <ComboBox Grid.Column="1" x:Name="AllocationExisting" HorizontalAlignment="Stretch" PlaceholderText="从目录加入"
+                          SelectionChanged="ExistingChosen" AutomationProperties.Name="已有教师搜索结果"/>
+                <Button Grid.Column="2" x:Name="AllocationAddTeacher" Content="添加教师行" Classes="action" Click="AddTeacherClicked"/>
+                <Button Grid.Column="3" x:Name="AllocationOpenEditor" Content="班级访问" Classes="action" Click="OpenEditorClicked" IsVisible="False"/>
+              </Grid>
+              <Grid Grid.Row="1" x:Name="AllocationTeacherHeader" ColumnDefinitions="1.3*,1*,1*,100" ColumnSpacing="5" Margin="7,0">
+                <TextBlock x:Name="AllocationIdentityHeader" Text="短账号" Classes="label"/>
+                <TextBlock Grid.Column="1" Text="姓名" Classes="label"/>
+                <TextBlock Grid.Column="2" x:Name="AllocationPinHeader" Text="初始 PIN" Classes="label"/>
+              </Grid>
+              <TextBlock x:Name="AllocationTableEmpty" Grid.Row="2" Classes="muted" Margin="8,14" TextWrapping="Wrap" Text="从目录选择已有教师，或添加教师行。多人分配可从 Excel 粘贴。"/>
+              <ListBox Grid.Row="2" x:Name="AllocationTeachers" SelectionChanged="TeacherSelected"
+                       Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       AutomationProperties.Name="待导入教师表"/>
+            </Grid>
+          </Border>
         </Grid>
-        <Grid Grid.Column="1" x:Name="AllocationAccessEditor" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock x:Name="AllocationEditorHeading" Classes="label" TextWrapping="Wrap"/>
-            <Button Grid.Column="1" x:Name="AllocationBackToTable" Content="返回教师表" Classes="action" Click="BackToTableClicked" IsVisible="False"/>
-          </Grid>
-          <CheckBox Grid.Row="1" x:Name="AllocationConfirmName" Content="已核对这是另一位同名教师" IsCheckedChanged="ConfirmNameChanged"/>
-          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="AllocationAccessRows" Spacing="6"/>
-          </ScrollViewer>
-          <Button Grid.Row="3" x:Name="AllocationAddAccess" Content="添加班级或教学班" Classes="action" Click="AddAccessClicked"/>
+        <Grid Grid.Column="1" x:Name="AllocationAccessEditor">
+          <Border Classes="card" Padding="10,8">
+            <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="AllocationEditorHeading" Classes="label" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #AllocationEditorHeading.Text}"/>
+                <Button Grid.Column="1" x:Name="AllocationBackToTable" Content="返回教师表" Classes="action" Click="BackToTableClicked" IsVisible="False"/>
+              </Grid>
+              <CheckBox Grid.Row="1" x:Name="AllocationConfirmName" Content="已核对这是另一位同名教师" IsCheckedChanged="ConfirmNameChanged"/>
+              <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="AllocationAccessRows" Spacing="6"/>
+              </ScrollViewer>
+              <Button Grid.Row="3" x:Name="AllocationAddAccess" Content="添加班级或教学班" Classes="action" Click="AddAccessClicked"/>
+            </Grid>
+          </Border>
         </Grid>
       </Grid>
       <Grid x:Name="AllocationReviewLayout" IsVisible="False" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="5">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
           <ComboBox x:Name="AllocationFilter" HorizontalAlignment="Stretch" SelectionChanged="FilterChanged" AutomationProperties.Name="筛选差异"/>
-          <TextBlock Grid.Column="1" x:Name="AllocationCounts" VerticalAlignment="Center" Classes="muted"/>
+          <TextBlock Grid.Column="1" x:Name="AllocationCounts" VerticalAlignment="Center" Classes="label" TextWrapping="Wrap"/>
           <Button Grid.Column="2" x:Name="AllocationLocate" Content="定位所选行" Classes="action" Click="LocateClicked"/>
         </Grid>
         <Grid Grid.Row="1" x:Name="AllocationReviewHeader" ColumnDefinitions="76,1.4*,1.4*,1.6*,1.6*" ColumnSpacing="6" Margin="7,0,22,0">
@@ -134,42 +156,59 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
+        <TextBlock Grid.Row="2" x:Name="AllocationReviewEmpty" Text="当前筛选下没有差异。切换到「全部」可查看本批明细。" Margin="16,12" Classes="muted" TextWrapping="Wrap" IsVisible="False"/>
         <CheckBox Grid.Row="3" x:Name="AllocationApprove" Content="我已核对本批账号及每项访问变化" IsCheckedChanged="ApprovalChanged"/>
       </Grid>
 
       <Grid x:Name="AllocationTeacherDirectoryLayout" IsVisible="False" ColumnDefinitions="2*,3*" ColumnSpacing="9">
-        <Grid x:Name="AllocationTeacherDirectoryList" RowDefinitions="Auto,*,Auto" RowSpacing="5">
-          <TextBox x:Name="AllocationTeacherSearch" PlaceholderText="查找姓名、短账号或邮箱" TextChanged="DirectorySearchChanged"/>
-          <ListBox Grid.Row="1" x:Name="AllocationDirectoryTeachers" Classes="object-list" Background="Transparent" BorderThickness="0"
-                   SelectionChanged="DirectoryPersonChanged" AutomationProperties.Name="教师或待认领邮箱"/>
-          <Button Grid.Row="2" x:Name="AllocationOpenTeacherDetails" IsVisible="False" Classes="action"
-                  Content="查看所选教师" Click="OpenTeacherDetailsClicked"/>
+        <Grid x:Name="AllocationTeacherDirectoryList">
+          <Border Classes="card" Padding="10,8">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="5">
+              <TextBox x:Name="AllocationTeacherSearch" Classes="search-field" PlaceholderText="查找姓名、短账号或邮箱" TextChanged="DirectorySearchChanged"/>
+              <ListBox Grid.Row="1" x:Name="AllocationDirectoryTeachers" Classes="object-list" Background="Transparent" BorderThickness="0"
+                       SelectionChanged="DirectoryPersonChanged" AutomationProperties.Name="教师或待认领邮箱"/>
+              <Button Grid.Row="2" x:Name="AllocationOpenTeacherDetails" IsVisible="False" Classes="action"
+                      Content="查看所选教师" Click="OpenTeacherDetailsClicked"/>
+            </Grid>
+          </Border>
         </Grid>
-        <Grid Grid.Column="1" x:Name="AllocationTeacherDirectoryDetail" RowDefinitions="Auto,Auto,*" RowSpacing="4">
-          <Button x:Name="AllocationBackFromTeacherDetails" IsVisible="False" Classes="action"
-                  HorizontalAlignment="Left" Content="返回教师列表" Click="DirectoryListClicked"/>
-          <TextBlock Grid.Row="1" x:Name="AllocationTeacherResultHeading" Classes="label" TextWrapping="Wrap"/>
-          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="AllocationTeacherDetails" Spacing="5"/>
-          </ScrollViewer>
+        <Grid Grid.Column="1" x:Name="AllocationTeacherDirectoryDetail">
+          <Border Classes="card" Padding="10,8">
+            <Grid RowDefinitions="Auto,Auto,*" RowSpacing="4">
+              <Button x:Name="AllocationBackFromTeacherDetails" IsVisible="False" Classes="action"
+                      HorizontalAlignment="Left" Content="返回教师列表" Click="DirectoryListClicked"/>
+              <TextBlock Grid.Row="1" x:Name="AllocationTeacherResultHeading" Classes="label" TextWrapping="Wrap"/>
+              <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="AllocationTeacherDetails" Spacing="5"/>
+              </ScrollViewer>
+            </Grid>
+          </Border>
         </Grid>
       </Grid>
 
       <Grid x:Name="AllocationSpaceDirectoryLayout" IsVisible="False" ColumnDefinitions="2*,3*" ColumnSpacing="9">
-        <Grid x:Name="AllocationSpaceDirectoryList" RowDefinitions="Auto,*,Auto" RowSpacing="5">
-          <TextBox x:Name="AllocationSpaceSearch" PlaceholderText="查找行政班或走班教学班" TextChanged="DirectorySearchChanged"/>
-          <ListBox Grid.Row="1" x:Name="AllocationDirectorySpaces" Classes="object-list" Background="Transparent" BorderThickness="0"
-                   SelectionChanged="DirectorySpaceChanged" AutomationProperties.Name="教学空间"/>
-          <Button Grid.Row="2" x:Name="AllocationOpenSpaceDetails" IsVisible="False" Classes="action"
-                  Content="查看所选教学空间" Click="OpenSpaceDetailsClicked"/>
+        <Grid x:Name="AllocationSpaceDirectoryList">
+          <Border Classes="card" Padding="10,8">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="5">
+              <TextBox x:Name="AllocationSpaceSearch" Classes="search-field" PlaceholderText="查找行政班或走班教学班" TextChanged="DirectorySearchChanged"/>
+              <ListBox Grid.Row="1" x:Name="AllocationDirectorySpaces" Classes="object-list" Background="Transparent" BorderThickness="0"
+                       SelectionChanged="DirectorySpaceChanged" AutomationProperties.Name="教学空间"/>
+              <Button Grid.Row="2" x:Name="AllocationOpenSpaceDetails" IsVisible="False" Classes="action"
+                      Content="查看所选教学空间" Click="OpenSpaceDetailsClicked"/>
+            </Grid>
+          </Border>
         </Grid>
-        <Grid Grid.Column="1" x:Name="AllocationSpaceDirectoryDetail" RowDefinitions="Auto,Auto,*" RowSpacing="4">
-          <Button x:Name="AllocationBackFromSpaceDetails" IsVisible="False" Classes="action"
-                  HorizontalAlignment="Left" Content="返回教学空间列表" Click="DirectoryListClicked"/>
-          <TextBlock Grid.Row="1" x:Name="AllocationSpaceResultHeading" Classes="label" TextWrapping="Wrap"/>
-          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-            <StackPanel x:Name="AllocationSpaceDetails" Spacing="5"/>
-          </ScrollViewer>
+        <Grid Grid.Column="1" x:Name="AllocationSpaceDirectoryDetail">
+          <Border Classes="card" Padding="10,8">
+            <Grid RowDefinitions="Auto,Auto,*" RowSpacing="4">
+              <Button x:Name="AllocationBackFromSpaceDetails" IsVisible="False" Classes="action"
+                      HorizontalAlignment="Left" Content="返回教学空间列表" Click="DirectoryListClicked"/>
+              <TextBlock Grid.Row="1" x:Name="AllocationSpaceResultHeading" Classes="label" TextWrapping="Wrap"/>
+              <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="AllocationSpaceDetails" Spacing="5"/>
+              </ScrollViewer>
+            </Grid>
+          </Border>
         </Grid>
       </Grid>
       <Grid x:Name="AllocationReceiptLayout" IsVisible="False" RowDefinitions="Auto,*" RowSpacing="4">
@@ -193,7 +232,7 @@
     <Border x:Name="AllocationMainActions" Grid.Row="3" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="13,6">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
         <Button x:Name="AllocationClose" Classes="action" Content="返回" Click="CloseClicked"/>
-        <TextBlock Grid.Column="1" x:Name="AllocationFooter" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="1" x:Name="AllocationFooter" ToolTip.Tip="{Binding #AllocationFooter.Text}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
         <WrapPanel Grid.Column="2" ItemSpacing="6" LineSpacing="4">
           <Button x:Name="AllocationKeepEditing" Classes="action" Content="继续编辑" Click="KeepEditingClicked" IsVisible="False"/>
           <Button x:Name="AllocationDiscard" Classes="action" Content="放弃草稿并返回" Click="DiscardClicked" IsVisible="False"/>
@@ -207,9 +246,29 @@
           <Button x:Name="AllocationPreviewButton" Classes="action accent" Content="预览分配" Click="PreviewClicked"/>
           <Button x:Name="AllocationSave" Classes="action accent" Content="确认保存" Click="SaveClicked" IsVisible="False"/>
           <Button x:Name="AllocationSchoolProfile" Classes="action" Content="教师登录设置" Click="OpenSchoolProfileClicked" IsVisible="False"/>
-          <Button x:Name="AllocationLegacyWeb" Classes="action" Content="打开兼容网页入口" Click="OpenLegacyWebClicked" IsVisible="False"/>
+          <Button x:Name="AllocationLegacyWeb" Classes="action" Content="在网页分配教师" Click="OpenLegacyWebClicked" IsVisible="False"/>
         </WrapPanel>
       </Grid>
     </Border>
+    </Grid>
+    <Grid x:Name="AllocationInline" Grid.Row="1" Grid.RowSpan="3" RowDefinitions="*,Auto" IsVisible="False">
+      <ScrollViewer x:Name="AllocationInlineScroll" HorizontalScrollBarVisibility="Disabled">
+        <Border Classes="card" Margin="16,12" Padding="18,14" MaxWidth="780" VerticalAlignment="Top">
+          <StackPanel Spacing="10">
+            <TextBlock x:Name="AllocationInlineTitle" FontSize="{x:Static local:ConsoleType.Heading}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock x:Name="AllocationInlineDescription" TextWrapping="Wrap" Classes="muted"/>
+            <StackPanel x:Name="AllocationInlineFields" Spacing="8"/>
+          </StackPanel>
+        </Border>
+      </ScrollViewer>
+      <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,9">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <TextBlock x:Name="AllocationInlineIssue" VerticalAlignment="Center" TextWrapping="Wrap" MaxLines="3"
+                     TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+          <Button x:Name="AllocationInlineCancel" Grid.Column="1" Classes="action" Content="取消" Click="CancelInlineClicked"/>
+          <Button x:Name="AllocationInlineApply" Grid.Column="2" Classes="action accent" Click="ApplyInlineClicked"/>
+        </Grid>
+      </Border>
+    </Grid>
   </Grid>
 </UserControl>

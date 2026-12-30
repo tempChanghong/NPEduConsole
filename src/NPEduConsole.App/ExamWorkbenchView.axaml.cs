@@ -109,6 +109,7 @@ public sealed partial class ExamWorkbenchView : UserControl
         _noticeError = false;
         _visibleSchedule = null;
         ExamSchedule.SetSchedule(null);
+        ExamScheduleCount.Text = ExamScheduleTitle.Text = "";
         ResetExamSteps();
         _allowRetry = _reading = _working = _picking = false;
         _scope = ExamDevicePicker.SelectedItem is DeviceChoice choice
@@ -471,6 +472,7 @@ public sealed partial class ExamWorkbenchView : UserControl
         {
             _visibleSchedule = summary?.PreparationId;
             ExamSchedule.SetSchedule(summary?.Exams);
+            ExamScheduleCount.Text = summary is null ? "" : $"共 {summary.Exams.Length} 场";
             ExamScheduleTitle.Text = summary is null ? "" : $"设备校验的考程 · {summary.ExamName}";
         }
         ExamDiagnostics.IsVisible = _state is not null;

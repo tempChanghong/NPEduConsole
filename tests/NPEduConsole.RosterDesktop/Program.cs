@@ -69,6 +69,13 @@ internal static class Program
             var paste = Roster<TextBox>("RosterPasteText");
             var preview = Roster<Button>("PreviewRosterButton");
             string Feedback() => Roster<TextBlock>("RosterFeedback").Text ?? "";
+            if (fixture is not null)
+            {
+                var retry = Roster<Button>("ReloadRosterButton");
+                await Until(() => retry.Content is "重试加载" && retry.IsFocused, "initial failure offers focused retry");
+                Check(!Roster<Grid>("RosterEditorPane").IsVisible, "a failed load cannot be mistaken for an empty roster");
+                Click(retry);
+            }
             await Until(() => list.ItemCount == 3, "initial roster populated");
             Check(main.TryGetPlatformHandle() is { HandleDescriptor: "HWND" } && TopLevel.GetTopLevel(window) == main &&
                   Roster<TextBlock>("RosterScope").Text!.Contains(((Classroom)classes.SelectedItem!).Name),
@@ -151,12 +158,28 @@ internal static class Program
             await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
             await RosterWorkspaceFocus.AssertRosterWorkspaceAsync(main, 120);
             Action("OpenRosterImport");
+            await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded);
+            Check(!Roster<Border>("RosterTablePane").IsVisible && paste.IsEffectivelyVisible,
+                "compact Excel input gets the full editor width");
+            await Capture(window, output, "00-compact-import");
             var hint = Roster<TextBlock>("RosterImportHint");
             Check(paste.TranslatePoint(default, window) is { } pasteOrigin &&
                 hint.TranslatePoint(default, window) is { } hintOrigin &&
                 pasteOrigin.Y + paste.Bounds.Height <= hintOrigin.Y + 1,
                 "the compact paste box does not overlap import guidance");
-            Action("OpenRosterImport");
+            paste.Text = "待核对";
+            main.Width = 1160;
+            main.Height = 780;
+            await Until(() => Roster<Border>("RosterTablePane").IsEffectivelyVisible && paste.IsEffectivelyVisible,
+                "wider roster restores both panels");
+            Check(paste.Text == "待核对", "resizing preserves unapplied text");
+            main.Width = 840;
+            main.Height = 480;
+            await Until(() => !Roster<Border>("RosterTablePane").IsVisible, "paste area adapts when narrowing again");
+            paste.Clear();
+            Click(Roster<Border>("RosterImportPanel").GetVisualDescendants().OfType<Button>().Single(b => b.Content is "收起"));
+            Check(Roster<Border>("RosterTablePane").IsVisible && Roster<Button>("OpenRosterImport").IsFocused,
+                "collapsing import returns to the list and its entry");
             await Capture(window, output, "00-long-editor-compact");
             if (nativeScroll)
             {
@@ -397,6 +420,7 @@ internal static class Program
         public Access Access { get; }
         public Snapshot Current { get; set; } = new("r1", [new("id-1", "张同学", "001"), new("id-2", "周同学", "002"), new("id-3", "赵同学", null)]);
         public int Puts { get; private set; }
+        private bool _failFirstRead = true;
         public bool HoldNextRead { get; set; }
         public TaskCompletionSource ReadStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource ReleaseRead { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -424,6 +448,11 @@ internal static class Program
             const string rosterPath = "/api/v2/admin/schools/school/administrative-classes/{classId}/students";
             _app.MapGet(rosterPath, async (string classId, HttpContext context) =>
             {
+                if (_failFirstRead)
+                {
+                    _failFirstRead = false;
+                    return Results.StatusCode(503);
+                }
                 if (HoldNextRead)
                 {
                     HoldNextRead = false;

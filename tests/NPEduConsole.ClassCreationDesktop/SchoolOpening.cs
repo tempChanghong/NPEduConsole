@@ -243,7 +243,7 @@ internal static partial class Program
                 await Until(() => Ready(view, "OpeningHandleRow"), "窄窗展开岗位详情");
                 await CaptureWithFrame(main, output, capture);
                 Click(Find<Button>(view, "OpeningHandleRow"));
-                var staff = await WindowOf<StaffResponsibilitiesWindow>();
+                var staff = await AcademicPageAsync<StaffResponsibilitiesView>(main);
                 await Until(() => Find<ListBox>(staff, "StaffCurrentRows").SelectedItem is StaffEditorRow row && row.Teacher.Id == account,
                     "岗位入口恢复已选择的确切教师 ID");
                 Check(Text(staff, "StaffScope").Contains("秋季学期") && Text(staff, "StaffHeading").Contains(target),

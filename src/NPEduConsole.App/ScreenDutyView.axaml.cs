@@ -26,6 +26,7 @@ public sealed partial class ScreenDutyView : UserControl
     private readonly string? _inactiveTermId;
     private readonly string? _directoryTerm;
     private IReadOnlyList<InactiveClassScreen>? _legacyScreens;
+    internal string ReturnLabel { get; init; } = "返回";
     internal Func<string, bool>? OpenLegacyBinding { get; init; }
     internal Func<ScreenDutyDetail, Task<bool>>? OpenPlacement { get; init; }
     private ScreenDutyCatalog? _catalog;
@@ -749,7 +750,7 @@ public sealed partial class ScreenDutyView : UserControl
         DutyRetryButton.IsEnabled = !_busy;
         DutyRetryPin.IsVisible = NeedsPin(Pending?.Plan.Action);
         DutyBack.IsEnabled = !_writing;
-        DutyBack.Content = reviewing ? "返回修改" : editing ? "取消操作" : "返回";
+        DutyBack.Content = reviewing ? "返回修改" : editing ? "取消操作" : ReturnLabel;
         DutyRefresh.IsVisible = !editing && !reviewing && !pending;
         DutyRefresh.IsEnabled = !_busy;
         DutyConfirm.IsVisible = (editing || reviewing || pending) && !OtherPending;

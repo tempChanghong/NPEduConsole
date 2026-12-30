@@ -19,7 +19,7 @@ public sealed partial class TeacherAllocationView
         if (CanOpenStaffConfiguration(file))
         {
             _staffConfigurationFile = file;
-            _unsupportedFile = "这是完整师资配置。可到专页核对当前启用学期的全校方案，返回时保留原教师表。";
+            _unsupportedFile = "这是完整师资配置。请在完整方案中核对全校任课与岗位。返回后可继续编辑当前教师表。";
             return;
         }
         var declared = $"文件 {file.SchoolCode ?? "未填学校代码"} · {file.AcademicYear?.ToString() ?? "未填"} 学年 · 第 {file.Semester?.ToString() ?? "未填"} 学期";
@@ -38,7 +38,7 @@ public sealed partial class TeacherAllocationView
             AccessChanged = true;
             ClearReview();
             await LoadAsync(term.Id, _catalog?.GradeId);
-            if (!_closed) Status("已重新读取教师目录。原教师表已保留，请重新预览后再保存原表。");
+            if (!_closed) Status("已刷新教师目录。当前教师表已保留，请重新预览。");
         });
         if (!_closed) FocusLater(AllocationJson);
     }

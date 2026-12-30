@@ -62,17 +62,16 @@ public sealed partial class MainWindow
             if (task.Action == "OPEN_TEACHER_ACCESS" && overview.Term is { } accessTerm &&
                 task.AccountId is { } accessAccount && task.SubjectId is { } accessSubject && (task.CourseGroupId ?? task.ClassId) is { } space)
             {
-                var window = new TeacherAccessWindow(client, school, new("REPAIR", accessTerm.Id, space, accessAccount, SubjectId: accessSubject))
+                var access = new TeacherAccessView(client, school, new("REPAIR", accessTerm.Id, space, accessAccount, SubjectId: accessSubject))
                 {
-                    AccessLost = error => { if (StillHere()) ReturnToLoginIfExpired(error); }
+                    SessionExpired = error => AcademicScopeUnavailable(error, client, school)
                 };
-                await window.ShowDialog(this);
-                if (StillHere()) await SchoolOverviewWorkspace.RefreshAsync(restoreTask: true);
+                if (await access.ShowInShellAsync(this) && StillHere()) await SchoolOverviewWorkspace.RefreshAsync(restoreTask: true);
                 return;
             }
             if (task.Action == "OPEN_MANAGEMENT_ACCOUNT" && task.AccountId is { } accountId)
             {
-                await ShowSchoolManagementAccountsAsync(this, client, school, accountId);
+                await ShowSchoolManagementAccountsAsync(client, school, accountId);
                 if (StillHere()) await SchoolOverviewWorkspace.RefreshAsync(restoreTask: true);
                 return;
             }
@@ -108,7 +107,7 @@ public sealed partial class MainWindow
             if (task.Action == "OPEN_TEACHING" && overview.Term is { } teachingTerm &&
                 task.ClassId is { } teachingClass && task.SubjectId is { } subjectId)
             {
-                if (await ShowTeachingPageAsync(client, school, teachingTerm.Id, teachingClass, subjectId, termName: teachingTerm.Name) && StillHere())
+                if (await ShowTeachingPageAsync(client, school, teachingTerm.Id, teachingClass, subjectId, termName: teachingTerm.Name, fromOverview: true) && StillHere())
                     await SchoolOverviewWorkspace.RefreshAsync(restoreTask: true);
                 return;
             }
@@ -121,7 +120,7 @@ public sealed partial class MainWindow
             if (task.Action == "OPEN_TERM_SCREEN_PLACEMENT" && overview.Term is { } placementTerm &&
                 task.ScreenId is { } placementBinding)
             {
-                var target = await ShowTermScreenPlacementAsync(this, client, school, placementTerm.Id, placementBinding);
+                var target = await ShowTermScreenPlacementAsync(client, school, placementTerm.Id, placementBinding, backLabel: "返回学校总览");
                 if (!StillHere()) return;
                 if (target is not null)
                 {

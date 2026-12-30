@@ -9,7 +9,6 @@ public sealed partial class MainWindow
     private sealed record FirstClassSetup(string SchoolId, SetupTerm Term);
     private SchoolSetupView? _schoolSetupView;
     private FirstClassSetup? _firstClassSetup;
-    private SchoolTransferExportWindow? _schoolTransferExportWindow;
     internal Func<Task<string?>>? ChooseSchoolTransferPackage { get; set; }
     internal Func<string, Task<string?>>? SaveSchoolTransferPackage { get; set; }
 
@@ -114,16 +113,14 @@ public sealed partial class MainWindow
 
     private async void OpenSchoolTransferClicked(object? sender, RoutedEventArgs e)
     {
-        if (_client is not { } client || _school is not { } school || _schoolTransferExportWindow is not null) return;
-        var window = _schoolTransferExportWindow = new SchoolTransferExportWindow(client, school) {ChooseSavePath = SaveSchoolTransferPackage};
-        try { await window.ShowDialog(this); }
-        finally { if (_schoolTransferExportWindow == window) _schoolTransferExportWindow = null; }
-        if (_client == client && _school == school) OpenSchoolTransferButton.Focus();
-    }
-
-    private void CloseTransferForScopeChange()
-    {
-        _schoolTransferExportWindow?.Close();
-        _schoolTransferExportWindow = null;
+        if (_client is not { } client || _school is not { } school || !_showSchoolAudit || _academicPages.Count != 0) return;
+        var view = new SchoolTransferExportView(client, school)
+        {
+            ChooseSavePath = SaveSchoolTransferPackage,
+            SessionExpired = error => AcademicScopeUnavailable(error, client, school)
+        };
+        await view.ShowInShellAsync(this);
+        if (_client == client && _school == school && SchoolAuditWorkspace.IsEffectivelyVisible)
+            SchoolAuditWorkspace.OpenSchoolTransferButton.Focus();
     }
 }

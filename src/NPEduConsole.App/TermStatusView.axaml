@@ -1,0 +1,84 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.TermStatusView">
+  <UserControl.Styles>
+    <Style Selector="TextBlock#StatusMessage.error"><Setter Property="Foreground" Value="{DynamicResource ErrorBrush}"/></Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
+    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="16,9">
+      <StackPanel Spacing="3">
+        <TextBlock x:Name="StatusTitle" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="StatusScope" Classes="muted" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="StatusMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" IsVisible="False"/>
+      </StackPanel>
+    </Border>
+    <ScrollViewer Grid.Row="1" x:Name="StatusScroll" AllowAutoHide="False" HorizontalScrollBarVisibility="Disabled">
+      <Grid Margin="16,12" RowDefinitions="Auto,Auto,Auto" RowSpacing="9">
+        <Grid x:Name="StatusDetails" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="6">
+        <Grid x:Name="StatusComparison" ColumnDefinitions="*,*" ColumnSpacing="8" RowSpacing="8">
+          <Border Classes="card" Padding="12">
+            <StackPanel Spacing="4">
+              <TextBlock x:Name="StatusBeforeLabel" Text="当前" Classes="label" FontSize="{x:Static local:ConsoleType.Emphasis}"/>
+              <TextBlock x:Name="StatusBefore" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+          <Border x:Name="StatusAfterCard" Grid.Column="1" Classes="card" Padding="12">
+            <StackPanel Spacing="4">
+              <TextBlock x:Name="StatusAfterLabel" Text="提交后" Classes="label" FontSize="{x:Static local:ConsoleType.Emphasis}"/>
+              <TextBlock x:Name="StatusAfter" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+        </Grid>
+        <Border Grid.Row="1" x:Name="StatusOptions" Classes="card" Padding="12" IsVisible="False">
+          <StackPanel Spacing="4">
+            <CheckBox x:Name="StatusMoveScreens" Content="按行政班代码迁移大屏绑定" IsChecked="True" Click="MoveScreensChanged"/>
+            <TextBlock x:Name="StatusMoveImpact" Classes="muted" TextWrapping="Wrap"/>
+          </StackPanel>
+        </Border>
+        <Border Grid.Row="2" x:Name="StatusIssues" Classes="card" Padding="12" IsVisible="False">
+          <StackPanel Spacing="6">
+            <TextBlock x:Name="StatusIssueHeading" Classes="label" FontSize="{x:Static local:ConsoleType.Emphasis}"/>
+            <ItemsControl x:Name="StatusIssueItems">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2"/></DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <CheckBox x:Name="StatusForce" IsVisible="False" IsCheckedChanged="ForceChanged" Content="我已核对上述影响，按当前大屏选项强制启用"/>
+          </StackPanel>
+        </Border>
+        <Expander Grid.Row="3" x:Name="StatusReminders" Header="一般提醒" HorizontalAlignment="Stretch" IsVisible="False">
+          <ItemsControl x:Name="StatusReminderItems" Margin="8,4">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2"/></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </Expander>
+        </Grid>
+        <Border Grid.Row="1" x:Name="StatusScreensCard" Classes="card" Padding="12" IsVisible="False">
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock x:Name="StatusScreensTitle" Text="逐台大屏" Classes="label" FontSize="{x:Static local:ConsoleType.Section}" VerticalAlignment="Center"/>
+              <WrapPanel Grid.Column="1" x:Name="StatusQueue" ItemSpacing="12" IsVisible="False">
+                <CheckBox x:Name="StatusPendingOnly" Content="只看待安排" Click="FilterChanged"/>
+                <Button x:Name="StatusNext" Classes="action" Content="下一台待安排" Click="NextClicked"/>
+              </WrapPanel>
+            </Grid>
+            <TextBlock x:Name="StatusScreenSummary" Classes="muted" TextWrapping="Wrap"/>
+            <TextBlock x:Name="StatusQueueEmpty" IsVisible="False" TextWrapping="Wrap" Text="没有待安排的大屏。取消筛选可查看全部结果。"/>
+            <local:TermStatusScreensView x:Name="StatusScreens"/>
+          </StackPanel>
+        </Border>
+        <TextBlock Grid.Row="2" x:Name="StatusReceiptNumber" TextWrapping="Wrap" Classes="muted" IsVisible="False"/>
+      </Grid>
+    </ScrollViewer>
+    <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="16,8">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <WrapPanel ItemSpacing="8" LineSpacing="4">
+          <Button x:Name="StatusBack" Classes="action" Content="返回学期管理" Click="BackClicked"/>
+          <Button x:Name="StatusRefresh" Classes="action" Content="刷新预览" Click="RefreshClicked"/>
+          <Button x:Name="StatusEndLookup" Classes="action" Content="结束核对" Click="EndLookupClicked" IsVisible="False"/>
+        </WrapPanel>
+        <Button x:Name="StatusCommit" Grid.Column="1" Classes="action accent" Click="CommitClicked" VerticalAlignment="Top" IsVisible="False"/>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

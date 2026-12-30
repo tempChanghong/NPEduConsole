@@ -24,7 +24,6 @@ public sealed partial class GradeTeachingPlanView : UserControl
     private readonly School _school = null!;
     private readonly string? _specifiedTermId;
     private readonly string? _requiredCurrentTermId, _entryGroupId;
-    private readonly bool _inWorkspace;
     private readonly bool _fromClassRules;
     private string? _initialClassId;
     private readonly bool _requireInitialTarget;
@@ -32,6 +31,7 @@ public sealed partial class GradeTeachingPlanView : UserControl
     private Guid? _ownRequestId;
     private string? _continueTeachingKey;
     private bool _archiveEditable;
+    internal bool FromArchiveDirectory { get; init; }
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Dictionary<string, GradePlanRuleEdit> _rules = [];
     private readonly Dictionary<string, GradePlanGroupEdit> _groups = [];
@@ -46,14 +46,13 @@ public sealed partial class GradeTeachingPlanView : UserControl
     private readonly HashSet<string> _changedKeys = [];
     internal Action<ConsoleApiException>? SessionExpired { get; set; }
     internal Action? CloseRequested { get; set; }
-    internal Window OwnerWindow => (Window)TopLevel.GetTopLevel(this)!;
     internal bool WorkspaceChanged { get; private set; }
 
     private Dictionary<(string School, string? Term), Submission> PendingOperations => PendingByClient.GetOrCreateValue(_client);
     private (string School, string? Term) PendingKey => (_school.Id, _specifiedTermId);
     private Submission? SavedPending => PendingOperations.GetValueOrDefault(PendingKey);
     private Submission? Pending => SavedPending is { } operation &&
-        (_teachingIssue is null && !_fromClassRules || operation.RequestId == _ownRequestId) &&
+        (_teachingIssue is null && !_fromClassRules && !FromArchiveDirectory || operation.RequestId == _ownRequestId) &&
         (_requiredCurrentTermId is null || operation.Draft.TermId == _requiredCurrentTermId) &&
         (_entryGroupId is null || operation.RequestId == _ownRequestId ||
             operation.Draft.GradeId == _gradeId && operation.Draft.SubjectId == _subjectId &&
@@ -68,7 +67,7 @@ public sealed partial class GradeTeachingPlanView : UserControl
 
     internal GradeTeachingPlanView(ConsoleClient client, School school, string? gradeId, string? subjectId, string? groupId,
         string? specifiedTermId = null, string? classId = null, string? teacherId = null, string? ruleAction = null,
-        bool requireInitialTarget = false, string? teachingIssue = null, bool inWorkspace = false,
+        bool requireInitialTarget = false, string? teachingIssue = null,
         string? requiredCurrentTermId = null) : this()
     {
         _client = client;
@@ -76,8 +75,7 @@ public sealed partial class GradeTeachingPlanView : UserControl
         _specifiedTermId = specifiedTermId;
         _requiredCurrentTermId = requiredCurrentTermId;
         _entryGroupId = requiredCurrentTermId is null ? null : groupId;
-        _inWorkspace = inWorkspace;
-        _fromClassRules = inWorkspace && ruleAction is not null;
+        _fromClassRules = ruleAction is not null;
         _initialClassId = classId;
         _requireInitialTarget = requireInitialTarget;
         _openingGroup = groupId;
@@ -95,9 +93,8 @@ public sealed partial class GradeTeachingPlanView : UserControl
         if (ruleAction is not null && classId is not null && subjectId is not null)
             _linkedClassRule = new(classId, subjectId, ruleAction);
         PlanScope.Text = school.Name;
-        PlanHeading.Text = specifiedTermId is null ? "年级教学安排" : "教学安排与师资";
-        PlanColumns.ColumnDefinitions = new(inWorkspace ? "3.6*,2*" : "3*,2*");
-        PlanInlineChanges.IsVisible = !inWorkspace;
+        PlanHeading.Text = _openedFromStaffReview ? "核对教师任课" : "年级教学安排";
+        PlanColumns.ColumnDefinitions = new("3.6*,2*");
         PlanRuleMode.ItemsSource = new Option[] {new("ADMIN_CLASS", "随行政班"), new("COURSE_GROUP", "走班"),
             new("UNCONFIGURED", specifiedTermId is null ? "移除该科规则" : "本班不开设")};
         PlanCompulsory.ItemsSource = new Option[] {new("KEEP", "保留必修设置"), new("REQUIRED", "设为必修"), new("OPTIONAL", "设为选修")};
@@ -124,14 +121,14 @@ public sealed partial class GradeTeachingPlanView : UserControl
                 await VerifyAsync(pending);
             }
             if (!_closed) await LoadAsync();
-            if (!_closed && _inWorkspace && _compact && Pending is not null) ShowScopedReview(null);
-            if (!_closed && OtherPlanPending && (_entryGroupId is not null || _fromClassRules))
+            if (!_closed && _compact && Pending is not null) ShowScopedReview(null);
+            if (!_closed && OtherPlanPending && (_entryGroupId is not null || _fromClassRules || FromArchiveDirectory))
                 Notice("年级教学安排还有另一份待核对的方案。可返回常规入口查原回执。", true);
         });
     }
 
-    private bool MayLeave => !_busy || _inWorkspace && _checkingReceipt;
-    internal bool ReturningWithDraft => HasDraft && Pending is null && (_inWorkspace || !_scopeLost);
+    private bool MayLeave => !_busy || _checkingReceipt;
+    internal bool ReturningWithDraft => HasDraft && Pending is null;
 
     internal bool CanClose()
     {
@@ -145,9 +142,6 @@ public sealed partial class GradeTeachingPlanView : UserControl
     {
         if (_closed) return;
         _closed = true;
-        _staffEditor?.CloseForScopeChange();
-        _staffReview?.CloseForScopeChange();
-        _classRulesEditor?.CloseForScopeChange();
         CancelStaffRead();
         _lifetime.Cancel();
         _lifetime.Dispose();
@@ -155,37 +149,19 @@ public sealed partial class GradeTeachingPlanView : UserControl
 
     private void Arrange(bool force = false)
     {
-        bool compact = Bounds.Width < (_inWorkspace ? 850 : 900);
+        bool compact = Bounds.Width < 850;
         if (!force && compact == _compact) return;
         _compact = compact;
         Classes.Set("compact-plan", compact);
         // Keep the column count and definitions stable through resizing. Avalonia
         // can still be using the old cell indexes when a SizeChanged event fires.
         PlanColumns.ColumnSpacing = compact ? 0 : 10;
-        PlanColumns.ColumnDefinitions[0].Width = new GridLength(compact ? 1 : _inWorkspace ? 3.6 : 3, GridUnitType.Star);
+        PlanColumns.ColumnDefinitions[0].Width = new GridLength(compact ? 1 : 3.6, GridUnitType.Star);
         PlanColumns.ColumnDefinitions[1].Width = compact ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
         PlanWideChanges.IsVisible = !compact;
-        PlanNarrowChanges.IsVisible = compact;
-        if (_inWorkspace)
-        {
-            if (compact && !_workspaceReview && _preview is not null &&
-                (_confirmedPreview || Pending is not null || PlanTabs.SelectedItem == PlanReviewTab)) ShowScopedReview(null);
-            else ArrangeWorkspaceReview();
-        }
-        else if (compact)
-        {
-            PlanWideChanges.Child = null;
-            PlanChangeCard.MinHeight = 180;
-            PlanChangeRows.MaxHeight = 220;
-            PlanNarrowChanges.Child = PlanChangeCard;
-        }
-        else
-        {
-            PlanNarrowChanges.Child = null;
-            PlanChangeCard.MinHeight = 0;
-            PlanChangeRows.MaxHeight = double.PositiveInfinity;
-            PlanWideChanges.Child = PlanChangeCard;
-        }
+        if (compact && !_workspaceReview && _preview is not null &&
+            (_confirmedPreview || Pending is not null || PlanTabs.SelectedItem == PlanReviewTab)) ShowScopedReview(null);
+        else ArrangeWorkspaceReview();
         UpdateReviewLayout();
         UpdateReviewActions();
         Render();
@@ -193,6 +169,7 @@ public sealed partial class GradeTeachingPlanView : UserControl
 
     private async Task LoadAsync()
     {
+        if (ViewingHistory) _historyMatched = false;
         var options = await ReadCatalogAsync(null, null, null);
         if (_closed) return;
         if (_requiredCurrentTermId is { } required && options.TermId != required)
@@ -229,8 +206,14 @@ public sealed partial class GradeTeachingPlanView : UserControl
         Render();
     }
 
-    private Task<GradePlanCatalog> ReadCatalogAsync(string? termId, string? gradeId, string? subjectId) =>
-        _client.GetGradePlanAsync(_school.Id, _specifiedTermId ?? termId, gradeId, subjectId, _lifetime.Token, _specifiedTermId is not null);
+    private async Task<GradePlanCatalog> ReadCatalogAsync(string? termId, string? gradeId, string? subjectId)
+    {
+        var catalog = await _client.GetGradePlanAsync(_school.Id, _specifiedTermId ?? termId, gradeId, subjectId,
+            _lifetime.Token, _specifiedTermId is not null);
+        if (FromArchiveDirectory && (catalog.TermId != _specifiedTermId || catalog.Term?.Status != "ARCHIVED"))
+            throw new ConsoleApiException(409, "学期已变化，请返回教师目录重新核对。", "GRADE_PLAN_TERM_CHANGED");
+        return catalog;
+    }
 
     private async void ScopeChanged(object? sender, SelectionChangedEventArgs args)
     {
@@ -277,9 +260,9 @@ public sealed partial class GradeTeachingPlanView : UserControl
             Notice(observed.CanApply ? "已预览。请核对逐班对照、学生可选项和访问变化，再保存整份方案。" :
                 "本方案有未解决的冲突。请定位对应班级或教学班。", !observed.CanApply);
             BindRows();
-            if (_specifiedTermId is not null || _inWorkspace && _compact) ShowScopedReview(observed.Issues.FirstOrDefault()?.Key);
+            if (_specifiedTermId is not null || _compact) ShowScopedReview(observed.Issues.FirstOrDefault()?.Key);
             else if (!observed.CanApply && observed.Issues.FirstOrDefault() is { } issue) FocusKey(issue.Key);
-            if (_inWorkspace && _compact && observed.CanApply) Focus(PlanSave);
+            if (_compact && observed.CanApply) Focus(PlanSave);
         });
     }
 
@@ -331,7 +314,7 @@ public sealed partial class GradeTeachingPlanView : UserControl
         string? focusKey = _specifiedTermId is null ? null :
             _changedKeys.FirstOrDefault(key => _groups.ContainsKey(key) || _rules.ContainsKey(key));
         focusKey ??= _changedKeys.FirstOrDefault(key => key != "scope") ?? _preview?.Issues.FirstOrDefault()?.Key;
-        if (_specifiedTermId is not null || _inWorkspace && _compact) ShowScopedReview(focusKey);
+        if (_specifiedTermId is not null || _compact) ShowScopedReview(focusKey);
         else if (focusKey is not null) FocusKey(focusKey);
         Notice(response.State == "STALE" ? "服务器安排已变化，本次整份零写入。保留草稿，请核对变化后重新预览。" :
             "仍有阻断，本次整份零写入。请先处理对应行。", true);
@@ -467,7 +450,7 @@ public sealed partial class GradeTeachingPlanView : UserControl
             if (error.Code is "GRADE_PLAN_TERM_CHANGED" or "GRADE_PLAN_SCOPE_CHANGED" or "TERM_STRUCTURE_SCOPE_CHANGED") _scopeLost = true;
             string prefix = Pending is not null ? "调整回执待核对。 " : _receipt is not null ? "已保存本次方案。 " : "";
             Notice(prefix + error.Message, true);
-            if (error.StatusCode == 401 || _inWorkspace && error.StatusCode == 403) SessionExpired?.Invoke(error);
+            if (error.StatusCode is 401 or 403) SessionExpired?.Invoke(error);
         }
         finally { _busy = false; if (!_closed) Render(); }
     }
@@ -485,7 +468,7 @@ public sealed partial class GradeTeachingPlanView : UserControl
         PlanEditArchive.IsVisible = archived && !_archiveEditable;
         PlanEditArchive.IsEnabled = browse;
         PlanClassSummaryTab.IsVisible = PlanStaffTab.IsVisible = _specifiedTermId is not null;
-        PlanReviewTab.IsVisible = _specifiedTermId is not null && (!_inWorkspace || !_compact);
+        PlanReviewTab.IsVisible = _specifiedTermId is not null && !_compact;
         RenderScopedObjects(general);
         PlanStageRules.IsEnabled = general && SelectedClasses.Any();
         PlanStageGroup.IsEnabled = general && PlanGroupOperation.SelectedItem is Option;
@@ -506,7 +489,8 @@ public sealed partial class GradeTeachingPlanView : UserControl
         PlanBack.IsEnabled = MayLeave;
         PlanReload.Content = waiting ? "核对回执" : "刷新";
         PlanSave.Content = waiting ? "按原编号重试" : "保存整份方案";
-        PlanBack.Content = waiting ? "返回，稍后核对" : "返回";
+        PlanBack.Content = waiting ? "返回，稍后核对" : FromArchiveDirectory ? "返回教师分配" : "返回";
+        if (FromArchiveDirectory) PlanHeading.Text = _archiveEditable ? "更正历史任课" : "历史任课";
         BindChanges();
         RenderWorkspaceReview();
     }

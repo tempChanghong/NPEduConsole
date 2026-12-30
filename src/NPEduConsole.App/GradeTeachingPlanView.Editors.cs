@@ -89,6 +89,9 @@ public sealed partial class GradeTeachingPlanView
         }).ToArray();
         _filling = true;
         PlanRows.ItemsSource = rows;
+        int problems = rows.Count(row => !string.IsNullOrWhiteSpace(row.Action));
+        PlanNextIssue.IsVisible = problems > 0;
+        PlanNextIssue.Content = $"定位待处理班级 · {problems}";
         foreach (var row in rows.Where(row => selected.Contains(row.ClassId))) PlanRows.SelectedItems?.Add(row);
         _filling = false;
         UpdateRowDetail();
@@ -128,11 +131,23 @@ public sealed partial class GradeTeachingPlanView
         Render();
     }
 
+    private void NextIssue(object? sender, RoutedEventArgs args)
+    {
+        var issues = PlanRows.Items.OfType<GradeTeachingPlanRowView>().Where(row => !string.IsNullOrWhiteSpace(row.Action)).ToArray();
+        if (issues.Length == 0) return;
+        int index = Array.FindIndex(issues, row => row == PlanRows.SelectedItem as GradeTeachingPlanRowView);
+        var target = issues[(index + 1) % issues.Length];
+        PlanRows.SelectedIndex = -1;
+        PlanRows.SelectedItem = target;
+        PlanRows.ScrollIntoView(target);
+        PlanRows.Focus();
+    }
+
     private void UpdateRowDetail()
     {
         var selected = SelectedClasses.ToArray();
         PlanRowDetail.Text = selected.Length == 1 && !string.IsNullOrWhiteSpace(selected[0].Action) ? selected[0].Action :
-            selected.Length == 0 ? "可多选行政班，并为所选班级添加规则或任课。" : $"已选 {selected.Length} 个行政班。";
+            selected.Length == 0 ? "可多选班级，统一调整授课规则或任课。" : $"已选 {selected.Length} 个行政班。";
     }
 
     private void StageRules(object? sender, RoutedEventArgs args)

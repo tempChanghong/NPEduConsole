@@ -22,11 +22,13 @@ export async function verifyLegacyTransferWeb({web, directory, evidence, origin:
     child.once('error', reject);
     child.once('exit', code => code === 0 ? resolve() : reject(new Error('Legacy web build failed')));
   });
-  const pilotRelease = {name: 'isolated-transfer-release', configurePreviewServer(server) {
+  // The legacy source route now requires an explicit deployment opt-in, even without a retirement pilot.
+  const sourceDeployment = {name: 'isolated-transfer-release', configurePreviewServer(server) {
     server.middlewares.use((req, res, next) => {
       if (req.url === '/.well-known/npclassworks-deployment.json') {
-        return res.writeHead(200, jsonHeaders).end(JSON.stringify({schemaVersion: 1, adminLegacyManagementEnabled: true, apiBaseUrl: null, adminRetiredSections: ['migration']}));
+        return res.writeHead(200, jsonHeaders).end(JSON.stringify({schemaVersion: 1, adminLegacyManagementEnabled: true, apiBaseUrl: null, adminRetiredSections: pilot ? ['migration'] : []}));
       }
+      if (!pilot) return next();
       const prefix = '/downloads/npeduconsole/';
       if (req.url === prefix + 'console-release.json') return res.writeHead(200, jsonHeaders).end(JSON.stringify(pilot.manifest));
       if (req.url !== prefix + pilot.manifest.fileName) return next();
@@ -37,7 +39,7 @@ export async function verifyLegacyTransferWeb({web, directory, evidence, origin:
   }};
   const open = (backend, plugins = []) => preview({configFile: false, root: web, build: {outDir}, plugins,
     preview: {host: '127.0.0.1', port: 0, proxy: {'/api': backend, '/accounts': backend}}});
-  const [from, to] = await Promise.all([open(source, pilot ? [pilotRelease] : []), open(target.origin)]);
+  const [from, to] = await Promise.all([open(source, [sourceDeployment]), open(target.origin)]);
   const browser = await chromium.launch({channel: 'msedge', headless: true});
   try {
     const localPage = async server => {

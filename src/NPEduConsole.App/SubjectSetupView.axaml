@@ -1,0 +1,155 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.SubjectSetupView">
+  <UserControl.Styles>
+    <Style Selector="Border.setup-table">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.setup-row">
+      <Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+    <Style Selector="Border.setup-row.conflict">
+      <Setter Property="Background" Value="{DynamicResource WarningTintBrush}" />
+    </Style>
+    <Style Selector="TextBlock.setup-status.conflict">
+      <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+    </Style>
+    <Style Selector="TextBlock.setup-status.excluded">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="TextBlock.setup-status.present">
+      <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+    </Style>
+    <Style Selector="TextBlock.setup-status.add">
+      <Setter Property="Foreground" Value="{DynamicResource AccentStrongBrush}" />
+    </Style>
+    <Style Selector="ListBox.setup-rows ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0" />
+    </Style>
+    <Style Selector="ListBox.setup-rows ListBoxItem:selected /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource AccentTintBrush}" />
+    </Style>
+    <Style Selector="ListBox.setup-rows.locked CheckBox">
+      <Setter Property="IsEnabled" Value="False" />
+    </Style>
+    <Style Selector="Button.setup-context-action">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentStrongBrush}" />
+      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="Padding" Value="8,4" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
+    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="18,8">
+      <StackPanel Spacing="3">
+        <TextBlock Text="批量配置授课科目" FontSize="{x:Static local:ConsoleType.PageTitle}" FontWeight="SemiBold" />
+        <TextBlock x:Name="SubjectSetupScope" Classes="muted" MaxLines="1" TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
+    </Border>
+    <Grid Grid.Row="1" IsEnabled="{Binding !#SetupExit.IsVisible}" Margin="16,9" RowDefinitions="Auto,Auto,*" RowSpacing="7">
+      <Border Background="{DynamicResource AccentSoftBrush}" CornerRadius="8" Padding="10,6">
+        <TextBlock x:Name="SubjectSetupFeedback" Classes="muted" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+      </Border>
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBlock x:Name="SubjectSetupCount" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <CheckBox x:Name="SubjectSetupConflictFilter" Grid.Column="1" Content="只看需核对" MinHeight="0" IsVisible="False"
+                  IsCheckedChanged="ConflictFilterChanged"/>
+        <Button x:Name="SubjectSetupChoiceButton" Grid.Column="2" Classes="setup-context-action" Content="更改班级与学科"
+                Click="ToggleChoicesClicked"/>
+      </Grid>
+      <Grid x:Name="SubjectSetupInputs" Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="12" IsEnabled="False">
+        <Border Classes="card" Padding="10,6">
+          <Grid RowDefinitions="Auto,*" RowSpacing="4">
+            <TextBlock Text="同年级班级" Classes="label" MinHeight="32" VerticalAlignment="Center"/>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="SubjectSetupClasses"/>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+        <Border Grid.Column="1" Classes="card" Padding="10,6">
+          <Grid RowDefinitions="Auto,Auto,*" RowSpacing="4">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="本校学科" Classes="label" VerticalAlignment="Center"/>
+              <Button x:Name="SubjectSetupNewSubjectButton" Grid.Column="1" Classes="setup-context-action"
+                      Content="新建学科" Click="NewSchoolSubjectClicked"/>
+            </Grid>
+            <TextBox x:Name="SetupSubjectSearch" Grid.Row="1" PlaceholderText="搜索学科名称或代码"
+                     AutomationProperties.Name="搜索学科名称或代码" TextChanged="SearchSubjects" IsVisible="False"/>
+            <ScrollViewer x:Name="SetupSubjectScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel x:Name="SubjectSetupSubjects"/>
+            </ScrollViewer>
+            <TextBlock x:Name="SubjectSetupEmptySubjects" Grid.Row="2" IsVisible="False" Text="全校学科目录为空。"
+                       Classes="muted" Margin="3,7" IsHitTestVisible="False"/>
+          </Grid>
+        </Border>
+      </Grid>
+      <Border x:Name="SetupReview" Grid.Row="2" Classes="setup-table">
+        <Grid RowDefinitions="Auto,*,Auto">
+          <Border Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource LineBrush}"
+                  BorderThickness="0,0,0,1" Padding="11,8,28,8">
+            <Grid x:Name="SubjectSetupColumnLabels" ColumnDefinitions="56,1.2*,*,125" ColumnSpacing="10">
+              <TextBlock Text="包含" Classes="label" IsVisible="{Binding !#SubjectSetupTeachingRow.IsVisible}"/>
+              <TextBlock Grid.Column="1" Text="行政班" Classes="label"/>
+              <TextBlock Grid.Column="2" Text="学科" Classes="label"/>
+              <TextBlock Grid.Column="3" Text="状态" Classes="label"/>
+            </Grid>
+          </Border>
+          <ListBox x:Name="SubjectSetupRows" Grid.Row="1" SelectionMode="Single" Background="Transparent" Classes="setup-rows"
+                   ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.AllowAutoHide="False"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   AutomationProperties.Name="逐班逐科的预览和结果">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="local:SubjectSetupCell">
+                <Border Classes="setup-row" Classes.conflict="{Binding IsConflict}" Padding="11,4">
+                  <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="56,1.2*,*,125" ColumnSpacing="10">
+                    <CheckBox IsChecked="{Binding Included, Mode=TwoWay}" IsVisible="{Binding CanExclude}" MinHeight="0"
+                              AutomationProperties.Name="{Binding ToggleLabel}" AutomationProperties.AutomationId="{Binding ToggleId}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Row.ClassName}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="2" Text="{Binding Row.SubjectName}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="3" Classes="label setup-status" Classes.conflict="{Binding IsConflict}"
+                               Classes.excluded="{Binding IsExcluded}" Classes.present="{Binding IsPresent}" Classes.add="{Binding IsNew}"
+                               Text="{Binding StateText}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,1,0,2" FontSize="{x:Static local:ConsoleType.Caption}"
+                               Text="{Binding Detail}" Classes="muted" IsVisible="{Binding HasDetail}"/>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <Grid x:Name="SubjectSetupTeachingRow" Grid.Row="2" IsVisible="False" ColumnDefinitions="Auto,*" ColumnSpacing="9" Margin="10,5">
+            <TextBlock Text="继续安排任课" Classes="label" VerticalAlignment="Center"/>
+            <ComboBox x:Name="SubjectSetupTeachingPicker" Grid.Column="1" HorizontalAlignment="Stretch"
+                      SelectionChanged="TeachingSelectionChanged" AutomationProperties.Name="选择要分配任课的班级和学科"/>
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+    <Border x:Name="SubjectSetupActions" Grid.Row="2" Background="{DynamicResource SurfaceBrush}"
+              BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="20,8">
+        <Grid>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" IsVisible="{Binding !#SetupExit.IsVisible}">
+          <WrapPanel ItemSpacing="7" LineSpacing="4">
+            <Button x:Name="SubjectSetupCloseButton" Content="返回" Classes="action" Click="CloseClicked"/>
+            <Button x:Name="SubjectSetupReadButton" Content="刷新目录" Classes="action" Click="ReadClicked"/>
+            <Button x:Name="SubjectSetupWebButton" Content="打开学科目录" Classes="action" Click="OpenSubjectDirectoryClicked"/>
+          </WrapPanel>
+          <WrapPanel Grid.Column="1" HorizontalAlignment="Right" ItemSpacing="7" LineSpacing="4">
+            <Button x:Name="SubjectSetupPreviewButton" Content="预览" Classes="action" Click="PreviewClicked" IsEnabled="False"/>
+            <Button x:Name="SubjectSetupApplyButton" Content="确认保存" Classes="action accent" Click="ApplyClicked" IsEnabled="False"/>
+            <Button x:Name="SubjectSetupTeachingButton" Content="前往任课分配" Classes="action accent" Click="TeachingClicked" IsVisible="False"/>
+          </WrapPanel>
+        </Grid>
+        <Grid x:Name="SetupExit" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="False">
+          <TextBlock Text="班级授课科目尚未保存。" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+          <Button Grid.Column="1" x:Name="SetupContinue" Classes="action accent" Content="继续编辑" Click="ContinueSetupClicked"/>
+          <Button Grid.Column="2" x:Name="SetupDiscard" Classes="action" Content="放弃并返回" Click="DiscardSetupClicked"/>
+        </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+</UserControl>

@@ -5,11 +5,11 @@
              Focusable="False">
     <UserControl.Styles>
         <Style Selector="TextBlock.class-title">
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.Secondary}" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
         <Style Selector="TextBlock.class-meta">
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{x:Static local:ConsoleType.CompactCaption}" />
             <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>

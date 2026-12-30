@@ -60,7 +60,7 @@ public sealed partial class ExamScheduleView : UserControl
             var row = WideRow(entry);
             ExamScheduleRows.Children.Add(row);
             _rowTargets.Add(row);
-            var card = CompactCard(entry);
+            var card = CompactCard(entry, ExamScheduleCards.Children.Count + 1);
             ExamScheduleCards.Children.Add(card);
             _rowTargets.Add(card);
         }
@@ -101,8 +101,8 @@ public sealed partial class ExamScheduleView : UserControl
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("2*,1.4*,1.4*,1*"), ColumnSpacing = 8 };
         Add(grid, Cell(Text(entry.Name), "exam-cell"), 0);
-        Add(grid, Cell(Text(entry.Start), "exam-cell"), 1);
-        Add(grid, Cell(Text(entry.End), "exam-cell"), 2);
+        Add(grid, Cell(WideTime(entry.Start), "exam-cell"), 1);
+        Add(grid, Cell(WideTime(entry.End), "exam-cell"), 2);
         Add(grid, Cell(AlertText(entry.AlertTime), "exam-cell"), 3);
         var row = new Border { Child = grid, Focusable = true };
         row.Classes.Add("exam-row");
@@ -110,16 +110,23 @@ public sealed partial class ExamScheduleView : UserControl
         return row;
     }
 
-    private Control CompactCard(ExamScheduleEntry entry)
+    private Control CompactCard(ExamScheduleEntry entry, int ordinal)
     {
-        var lines = new StackPanel { Spacing = 2 };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 12 };
+        var number = Cell(ordinal.ToString("00", CultureInfo.InvariantCulture), "exam-note");
+        number.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+        Add(grid, number, 0);
+        var lines = new StackPanel { Spacing = 3 };
         lines.Children.Add(Cell(Text(entry.Name), "exam-name"));
         var timing = Cell(CompactTime(entry.Start, entry.End), "exam-note");
         ToolTip.SetTip(timing, $"{Text(entry.Start)} — {Text(entry.End)}");
         lines.Children.Add(timing);
-        lines.Children.Add(Cell(AlertText(entry.AlertTime), "exam-note"));
-        var card = new Border { Child = lines, Focusable = true };
-        card.Classes.Add("card");
+        Add(grid, lines, 1);
+        var alert = Cell(AlertText(entry.AlertTime), "exam-note");
+        alert.MaxWidth = 116;
+        alert.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+        Add(grid, alert, 2);
+        var card = new Border { Child = grid, Focusable = true };
         card.Classes.Add("exam-row");
         AutomationProperties.SetName(card, RowName(entry));
         return card;
@@ -139,6 +146,9 @@ public sealed partial class ExamScheduleView : UserControl
     }
 
     private static string Text(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value.Trim();
+
+    private static string WideTime(string value) => ReadTimestamp(value, out var date, out var time)
+        ? $"{date:yyyy-MM-dd}  {time}" : Text(value);
 
     private static string CompactTime(string start, string end)
     {

@@ -117,9 +117,8 @@ public sealed partial class OrganizationImportView : UserControl
     private bool CanEdit => _catalog is not null && _term is not null && !_busy && !_scopeUnavailable && Pending is null;
     private bool CanOpenFile => _catalog is not null && (_term is not null || !_archivedCorrection && _fixedTermId is null) &&
         !_busy && !_scopeUnavailable && Pending is null;
-    private Window HostWindow => (Window)TopLevel.GetTopLevel(this)!;
     internal Action<ConsoleApiException>? SessionExpired { get; init; }
-    internal Func<Window, Task<SchoolSubject?>>? OpenSubjects { get; init; }
+    internal Func<Task<SchoolSubject?>>? OpenSubjects { get; init; }
     internal Func<string, string, string?, Task>? OpenTeacherAllocation { get; set; }
     internal Func<OrganizationImportView, Task>? OpenReceiptTarget { get; set; }
     internal Action? CloseRequested { get; set; }
@@ -670,7 +669,7 @@ public sealed partial class OrganizationImportView : UserControl
         if (!CanEdit || !_archivedCorrection || OpenSubjects is not { } open) return;
         await RunAsync(async () =>
         {
-            var subject = await open(HostWindow);
+            var subject = await open();
             if (_closed) return;
             InvalidateReview();
             await LoadAsync(_fixedTermId);

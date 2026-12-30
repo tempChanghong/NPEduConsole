@@ -77,7 +77,7 @@ public sealed partial class ClassStudyView : UserControl
                 _ => "本班还没有学校自习安排"
             };
             SetMessage(StudyPolicyMessage, settings.LegacyNoiseActive
-                ? "本班仍使用旧版定时噪音监测。新自习策略会接管旧排程，请到旧学校管理页核对迁移。"
+                ? "本班仍使用旧版定时噪音监测。请在「自习与作业」核对安排，启用学校自习后将替代旧排程。"
                 : savedMessage ?? (_publishUnconfirmed ? "已读取学校当前安排。请先核对时段和版本，再决定下一步。" : null));
             _publishUnconfirmed = false;
             UpdateCurrentDate();

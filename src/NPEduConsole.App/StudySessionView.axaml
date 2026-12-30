@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.StudySessionView">
+  <Grid RowDefinitions="Auto,*" Background="{DynamicResource CanvasBrush}">
+    <Border Padding="18,10" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <StackPanel Spacing="3">
+          <TextBlock Text="场次与回执" FontSize="{x:Static local:ConsoleType.PageTitle}" Classes="label"/>
+          <TextBlock x:Name="SessionScope" Classes="muted" TextWrapping="Wrap"/>
+        </StackPanel>
+        <Button Grid.Column="1" x:Name="SessionBack" Content="返回自习安排" Classes="action" VerticalAlignment="Center" Click="BackClicked"/>
+      </Grid>
+    </Border>
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="16" Spacing="10">
+        <TextBlock x:Name="SessionNotice" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <local:StudyEvidenceView x:Name="Evidence" IsVisible="False"/>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

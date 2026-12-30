@@ -121,13 +121,18 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         UpdateActions();
     }
 
-    internal Task StartAsync()
+    internal Task StartAsync(ClassroomActionTarget? initial = null, bool fromScreen = false)
     {
+        if (initial is { ScopeKind: "CLASS" }) ActionPolicyClose.Content = fromScreen ? "返回大屏详情" : "返回班级";
         _receiptFreshnessTimer?.Start();
         return RunAsync(async ct =>
         {
             await AttachPendingAsync(ct);
             await LoadCatalogAsync(ct);
+            if (_closed || initial is not { ScopeKind: "CLASS" } || _pending.Write is not null) return;
+            ActionPolicyKind.SelectedIndex = 1;
+            UpdateTargets(_catalog?.Term?.Id == initial.TermId ? initial.ScopeId : null);
+            if (SelectedTarget != initial) ActionPolicyStatus.Text = "学期或班级已变化，请返回班级目录刷新。";
         });
     }
 
@@ -135,7 +140,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     {
         if (_closed || !_posting && (!HasRuleDraft || _pending.Write is not null)) return true;
         ActionPolicyStatus.Text = _posting ? "正在提交原申请，请等回执或进入待核对。" :
-            "已保留当前草稿。请先发布或放弃本次修改，再返回教室设备。";
+            "已保留当前草稿。请先发布或放弃本次修改，再返回。";
         return false;
     }
 
@@ -619,29 +624,42 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         if (_busy || _pending.Write is not null || _change is not { } change || _preview is not { CanApply: true } preview || ActionPolicyConfirmed.IsChecked != true) return;
         var pending = new PendingWrite(Guid.NewGuid(), change, preview.Version, preview.ScopeName,
             preview.HistoricalTerm?.Name ?? _catalog?.Term?.Name);
-        var enrollment = _enrollment;
-        _enrollment = null;
         await RunAsync(async ct =>
         {
-            if (enrollment is not null)
+            _posting = true;
+            UpdateActions();
+            try
             {
-                _posting = true;
-                try { await Task.Run(enrollment.WriteAndVerify, ct); }
-                finally { _posting = false; }
-            }
-            ct.ThrowIfCancellationRequested();
-            if (_owner is null)
-            {
-                try { _owner = await _client.IdentifyDeviceOperationOwnerAsync(ct); }
-                catch (ConsoleApiException error) when (error.StatusCode is not (401 or 403)) { _owner = null; }
+                var owner = await _client.IdentifyDeviceOperationOwnerAsync(ct);
                 ct.ThrowIfCancellationRequested();
+                if (_owner is not null && _owner != owner)
+                {
+                    ActionPolicyStatus.Text = "登录账号已变化，请重新进入课堂策略。";
+                    return;
+                }
+                _owner = owner;
+                if (!TryPersistPending(pending))
+                {
+                    ActionPolicyStatus.Text = "无法保存请求编号，未提交。请检查是否有待核对的申请或本机目录不可写。";
+                    return;
+                }
+                // Keep the preview intact until the request ID is durable.
+                using var enrollment = _enrollment;
+                _enrollment = null;
+                try
+                {
+                    if (enrollment is not null) await Task.Run(enrollment.WriteAndVerify, ct);
+                    ct.ThrowIfCancellationRequested();
+                }
+                catch
+                {
+                    ForgetPersisted(pending.RequestId);
+                    ClearPreview();
+                    throw;
+                }
+                _pending.Write = pending;
             }
-            if (_owner is not null && !TryPersistPending(pending))
-            {
-                ActionPolicyStatus.Text = "无法在本机保存原请求编号，已取消本次提交。请检查当前 Windows 用户的配置目录。";
-                return;
-            }
-            _pending.Write = pending;
+            finally { _posting = false; }
             if (change.Operation == "REVOKE_USB")
             {
                 _verifyStep = true;
@@ -652,8 +670,6 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             UpdateActions();
             await SubmitAsync(pending, ct);
         });
-        enrollment?.Dispose();
-        if (_pending.Write is null && _preview is not null) { ClearPreview(); UpdateActions(); }
     }
 
     private async Task SubmitAsync(PendingWrite pending, CancellationToken ct)
@@ -891,7 +907,8 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         ActionPolicyForgetPending.IsEnabled = !_busy && !_posting;
         var waiting = _pending.Write;
         ActionPolicyRetry.IsVisible = _missingReceipt && waiting is { Restored: false } && MatchesSelection(waiting.Change);
-        ActionPolicyRetry.IsEnabled = !_busy;        ActionPolicyClose.IsEnabled = !_posting;
+        ActionPolicyRetry.IsEnabled = !_busy;
+        ActionPolicyClose.IsEnabled = !_posting;
         UpdateWorkspaceLayout(draft);
     }
 

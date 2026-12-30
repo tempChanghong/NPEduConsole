@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:NPEduConsole.App" x:Class="NPEduConsole.App.AcademicTargetView">
+  <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource CanvasBrush}">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="18,12,18,0">
+      <StackPanel Spacing="2">
+        <TextBlock x:Name="TargetHeading" FontSize="{x:Static local:ConsoleType.PageTitle}" Classes="label"/>
+        <TextBlock x:Name="TargetScope" Classes="muted" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding #TargetScope.Text}"/>
+      </StackPanel>
+      <Border Grid.Column="1" x:Name="RoleTabs" CornerRadius="12" Padding="4" Background="{DynamicResource SurfaceBrush}" BorderThickness="1" BorderBrush="{DynamicResource LineBrush}">
+        <StackPanel Orientation="Horizontal" Spacing="5">
+          <Button x:Name="ClassStaffTab" Classes="action" Content="班主任" Click="SwitchRole"/>
+          <Button x:Name="GradeStaffTab" Classes="action" Content="年级组长" Click="SwitchRole"/>
+        </StackPanel>
+      </Border>
+    </Grid>
+    <Border Grid.Row="1" Classes="card" Margin="18,10" Padding="12">
+      <Grid RowDefinitions="Auto,Auto,*" RowSpacing="9">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="7">
+          <ComboBox x:Name="TargetGrade" Width="150" SelectionChanged="GradeChanged" AutomationProperties.Name="筛选班级所在年级"/>
+          <TextBox Grid.Column="1" x:Name="TargetSearch" Classes="search-field" KeyDown="SearchKeyDown" TextChanged="SearchChanged" AutomationProperties.Name="按名称或编号查找"/>
+          <Button Grid.Column="2" x:Name="TargetClear" IsVisible="False" Classes="action" Click="ClearClicked" Content="清除筛选"/>
+        </Grid>
+        <TextBlock Grid.Row="1" x:Name="TargetMessage" TextWrapping="Wrap" Classes="label" AutomationProperties.LiveSetting="Polite"/>
+        <ListBox Grid.Row="2" x:Name="TargetRows" Classes="object-list" Background="Transparent" BorderThickness="0"
+                 SelectionChanged="SelectionChanged" KeyDown="RowsKeyDown" DoubleTapped="RowsDoubleTapped"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="可选班级或年级">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="local:AcademicTarget">
+              <Grid ColumnDefinitions="2*,*,*" ColumnSpacing="12" Margin="6,7">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Grid.Column="1" Text="{Binding Grade}" Classes="muted" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="2" Text="{Binding Code}" HorizontalAlignment="Right" TextWrapping="Wrap" Classes="label"/>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Border>
+    <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" Padding="20,9" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <Button x:Name="TargetBack" Classes="action" Content="返回" Click="BackClicked"/>
+          <Button x:Name="TargetRefresh" Classes="action" Content="刷新" Click="RefreshClicked"/>
+        </StackPanel>
+        <TextBlock Grid.Column="1" x:Name="SelectedTarget" ToolTip.Tip="{Binding #SelectedTarget.Text}" VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis"/>
+        <Button Grid.Column="2" x:Name="TargetOpen" Classes="action accent" IsEnabled="False" Click="OpenClicked"/>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

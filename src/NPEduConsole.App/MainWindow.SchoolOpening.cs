@@ -19,9 +19,7 @@ public sealed partial class MainWindow
         };
         view.AccessLost += error => AcademicScopeUnavailable(error, client, school);
         view.ReturnRequested += () => ReturnFromAcademicPage(view);
-        var exit = PushAcademicPage(view, () => true, view.End);
-        await view.StartAsync();
-        if (!await exit || _client != client || _school != school || !_showSchoolOverview) return;
+        if (!await RunAcademicPageAsync(view, () => true, view.End, view.StartAsync) || _client != client || _school != school || !_showSchoolOverview) return;
         await SchoolOverviewWorkspace.RefreshAsync();
         if (_client == client && _school == school && _showSchoolOverview && _academicPages.Count == 0)
             Dispatcher.UIThread.Post(SchoolOverviewWorkspace.FocusOpeningEntry, DispatcherPriority.Loaded);
@@ -48,7 +46,7 @@ public sealed partial class MainWindow
         }
         if (target.Action == OpeningAction.ManagementAccounts && target.AccountId is { } accountId)
         {
-            await ShowSchoolManagementAccountsAsync(this, client, school, accountId);
+            await ShowSchoolManagementAccountsAsync(client, school, accountId);
             return;
         }
         if (target.Action == OpeningAction.StaffConfiguration)
@@ -100,7 +98,7 @@ public sealed partial class MainWindow
                     openNative: screen => OpenDeviceAsync(new(screen.Room.Id, screen.Id, screen.Room.TermId, true)));
                 break;
             case OpeningAction.Placement when target.BindingId is { } binding:
-                if (await ShowTermScreenPlacementAsync(this, client, school, term.Id, binding) is { } placed)
+                if (await ShowTermScreenPlacementAsync(client, school, term.Id, binding, backLabel: "返回开学配置") is { } placed)
                     await OpenDeviceAsync(placed);
                 break;
         }

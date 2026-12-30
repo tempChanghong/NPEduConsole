@@ -9,7 +9,6 @@ namespace NPEduConsole.App;
 
 public sealed partial class TeacherAllocationView
 {
-    private Window? _retryPinDialog;
 
     private static int[] RequiredRetryPins(PendingRequest request)
     {
@@ -21,7 +20,7 @@ public sealed partial class TeacherAllocationView
 
     private async Task RetryOriginalAsync(PendingRequest request)
     {
-        if (_retryPinDialog is not null) return;
+        if (_inline is not null) return;
         var pinRows = RequiredRetryPins(request);
         if (pinRows.Length == 0)
         {
@@ -32,81 +31,42 @@ public sealed partial class TeacherAllocationView
         await RunAsync(() => VerifyAsync(request));
         if (_closed || !_retryMissingReceipt || Pending?.Id != request.Id) return;
 
-        var draft = await ReadRetryPinsAsync(request.Draft, pinRows);
-        if (!_closed && draft is not null && Pending?.Id == request.Id) await SubmitAsync(request, draft);
-        else if (!_closed && Pending?.Id == request.Id) FocusLater(AllocationSave);
-    }
-
-    private async Task<TeacherAllocationDraft?> ReadRetryPinsAsync(TeacherAllocationDraft original, int[] pinRows)
-    {
-        var fields = new StackPanel { Spacing = 8 };
+        if (_inline is not null || !IsEffectivelyVisible) return;
+        var original = request.Draft;
         var inputs = new List<(int Index, TextBox Input)>();
+        OpenInline(AllocationSave, "补填初始 PIN", "请重新填写以下新账号的初始 PIN。若原请求已生效，学校会返回原回执，先前的 PIN 仍然有效。",
+            "按原编号重试", RetryAsync);
         foreach (var index in pinRows)
         {
             var teacher = original.Teachers[index];
             var name = $"{teacher.Name}（{teacher.Username}）";
             var input = new TextBox { PasswordChar = '●', MaxLength = 8, PlaceholderText = "4 至 8 位数字" };
             AutomationProperties.SetName(input, $"重新输入 {name} 的初始 PIN");
-            fields.Children.Add(new TextBlock { Text = name, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
-            fields.Children.Add(input);
+            AllocationInlineFields.Children.Add(new TextBlock { Text = name, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+            AllocationInlineFields.Children.Add(input);
             inputs.Add((index, input));
         }
 
-        var notice = Description("请重新输入原先为这些新账号设置的初始 PIN。若原请求已经写入，服务器会返回原回执，原 PIN 保持有效。");
-        var issue = new TextBlock { IsVisible = false, TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        AutomationProperties.SetLiveSetting(issue, AutomationLiveSetting.Polite);
-        var cancel = new Button { Content = "取消", Classes = { "action" } };
-        var retry = new Button { Content = "按原编号重试", Classes = { "action", "accent" } };
-        var dialog = new Window
+        FocusLater(inputs[0].Input);
+
+        async Task RetryAsync()
         {
-            Title = "确认原请求的初始 PIN", Width = 490, SizeToContent = SizeToContent.Height, CanResize = false,
-            WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
-            {
-                Margin = new Thickness(16), Spacing = 8,
-                Children =
-                {
-                    notice, new ScrollViewer { MaxHeight = 240, Content = fields }, issue,
-                    new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-                        Spacing = 6, Children = { cancel, retry }
-                    }
-                }
-            }
-        };
-        cancel.Click += (_, _) => dialog.Close(false);
-        retry.Click += (_, _) =>
-        {
+            if (_closed || _busy || !_retryMissingReceipt || Pending?.Id != request.Id) return;
             foreach (var (_, input) in inputs)
             {
                 if (input.Text is { Length: >= 4 and <= 8 } pin && pin.All(char.IsAsciiDigit)) continue;
-                issue.Text = "请为每个新账号填写 4 至 8 位数字的初始 PIN。";
-                issue.IsVisible = true;
+                AllocationInlineIssue.Text = "请为每个新账号填写 4 至 8 位数字的初始 PIN。";
+                input.BringIntoView();
                 input.Focus();
                 return;
             }
-            dialog.Close(true);
-        };
-        dialog.Opened += (_, _) => inputs[0].Input.Focus();
-        dialog.KeyDown += (_, args) =>
-        {
-            if (args.Key != Key.Escape) return;
-            args.Handled = true;
-            dialog.Close(false);
-        };
-        _retryPinDialog = dialog;
-        try
-        {
-            if (!await dialog.ShowDialog<bool>(HostWindow) || _closed) return null;
             var teachers = original.Teachers.ToArray();
             foreach (var (index, input) in inputs) teachers[index] = teachers[index] with { Pin = input.Text };
-            return original with { Teachers = teachers };
-        }
-        finally
-        {
-            foreach (var (_, input) in inputs) input.Clear();
-            _retryPinDialog = null;
+            DismissInline(restoreFocus: false);
+            await SubmitAsync(request, original with { Teachers = teachers });
+            if (_closed || _inline is not null || _discard) return;
+            if (Pending?.Id == request.Id) FocusLater(_retryMissingReceipt ? AllocationSave : AllocationVerify);
+            else if (_stage == Stage.Review) FocusLater(AllocationEdit);
         }
     }
 }
