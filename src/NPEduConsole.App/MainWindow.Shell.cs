@@ -453,8 +453,9 @@ public sealed partial class MainWindow
         ScreenClassPolicies.IsVisible = room.IsActive && room.TermId is not null;
         ScreenPolicyScope.Text = $"{room.Name} · 适用于全班大屏";
         var screen = room.Screens.Single(s => s.Id == id);
-        OpenScreenFieldButton.IsEnabled = !screen.DeviceOverviewUnavailable && screen.Devices.Count > 0;
-        OpenScreenReportsButton.IsEnabled = OpenScreenFieldButton.IsEnabled;
+        OpenScreenFieldButton.Content = screen.Devices.Count > 0 ? "现场处置" : "核对原申请";
+        OpenScreenFieldButton.IsEnabled = !screen.DeviceOverviewUnavailable && room.TermId is not null;
+        OpenScreenReportsButton.IsEnabled = OpenScreenFieldButton.IsEnabled && screen.Devices.Count > 0;
         ScreenNativeEvidence.Content = row?.Native ?? DeviceEvidence.Unknown;
         ScreenBrowserEvidence.Content = row?.Banjian ?? DeviceEvidence.Unknown;
         ScreenEvidenceTime.Text = DeviceDirectory.EvidenceStatus(row is not null);

@@ -8,27 +8,29 @@ namespace NPEduConsole.App;
 internal sealed record DeviceOperationScope(string Server, string AccountId, string SchoolId, string ScreenId, string Kind);
 
 internal sealed record DeviceOperationEntry(Guid RequestId, Guid DeviceId, long BindingRevision, long? ExpectedRevision = null,
-    string? Action = null, string? TargetVersion = null, Guid? EnrollmentId = null, Guid? PairingId = null);
+    string? Action = null, string? TargetVersion = null, Guid? EnrollmentId = null, Guid? PairingId = null) : IOperationReference;
+
+internal interface IOperationReference { Guid RequestId { get; } }
 
 // The journal locates a request. Only an authorized KV response can establish its outcome.
-internal sealed class DeviceOperationJournal(string? profilePath)
+internal abstract class OperationJournal<T>(string? profilePath, string folder) where T : class, IOperationReference
 {
     private const int Limit = 4096;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private readonly string? _directory = profilePath is null ? null : Path.Combine(profilePath, "device-operation-recovery");
-    private readonly Dictionary<DeviceOperationScope, DeviceOperationEntry> _memory = new();
+    private readonly string? _directory = profilePath is null ? null : Path.Combine(profilePath, folder);
+    private readonly Dictionary<DeviceOperationScope, T> _memory = new();
 
     internal static bool IsAccessError(Exception error) =>
         error is IOException or InvalidDataException or UnauthorizedAccessException or SecurityException;
 
-    public DeviceOperationEntry? Read(DeviceOperationScope scope)
+    public T? Read(DeviceOperationScope scope)
     {
         if (_directory is null) return _memory.GetValueOrDefault(scope);
         var (path, fingerprint) = Location(scope);
         return ReadEntry(path, fingerprint, scope.Kind);
     }
 
-    public bool Reserve(DeviceOperationScope scope, DeviceOperationEntry entry)
+    public bool Reserve(DeviceOperationScope scope, T entry)
     {
         Validate(scope.Kind, entry);
         if (_directory is null) return _memory.TryAdd(scope, entry);
@@ -70,7 +72,7 @@ internal sealed class DeviceOperationJournal(string? profilePath)
     private static FileStream OpenGate(string path) =>
         new(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 
-    private static DeviceOperationEntry? ReadEntry(string path, string fingerprint, string kind)
+    private T? ReadEntry(string path, string fingerprint, string kind)
     {
         try
         {
@@ -89,7 +91,14 @@ internal sealed class DeviceOperationJournal(string? profilePath)
         catch (JsonException error) { throw new InvalidDataException("Invalid device operation journal record.", error); }
     }
 
-    private static void Validate(string kind, DeviceOperationEntry entry)
+    protected abstract void Validate(string kind, T entry);
+    private sealed record StoredEntry(string Fingerprint, T Entry);
+}
+
+internal sealed class DeviceOperationJournal(string? profilePath)
+    : OperationJournal<DeviceOperationEntry>(profilePath, "device-operation-recovery")
+{
+    protected override void Validate(string kind, DeviceOperationEntry entry)
     {
         var valid = kind switch
         {
@@ -97,6 +106,8 @@ internal sealed class DeviceOperationJournal(string? profilePath)
                 entry.Action is "ENROLL" or "APPROVE" or "CANCEL" or "WITHDRAW_INVITATION" &&
                 (entry.Action == "APPROVE" ? entry.TargetVersion is { Length: > 0 and <= 32 } : entry.TargetVersion is null) &&
                 (entry.Action == "WITHDRAW_INVITATION" ? entry.EnrollmentId is { } id && id != Guid.Empty : entry.EnrollmentId is null),
+            "field-action" => entry.Action is "RESUME" or "REVOKE" && entry.ExpectedRevision is null &&
+                entry.TargetVersion is null && entry.EnrollmentId is null && entry.PairingId is null,
             "screen-replacement" => entry.PairingId is { } pairing && pairing != Guid.Empty &&
                 entry.Action is "APPROVE" or "REJECT" && entry.ExpectedRevision is null &&
                 entry.TargetVersion is null && entry.EnrollmentId is null,
@@ -105,6 +116,20 @@ internal sealed class DeviceOperationJournal(string? profilePath)
         if (!valid || entry.RequestId == Guid.Empty || entry.DeviceId == Guid.Empty || entry.BindingRevision < 0)
             throw new InvalidDataException("Invalid device operation journal record.");
     }
+}
 
-    private sealed record StoredEntry(string Fingerprint, DeviceOperationEntry Entry);
+internal sealed record AccountOperationEntry(Guid RequestId, string Action, string? AccountId, string? Role) : IOperationReference;
+
+internal sealed class AccountOperationJournal(string? profilePath)
+    : OperationJournal<AccountOperationEntry>(profilePath, "account-operation-recovery")
+{
+    protected override void Validate(string kind, AccountOperationEntry entry)
+    {
+        bool create = entry.Action == "CREATE";
+        if (kind != "management-account" || entry.RequestId == Guid.Empty ||
+            entry.Action is not ("CREATE" or "ROLE" or "RESET_PIN" or "REMOVE" or "ENABLE" or "DISABLE") ||
+            (create ? entry.AccountId is not null : string.IsNullOrWhiteSpace(entry.AccountId) || entry.AccountId.Length > 191) ||
+            (entry.Action is "CREATE" or "ROLE" ? entry.Role is not ("ADMIN" or "OWNER" or "VIEWER" or "MANAGER") : entry.Role is not null))
+            throw new InvalidDataException("Invalid account operation reference.");
+    }
 }

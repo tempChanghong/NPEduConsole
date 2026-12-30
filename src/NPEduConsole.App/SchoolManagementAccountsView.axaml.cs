@@ -27,7 +27,33 @@ public sealed partial class SchoolManagementAccountsView : UserControl
     }
     private sealed record RoleChoice(string Key, string Name) { public override string ToString() => Name; }
     private sealed record PendingAccountOperation(Guid Id, SchoolManagementCommand Command, SchoolManagementPreview Preview,
-        string ActorId, bool CheckedMissing = false);
+        string ActorId, bool CheckedMissing = false, bool Restored = false);
+    internal AccountOperationJournal Journal { private get; init; } = new(null);
+    private DeviceOperationScope? _journalScope;
+
+    private async Task RestorePendingAsync()
+    {
+        var owner = await _client.IdentifyDeviceOperationOwnerAsync(_lifetime.Token);
+        if (_closed) return;
+        _journalScope = new(owner.Server, owner.AccountId, _school.Id, "", "management-account");
+        var entry = Journal.Read(_journalScope);
+        if (entry is null || SchoolPending?.Id == entry.RequestId) return;
+        var command = new SchoolManagementCommand(entry.Action, entry.AccountId, Role: entry.Role);
+        string action = entry.Action switch
+        {
+            "CREATE" => "新建账号", "ROLE" => "角色变更", "RESET_PIN" => "重置 PIN",
+            "DISABLE" => "停用账号", "ENABLE" => "恢复账号", _ => "注销本校权限"
+        };
+        var preview = new SchoolManagementPreview("", "核对原操作", [$"{action} · 原申请 {entry.RequestId:D}"], false, null,
+            entry.Action is "CREATE" or "RESET_PIN");
+        PendingBySchool[_school.Id] = new(entry.RequestId, command, preview, owner.AccountId, Restored: true);
+    }
+
+    private void Forget(PendingAccountOperation operation)
+    {
+        Journal.Remove(_journalScope!, operation.Id);
+        if (SchoolPending?.Id == operation.Id) PendingBySchool.Remove(_school.Id);
+    }
     private sealed record PinDelivery(Guid RequestId, SchoolManagementPinProof Proof, InitialPinDelivery<int> Material);
     private static readonly ConditionalWeakTable<ConsoleClient, Dictionary<string, PendingAccountOperation>> Operations = new();
     private static readonly RoleChoice[] Roles = [new("OWNER","学校所有者"),new("ADMIN","学校管理员"),new("MANAGER","学校 MANAGER"),new("VIEWER","普通学校成员")];
@@ -74,6 +100,8 @@ public sealed partial class SchoolManagementAccountsView : UserControl
     {
         await RunAsync(async () =>
         {
+            await RestorePendingAsync();
+            if (_closed) return;
             if (Pending is { } pending) await RecoverAsync(pending);
             else await LoadAsync();
         });
@@ -103,14 +131,16 @@ public sealed partial class SchoolManagementAccountsView : UserControl
     {
         var directory = await _client.GetSchoolManagementAccountsAsync(_school.Id, _lifetime.Token);
         if (_closed) return;
+        if (directory.ActorId != _journalScope?.AccountId)
+            throw new ConsoleApiException(401, "登录账号已变化，请重新登录。");
         _directory = directory;
-        if (Current is null) ClearSecrets();
+        if (Current is null || _matchesOwner && directory.ActorRole != "OWNER") ClearSecrets();
+        _matchesOwner = directory.ActorRole == "OWNER";
         if (!_matchesOwner && _create)
         {
             ClearCreation();
             _detail = false;
         }
-        _matchesOwner = directory.ActorRole == "OWNER";
         OwnerTotal.Text = directory.Accounts.Count(a => a.Role == "OWNER").ToString();
         AdminTotal.Text = directory.Accounts.Count(a => a.Role == "ADMIN").ToString();
         AwaitingTotal.Text = directory.Accounts.Count(Awaiting).ToString();
@@ -301,11 +331,13 @@ public sealed partial class SchoolManagementAccountsView : UserControl
         ManagementReceipt.IsEnabled = !_busy;
         ManagementRetryPane.IsVisible = Pending is { } && _preview is null;
         ManagementRetryPane.IsEnabled = !_busy;
-        ManagementRetry.IsVisible = Pending is {CheckedMissing:true};
-        ManagementRetryPin.IsVisible = Pending is {CheckedMissing:true, Preview.NeedsPin:true};
+        ManagementRetry.IsVisible = Pending is {CheckedMissing:true, Restored:false};
+        ManagementForget.IsVisible = Pending is {CheckedMissing:true, Restored:true};
+        ManagementRetryPin.IsVisible = Pending is {CheckedMissing:true, Restored:false, Preview.NeedsPin:true};
         ManagementRetryTarget.Text = Pending is { } pending ? pending.Preview.Consequences[0] : "";
         ManagementRetryDescription.Text = Pending switch
         {
+            {CheckedMissing:true, Restored:true} => "暂未查到原申请。请先核对账号现状，移除本机记录不会撤销服务器操作。",
             {CheckedMissing:true, Preview.NeedsPin:true} => "暂未查到回执。若按原编号重试，请重新输入 PIN。只有服务器明确确认本次重试实际写入时，才能交付这次输入的 PIN。",
             {CheckedMissing:true} => "暂未查到回执。可按原编号重试同一项操作，服务器会重新核对原预览。",
             _ => "请先按原编号核对回执。服务器确认结果前，账号状态可能已经变化。",
@@ -374,7 +406,7 @@ public sealed partial class SchoolManagementAccountsView : UserControl
 
     private Task BeginPreview(SchoolManagementCommand command, Control origin) => RunAsync(async () =>
     {
-        if (_directory is not { } directory || Pending is not null) return;
+        if (_directory is not { } directory || SchoolPending is not null) return;
         _duplicate = null;
         _pinDelivery = null;
         ClearInputPins();
@@ -409,7 +441,7 @@ public sealed partial class SchoolManagementAccountsView : UserControl
     private Task SubmitAsync() => RunAsync(async () =>
     {
         if (_directory is not { } directory || _command is not { } command ||
-            _preview is not {CanConfirm:true} preview || Pending is not null) return;
+            _preview is not {CanConfirm:true} preview || SchoolPending is not null) return;
         if (!ReadPin(ManagementPin, preview.NeedsPin, out var pin)) return;
         var pending = new PendingAccountOperation(Guid.NewGuid(), command, preview, directory.ActorId);
         await SavePendingAsync(directory, pending, pin, retry: false);
@@ -426,6 +458,15 @@ public sealed partial class SchoolManagementAccountsView : UserControl
 
     private async Task SavePendingAsync(SchoolManagementDirectory directory, PendingAccountOperation pending, string? pin, bool retry)
     {
+        var command = pending.Command;
+        if (_journalScope is null || _journalScope.AccountId != directory.ActorId || pending.ActorId != directory.ActorId ||
+            (retry ? Journal.Read(_journalScope)?.RequestId != pending.Id :
+                !Journal.Reserve(_journalScope, new(pending.Id, command.Action, command.AccountId, command.Role))))
+        {
+            ClearInputPins();
+            ManagementStatus.Text = "本机申请记录或账号已变化，请重新打开页面核对。";
+            return;
+        }
         pending = pending with {CheckedMissing = false};
         PendingBySchool[_school.Id] = pending;
         _writing = true;
@@ -447,16 +488,17 @@ public sealed partial class SchoolManagementAccountsView : UserControl
                 await RecoverAsync(pending);
                 return;
             }
-            catch (ConsoleApiException)
+            catch (ConsoleApiException error)
             {
-                if (retry)
+                if (retry && error.Code != "MANAGEMENT_ACCOUNT_PREVIEW_CHANGED" || error.Code == "IDEMPOTENCY_CONFLICT")
                 {
                     _writing = false;
                     Render();
                     await RecoverAsync(pending);
                     if (Pending is null || _closed) return;
+                    throw;
                 }
-                PendingBySchool.Remove(_school.Id);
+                Forget(pending);
                 _preview = null;
                 _command = null;
                 throw;
@@ -475,6 +517,7 @@ public sealed partial class SchoolManagementAccountsView : UserControl
 
     private async Task RecoverAsync(PendingAccountOperation operation)
     {
+        PendingBySchool[_school.Id] = operation with { CheckedMissing = false };
         var result = await _client.GetSchoolManagementReceiptAsync(_school.Id, operation.Command, operation.Id, _lifetime.Token);
         if (_closed) return;
         if (result is not null) await FinishAsync(operation, result, null);
@@ -487,7 +530,7 @@ public sealed partial class SchoolManagementAccountsView : UserControl
 
     private async Task FinishAsync(PendingAccountOperation pending, SchoolManagementReceipt result, string? pin)
     {
-        PendingBySchool.Remove(_school.Id);
+        Forget(pending);
         bool self = result.AccountId == pending.ActorId;
         Changed = true;
         _preview = null;
@@ -516,6 +559,9 @@ public sealed partial class SchoolManagementAccountsView : UserControl
     private async void RefreshClicked(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
     {
         ManagementStatus.Text = "正在读取学校名册…";
+        await RestorePendingAsync();
+        if (_closed) return;
+        if (Pending is { } pending) { await RecoverAsync(pending); return; }
         await LoadAsync();
         if (!_closed) ManagementStatus.Text = _directory?.Accounts.Length is > 0 ? "" : "暂无可显示的本校账号。";
     });
@@ -531,9 +577,18 @@ public sealed partial class SchoolManagementAccountsView : UserControl
     {
         if (Pending is { } pending) await RunAsync(() => RecoverAsync(pending));
     }
+    private async void ForgetClicked(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
+    {
+        if (Pending is not { CheckedMissing: true, Restored: true } pending) return;
+        await RecoverAsync(pending);
+        if (_closed || Pending?.CheckedMissing != true) return;
+        Forget(pending);
+        ManagementStatus.Text = "已移除本机待核对记录。";
+        await LoadAsync();
+    });
     private async void RetryClicked(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
     {
-        if (Pending is not {CheckedMissing:true} pending ||
+        if (Pending is not {CheckedMissing:true, Restored:false} pending ||
             !ReadPin(ManagementRetryPin, pending.Preview.NeedsPin, out var pin)) return;
         ClearInputPins();
         PendingBySchool[_school.Id] = pending with {CheckedMissing = false};
@@ -638,8 +693,15 @@ public sealed partial class SchoolManagementAccountsView : UserControl
             _duplicate = error.RelatedAccountId;
             ManagementStatus.Text = (Pending is null ? "" : "本次回执仍待核对。") + error.Message;
         }
-        catch (Exception error) when (!_closed && error is ArgumentException or IOException or UnauthorizedAccessException)
-        { ManagementStatus.Text = error is ArgumentException ? error.Message : "无法保存到所选位置。"; }
+        catch (Exception error) when (AccountOperationJournal.IsAccessError(error))
+        {
+            if (_closed) return;
+            ClearInputPins();
+            if (Pending is not null) ShowUnconfirmed();
+            ManagementStatus.Text = "无法读写本机文件。请检查存储位置，如已提交请先核对原申请。";
+        }
+        catch (ArgumentException error) when (!_closed)
+        { ManagementStatus.Text = error.Message; }
         finally { _busy = false; if (!_closed) Render(); }
     }
 

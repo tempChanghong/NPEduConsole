@@ -15,13 +15,15 @@ public sealed partial class DeviceFieldActionView : UserControl
     {
         internal DeviceFieldRequest Request { get; } = request;
         internal DeviceFieldResult? Receipt { get; set; }
+        internal bool Restored => Request.ReviewToken.Length == 0;
         internal bool CheckedMissing { get; set; }
         internal long CheckedAt { get; set; }
     }
 
     private static readonly ConditionalWeakTable<ConsoleClient, Dictionary<(DeviceFieldScope, string), Operation>> Requests = new();
     private readonly ConsoleClient _client = null!;
-    private readonly DeviceFieldScope _scope = null!;
+    private DeviceFieldScope _scope = null!;
+    private bool _lookupOnly;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private (string School, string Classroom, string Screen) _context;
@@ -40,6 +42,7 @@ public sealed partial class DeviceFieldActionView : UserControl
     {
         _client = client;
         _scope = scope;
+        _lookupOnly = scope.DeviceId.Length == 0;
         _context = (school, classroom, screen);
         _fromReports = fromReports;
         if (fromReports) FieldReturn.Content = "返回运行报告";
@@ -103,6 +106,12 @@ public sealed partial class DeviceFieldActionView : UserControl
         FieldConfirmation.Clear();
     }
 
+    internal DeviceOperationJournal Journal { private get; set; } = new(null);
+    private DeviceOperationScope? _journalScope;
+    internal static DeviceOperationScope JournalKey(DeviceOperationOwner owner, DeviceFieldScope scope) =>
+        new(owner.Server, owner.AccountId, scope.SchoolId, System.Text.Json.JsonSerializer.Serialize(
+            new { scope.TermId, scope.ClassId, scope.BindingId }), "field-action");
+
     internal Action? CloseRequested { get; set; }
     internal Func<DeviceRunReportsView, Task<bool>>? OpenReportsPage { get; set; }
     internal Action<ConsoleApiException>? SessionExpired { get; init; }
@@ -140,7 +149,23 @@ public sealed partial class DeviceFieldActionView : UserControl
     }
     private async void RetryClicked(object? sender, RoutedEventArgs args)
     {
-        if (Pending is { CheckedMissing: true } pending) await RunAsync(() => SubmitAsync(pending));
+        if (Pending is { CheckedMissing: true, Restored: false } pending) await RunAsync(async () =>
+        {
+            await VerifyAsync(pending);
+            if (!_closed && pending.CheckedMissing && Journal.Read(_journalScope!)?.RequestId == pending.Request.Id)
+                await SubmitAsync(pending, retry: true);
+        });
+    }
+    private async void ForgetClicked(object? sender, RoutedEventArgs args)
+    {
+        if (Pending is not { CheckedMissing: true, Restored: true } pending) return;
+        await RunAsync(async () =>
+        {
+            await VerifyAsync(pending);
+            if (_closed || !pending.CheckedMissing) return;
+            Forget(pending);
+            await ReadAsync();
+        });
     }
     private async void ResumeClicked(object? sender, RoutedEventArgs args)
     {
@@ -162,15 +187,27 @@ public sealed partial class DeviceFieldActionView : UserControl
         else CloseRequested?.Invoke();
     }
 
-    private async Task BeginAsync(DeviceFieldRequest request)
+    private Task BeginAsync(DeviceFieldRequest request) => RunAsync(async () =>
     {
-        if (_busy || _closed || _forbidden || Pending is not null) return;
+        if (_lookupOnly || Pending is not null || _journalScope is null) return;
+        if (!Journal.Reserve(_journalScope, new(request.Id, Guid.Parse(request.Scope.DeviceId),
+            request.ExpectedBindingRevision, Action: request.Action)))
+        {
+            await ReadAsync();
+            return;
+        }
         var operation = new Operation(request);
         Operations[(_scope, request.Action)] = operation;
-        await RunAsync(() => SubmitAsync(operation));
+        await SubmitAsync(operation);
+    });
+
+    private void Forget(Operation operation)
+    {
+        Journal.Remove(_journalScope!, operation.Request.Id);
+        Operations.Remove((_scope, operation.Request.Action));
     }
 
-    private async Task SubmitAsync(Operation operation)
+    private async Task SubmitAsync(Operation operation, bool retry = false)
     {
         operation.CheckedMissing = false;
         try
@@ -190,7 +227,8 @@ public sealed partial class DeviceFieldActionView : UserControl
         }
         catch (ConsoleApiException error)
         {
-            Operations.Remove((_scope, operation.Request.Action));
+            if (error.Code == "IDEMPOTENCY_CONFLICT" || retry && error.StatusCode != 409) throw;
+            Forget(operation);
             if (error.StatusCode != 409 || _closed) throw;
             FieldNotice.Text = error.Message;
             await ReadStateAsync();
@@ -201,6 +239,7 @@ public sealed partial class DeviceFieldActionView : UserControl
 
     private async Task VerifyAsync(Operation operation)
     {
+        operation.CheckedMissing = false;
         var result = await _client.ReadDeviceFieldResultAsync(operation.Request, _lifetime.Token);
         if (_closed) return;
         if (result is null)
@@ -208,7 +247,7 @@ public sealed partial class DeviceFieldActionView : UserControl
             if (operation.Receipt is null)
             {
                 operation.CheckedMissing = true;
-                FieldNotice.Text = "暂未找到本人回执。可继续核对，或沿用原编号和原目标重试。";
+                FieldNotice.Text = operation.Restored ? "暂未查到原申请。可继续核对，移除本机记录不会撤销服务器操作。" : "暂未找到本人回执。可继续核对，或沿用原编号和原目标重试。";
             }
             return;
         }
@@ -218,6 +257,7 @@ public sealed partial class DeviceFieldActionView : UserControl
 
     private void Record(Operation operation, DeviceFieldResult result)
     {
+        if (operation.Receipt is null) Journal.Remove(_journalScope!, operation.Request.Id);
         operation.Receipt = result;
         operation.CheckedMissing = false;
         operation.CheckedAt = Stopwatch.GetTimestamp();
@@ -228,7 +268,31 @@ public sealed partial class DeviceFieldActionView : UserControl
     private async Task ReadAsync()
     {
         FieldNotice.Text = "";
+        if (_journalScope is null)
+        {
+            var owner = await _client.IdentifyDeviceOperationOwnerAsync(_lifetime.Token);
+            if (_closed) return;
+            _journalScope = JournalKey(owner, _scope);
+        }
+        if (Pending is null && Journal.Read(_journalScope) is { } entry)
+        {
+            // A successful revoke may already have removed the original device from the directory.
+            // Resolve its request against that device only. Never redirect a write to a replacement.
+            if (!Guid.TryParse(_scope.DeviceId, out var id) || entry.DeviceId != id)
+            {
+                _lookupOnly = true;
+                _scope = _scope with { DeviceId = entry.DeviceId.ToString("D") };
+                _state = null;
+                _originalDevice = "原申请设备（仅核对回执）";
+            }
+            Operations[(_scope, entry.Action!)] = new(new(_scope, entry.BindingRevision, entry.Action!, "", entry.RequestId));
+        }
         if (Pending is { } pending) { await VerifyAsync(pending); return; }
+        if (_lookupOnly && _scope.DeviceId.Length == 0)
+        {
+            FieldNotice.Text = "本机没有这块屏的待核对申请。";
+            return;
+        }
         await ReadStateAsync();
         foreach (string action in new[] { "RESUME", "REVOKE" })
         {
@@ -241,6 +305,7 @@ public sealed partial class DeviceFieldActionView : UserControl
 
     private async Task ReadStateAsync()
     {
+        if (_lookupOnly) return;
         _checkedAt = Stopwatch.GetTimestamp();
         _state = null;
         try
@@ -259,6 +324,11 @@ public sealed partial class DeviceFieldActionView : UserControl
         Render();
         try { await work(); }
         catch (OperationCanceledException) when (_closed) { }
+        catch (Exception error) when (DeviceOperationJournal.IsAccessError(error))
+        {
+            _state = null;
+            if (!_closed) FieldNotice.Text = "无法读写本机核对记录。请检查存储后刷新，勿重复提交。";
+        }
         catch (ConsoleApiException error)
         {
             if (_closed) return;
@@ -306,12 +376,23 @@ public sealed partial class DeviceFieldActionView : UserControl
         FieldRevokeReceipt.Text = _forbidden ? "" : Describe(FindOperation("REVOKE"));
         FieldResume.IsEnabled = available && pending is null && fresh && resume?.ReviewToken is not null;
         FieldRevoke.IsEnabled = available && pending is null && _state?.Revoke.ReviewToken is not null;
-        FieldRevoke.IsVisible = FieldRead.IsVisible = _confirm is null;
-        FieldReports.IsVisible = !_fromReports && _confirm is null;
-        FieldReports.IsEnabled = available;
+        FieldRead.IsVisible = _confirm is null;
+        FieldRead.Content = _lookupOnly ? "核对原申请" : "刷新现场状态与回执";
+        FieldResume.IsVisible = !_lookupOnly;
+        FieldRevoke.IsVisible = !_lookupOnly && _confirm is null;
+        FieldReports.IsVisible = !_lookupOnly && !_fromReports && _confirm is null;
+        FieldReports.IsEnabled = available && !_lookupOnly;
+        if (_lookupOnly)
+        {
+            FieldResumeReason.Text = "当前配对已变化。仅核对原设备申请，请返回设备目录查看当前设备。";
+            FieldWindow.Text = "";
+            FieldAuthorizationState.Text = "";
+        }
         FieldRead.IsEnabled = available;
         FieldVerify.IsVisible = !_forbidden && pending is not null;
-        FieldRetry.IsVisible = !_forbidden && pending?.CheckedMissing == true;
+        FieldRetry.IsVisible = !_forbidden && pending is { CheckedMissing: true, Restored: false };
+        FieldForget.IsVisible = !_forbidden && pending is { CheckedMissing: true, Restored: true };
+        FieldForget.IsEnabled = available;
         FieldVerify.IsEnabled = FieldRetry.IsEnabled = available;
     }
 

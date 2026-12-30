@@ -58,6 +58,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     private ClassroomActionChange? _change;
     private ClassroomUsbEnrollment? _enrollment;
     private long _scopeCapturedAt;
+    private int _freshScreens;
     private bool _busy, _posting, _closed, _updatingChoices, _missingReceipt, _showingHistory, _loadingRules;
     private bool _narrow, _verifyStep;
     internal event Action<ConsoleApiException>? AccessLost;
@@ -116,8 +117,12 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             ActionPolicyRuleGrid.Classes.Set("compact-policy", args.NewSize.Height < 510);
             UpdateActions();
         };
-        _receiptFreshnessTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
-        _receiptFreshnessTimer.Tick += (_, _) => RefreshReceiptFreshness();
+        _receiptFreshnessTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _receiptFreshnessTimer.Tick += (_, _) =>
+        {
+            if (!_showingHistory && _scope is { } scope && _freshScreens != scope.Screens.Count(screen => ReceiptFresh(scope, screen)))
+                RefreshReceiptFreshness();
+        };
         UpdateActions();
     }
 
@@ -158,7 +163,12 @@ public sealed partial class ClassroomActionPolicyView : UserControl
     private bool HasRuleDraft => _scope is not null && !_loadingRules &&
         (ClassInheritance ? _baselineOverrides != ReadOverrides() : _baselineRules != ReadRules());
 
-    private bool ReceiptFresh => _scope is not null && _clock.GetElapsedTime(_scopeCapturedAt) < ReceiptFreshnessWindow;
+    // Both dates come from KV. Count local elapsed time from request start, never from the PC wall clock.
+    private bool ReceiptFresh(ClassroomActionScope scope, ClassroomActionScreen screen)
+    {
+        if (!screen.ObservationCurrent || screen.ObservedAt is not { } at || at > scope.ServerTime) return false;
+        return _clock.GetElapsedTime(_scopeCapturedAt) < ReceiptFreshnessWindow - (scope.ServerTime - at);
+    }
 
     private async Task AttachPendingAsync(CancellationToken ct)
     {
@@ -175,7 +185,11 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         }
         PolicyPendingReceipt? stored;
         try { stored = _policyStore.Read(scope); }
-        catch (Exception error) when (PolicyPendingReceiptStore.IsAccessError(error)) { return; }
+        catch (Exception error) when (PolicyPendingReceiptStore.IsAccessError(error))
+        {
+            ReceiptStorageWarning.IsVisible = true;
+            return;
+        }
         if (stored is null || stored.PolicyKind != "classroom-action" || stored.SchoolId != _school.Id) return;
         _pending.Write = new PendingWrite(stored.RequestId,
             new ClassroomActionChange(stored.TermId, stored.ScopeKind, stored.ScopeId, stored.ActionKind, null, null, stored.KeyId),
@@ -295,10 +309,11 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 
     private async Task ReadScopeAsync(ClassroomActionTarget target, CancellationToken ct)
     {
+        var started = _clock.GetTimestamp();
         var scope = await _client.GetClassroomActionScopeAsync(_school.Id, target, ct);
         if (_closed || target != SelectedTarget) return;
         _scope = scope;
-        _scopeCapturedAt = _clock.GetTimestamp();
+        _scopeCapturedAt = started;
         var inherited = target.ScopeKind == "CLASS" ? scope.Rooms.Single().Before : null;
         var rules = (target.ScopeKind == "CLASS" ? inherited?.Actions : scope.SavedActions) ??
             (ClassInheritance || EditIndependentGradeRules ? null : InitialRules);
@@ -388,12 +403,19 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         var target = new ClassroomActionTarget(scope.TermId, scope.ScopeKind, scope.ScopeId);
         await RunAsync(async ct =>
         {
+            var started = _clock.GetTimestamp();
             var refreshed = await _client.GetClassroomActionScopeAsync(_school.Id, target, ct);
             if (_closed || _scope is not { } existing || existing.TermId != target.TermId ||
                 existing.ScopeKind != target.ScopeKind || existing.ScopeId != target.ScopeId) return;
             // Refresh only observations. The saved rules, baseline and every open draft row stay untouched.
-            _scope = existing with { Rooms = refreshed.Rooms, Screens = refreshed.Screens };
-            _scopeCapturedAt = _clock.GetTimestamp();
+            _scope = refreshed with
+            {
+                SavedActions = existing.SavedActions,
+                SavedClassActionOverrides = existing.SavedClassActionOverrides,
+                InheritedGradeActions = existing.InheritedGradeActions,
+                UsbKeys = existing.UsbKeys
+            };
+            _scopeCapturedAt = started;
             var evidence = Evidence(_scope, _catalog?.SupportsManagedBackgroundPolicy == true).ToArray();
             ActionPolicyScreenEvidence.ItemsSource = evidence.Length == 0 ? new[] { "所选范围当前没有启用的大屏。" } : evidence;
             UpdateManagedBgMigration(_scope);
@@ -621,6 +643,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 
     private async void ApplyClicked(object? sender, RoutedEventArgs args)
     {
+        if (ReceiptStorageWarning.IsVisible) return;
         if (_busy || _pending.Write is not null || _change is not { } change || _preview is not { CanApply: true } preview || ActionPolicyConfirmed.IsChecked != true) return;
         var pending = new PendingWrite(Guid.NewGuid(), change, preview.Version, preview.ScopeName,
             preview.HistoricalTerm?.Name ?? _catalog?.Term?.Name);
@@ -679,7 +702,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         try { receipt = await _client.ApplyClassroomActionAsync(_school.Id, pending.Change, pending.Version, pending.RequestId, ct); }
         catch (ConsoleApiException error) when (!_closed && error.StatusCode is 401 or 403 || !_closed && error.Code is
             "ACTION_POLICY_STALE" or "ACTION_POLICY_TERM_CHANGED" or "ACTION_POLICY_SCOPE_NOT_FOUND" or "ACTION_POLICY_NO_CHANGE" or
-            "ACTION_POLICY_CLIENT_UPGRADE_REQUIRED" or
+            "ACTION_POLICY_CLIENT_UPGRADE_REQUIRED" or "IDEMPOTENCY_CONFLICT" or
             "ACTION_POLICY_USB_REGISTERED" or "ACTION_POLICY_USB_CHANGED" or "ACTION_POLICY_USB_LIMIT" or "ACTION_POLICY_USB_REISSUE_UNAVAILABLE" or "INVALID_REQUEST")
         {
             _pending.Write = null;
@@ -861,7 +884,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
         ActionPolicyReviewBack.IsVisible = previewing;
         ActionPolicyReviewBack.IsEnabled = !_busy;
         ActionPolicyConfirmed.IsVisible = ActionPolicyApply.IsVisible = _preview?.CanApply == true;
-        ActionPolicyApply.IsEnabled = !_busy && _pending.Write is null && ActionPolicyConfirmed.IsChecked == true;
+        ActionPolicyApply.IsEnabled = !ReceiptStorageWarning.IsVisible && !_busy && _pending.Write is null && ActionPolicyConfirmed.IsChecked == true;
         foreach (var row in _policyRows)
         {
             bool available = row.Source.Name switch
@@ -884,7 +907,7 @@ public sealed partial class ClassroomActionPolicyView : UserControl
             row.Factor.IsVisible = available && !row.IsStudyBanjian && !follows && verifies;
             row.Factor.IsEnabled = row.Factor.IsVisible && row.Mode.IsEnabled;
             row.FactorRead.IsVisible = available && verifies && (row.IsStudyBanjian || follows);
-            row.FactorRead.Text = row.IsStudyBanjian ? "本班现行口令" : (row.Factor.SelectedItem as Choice)?.Label;
+            row.FactorRead.Text = !verifies ? null : row.IsStudyBanjian ? "本班现行口令" : (row.Factor.SelectedItem as Choice)?.Label;
         }
         ActionPolicyStudyBanjianLabel.IsVisible = ActionPolicyStudyBanjianNote.IsVisible = _catalog?.SupportsStudyBanjianPolicy == true;
         ActionPolicyManualStudyLabel.IsVisible = _catalog?.SupportsManualStudyPolicy == true;
@@ -982,16 +1005,18 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 
     private void UpdateManagedBgMigration(ClassroomActionScope scope)
     {
+        _freshScreens = scope.Screens.Count(screen => ReceiptFresh(scope, screen));
         var paired = scope.Screens.Where(screen => screen.DeviceId is not null).ToArray();
         var rooms = scope.Rooms.ToDictionary(room => room.Id);
-        bool fresh = ReceiptFresh;
-        int ready = fresh ? paired.Count(screen => screen.ObservationCurrent &&
+        bool allExpired = paired.Length > 0 && paired.All(screen => screen.ObservationCurrent &&
+            screen.ObservedAt <= scope.ServerTime && !ReceiptFresh(scope, screen));
+        int ready = paired.Count(screen => ReceiptFresh(scope, screen) &&
             screen.Observed is { Error: null, ManagedBackground: { Startup: "REGISTERED", PolicyPending: false } } receipt &&
-            rooms.TryGetValue(screen.ClassId, out var room) && ReceiptMatches(room.Before, receipt)) : 0;
+            rooms.TryGetValue(screen.ClassId, out var room) && ReceiptMatches(room.Before, receipt));
         int review = scope.Rooms.Count(room => room.Before.Actions?.ExitBackground?.Mode == "ALLOW");
         int missing = scope.Rooms.Count(ExitFactorsMissing);
         ManagedBgBanner.IsVisible = scope.Rooms.Length > 0 && _catalog?.SupportsManagedBackgroundPolicy == true;
-        ManagedBgSummary.Text = fresh
+        ManagedBgSummary.Text = !allExpired
             ? $"登录自启与退出 · {ready} 台设备已回报就绪，{paired.Length - ready} 台待核对"
             : $"登录自启与退出 · 历史回执已超过 90 秒，{paired.Length} 台设备待同步确认";
         var notices = new List<string>();
@@ -1026,12 +1051,12 @@ public sealed partial class ClassroomActionPolicyView : UserControl
 
     private IEnumerable<string> Evidence(ClassroomActionScope scope, bool managedBackgroundSupported)
     {
-        bool fresh = ReceiptFresh;
         foreach (var screen in scope.Screens)
         {
+            bool fresh = ReceiptFresh(scope, screen);
             var room = scope.Rooms.Single(row => row.Id == screen.ClassId);
             int minimumSchema = MinimumReceiptSchema(room.Before);
-            bool stale = screen.ObservationCurrent && !fresh;
+            bool stale = screen.ObservationCurrent && !fresh && screen.ObservedAt <= scope.ServerTime;
             var current = screen.ObservationCurrent && fresh ? screen.Observed : null;
             string state = screen.DeviceId is null ? "未配对" :
                 stale ? StaleReceiptText :

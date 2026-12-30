@@ -214,6 +214,8 @@
     <!-- 固定底栏：单主动作 PublishButton，480 高度始终可达 -->
     <Border Grid.Row="3" Padding="16,8" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0">
       <StackPanel Spacing="4">
+        <TextBlock x:Name="ReceiptStorageWarning" IsVisible="False" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                   Text="无法读取本机待核对记录，已暂停发布。请检查存储和文件权限后重新打开此页。" />
         <TextBlock x:Name="Feedback" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
         <DockPanel LastChildFill="False">
           <Button x:Name="ReturnButton" Classes="action" Content="返回" Click="ReturnClicked" />

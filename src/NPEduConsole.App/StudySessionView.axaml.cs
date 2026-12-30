@@ -38,8 +38,10 @@ public sealed partial class StudySessionView : SchoolWorkspacePage
             if (ct.IsCancellationRequested) return;
             SessionNotice.Text = error.Message;
             if (error.StatusCode == 401 || error.Code == "SCHOOL_ADMIN_REQUIRED") { SessionExpired?.Invoke(error); return; }
-            if (error.StatusCode == 403) return;
-            SessionNotice.Text = $"暂时无法读取设备列表。{error.Message}";
+            // Report reads have their own server-side permission check. Never reuse devices on a denied seating read.
+            SessionNotice.Text = error.StatusCode == 403
+                ? "没有座位表访问权限，无法列出设备。仍可按本班报告权限查询场次。"
+                : $"暂时无法读取设备列表。{error.Message}";
         }
         Evidence.SetScope(_client, _scope.SchoolId, _scope.TermId, room, _day, _school);
     }

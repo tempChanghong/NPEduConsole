@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
 {
     private readonly Dictionary<Button, DeviceSelection> _deviceButtons = new();
     private readonly DeviceOperationJournal _deviceOperationJournal;
+    private readonly AccountOperationJournal _accountOperationJournal;
     private readonly PolicyPendingReceiptStore _policyPendingReceipts;
     private ConsoleClient? _client;
     private CancellationTokenSource? _request;
@@ -40,6 +41,7 @@ public sealed partial class MainWindow : Window
         string? profilePath = operationProfilePath ??
             (lastServerFile is null ? null : System.IO.Path.GetDirectoryName(lastServerFile));
         _deviceOperationJournal = new DeviceOperationJournal(profilePath);
+        _accountOperationJournal = new AccountOperationJournal(profilePath);
         _policyPendingReceipts = new PolicyPendingReceiptStore(profilePath);
         InitializeComponent();
         SyncThemeMenu();
@@ -261,6 +263,7 @@ public sealed partial class MainWindow : Window
         _showClassStudy = false;
         _page = ShellPage.Overview;
         _openingDeviceReturn = null;
+        CloseScreenReplacement();
         CloseSchoolProfile();
         CloseScreenDuty();
         CloseScreenExam();
@@ -330,13 +333,10 @@ public sealed partial class MainWindow : Window
                     new Classroom(row.Id, row.Name, row.GradeName, []) { TermId = row.TermId, Code = row.Code, IsActive = false }).ToArray()
                 : verifiedRooms ?? (directory = await client.GetClassroomDirectoryAsync(school.Id, request.Token)).Rooms;
             if (!IsCurrent(request)) return false;
-            bool termChanged = _directoryTermId != (directory?.TermId ?? rooms.FirstOrDefault()?.TermId);
-            if (directory is not null || rooms.FirstOrDefault()?.TermId is not null)
-            {
-                var termId = directory?.TermId ?? rooms.FirstOrDefault()?.TermId;
-                if (_directoryTermId is not null && _directoryTermId != termId) ClassSearch.Clear();
-                _directoryTermId = termId;
-            }
+            var termId = directory?.TermId ?? rooms.FirstOrDefault()?.TermId;
+            bool termChanged = _directoryTermId != termId;
+            if (_directoryTermId is not null && termChanged) ClassSearch.Clear();
+            _directoryTermId = termId;
             bool reveal = originalSearch == ClassSearch.Text && originalGrade == DirectoryGrade.SelectedItem;
             BindDirectoryGrades(rooms, termChanged || _directoryTermId is null);
             _directoryClasses = rooms;

@@ -247,7 +247,9 @@ internal static partial class Program
             if (Find<Button>(calendar, "StudyRoomOpenButton").IsEffectivelyVisible) await PressScoped(calendar, "StudyRoomOpenButton");
             await PressScoped(calendar, "StudyReportsButton");
             var reports = await AcademicPageAsync<StudySessionView>(main);
-            var evidence = reports.GetVisualDescendants().OfType<StudyEvidenceView>().Single();
+            var evidence = Find<StudyEvidenceView>(reports, "Evidence");
+            await Until(() => evidence.IsEffectivelyVisible && TopLevel.GetTopLevel(evidence) == main,
+                "study evidence is attached to the current classroom report");
             var reportDevices = Find<ComboBox>(evidence, "DevicePicker");
             await Until(() => reportDevices.Items.Any(item => item?.ToString()?.Contains("七班前屏") == true), "front screen listed under its own binding");
             reportDevices.SelectedItem = reportDevices.Items.Single(item => item?.ToString()?.Contains("七班前屏") == true);

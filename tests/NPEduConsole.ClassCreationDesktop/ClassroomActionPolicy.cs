@@ -131,9 +131,9 @@ internal static partial class Program
 
             await ChooseTarget(access.GradeCode);
             Check(Content("Context").Contains("秋季学期") && Content("Source").Contains("沿用原教室端规则"), "original grade/term was not clear");
-            Option("StopMode").SelectedIndex = 1;
-            Option("StopFactor").SelectedIndex = 3;
-            Option("ExitMode").SelectedIndex = 2;
+            Pick("StopMode", "验证后允许");
+            Pick("StopFactor", "口令与 U 盘（全部）");
+            Pick("ExitMode", "禁止现场操作");
             Pick("ManualStudyMode", "允许现场操作");
             Pick("ManualRecordingMode", "允许现场操作");
             Click(Action("SavePreview"));
@@ -193,7 +193,8 @@ internal static partial class Program
             Pick("ManualRecordingMode", "验证后允许");
             Pick("ManualRecordingFactor", "本班口令");
             Check(Find<TextBlock>(window, "WorkingScope").Text?.Contains("草稿未发布") == true && !Option("ExitFactor").IsEffectivelyVisible &&
-                Content("ExitModeRead") == "禁止现场操作" && Content("ExitFactorRead") == "不适用",
+                Content("ExitModeRead") == "禁止现场操作" && !Find<TextBlock>(window, "ActionPolicyExitFactorRead").IsEffectivelyVisible &&
+                string.IsNullOrEmpty(Content("ExitFactorRead")),
                 "the draft and inherited exit denial must be visible without an unrelated credential");
             Click(Action("Close"));
             Check(window.IsEffectivelyVisible && Content("Status").Contains("已保留当前草稿"), "dirty return preserves exact draft");
@@ -368,10 +369,13 @@ internal static partial class Program
             var stopMode = Find<ComboBox>(view, "ActionPolicyStopMode");
             stopMode.SelectedItem = stopMode.Items.Cast<object>().Single(item => item.ToString() == "禁止现场操作");
             Check(Find<TextBlock>(view, "ActionPolicyDraft").IsVisible, "the unsaved draft is visible before freshness expires");
-            clock.Advance(TimeSpan.FromSeconds(91));
+            clock.Advance(TimeSpan.FromSeconds(4));
+            view.RefreshReceiptFreshness();
+            Check(evidence.Items.OfType<string>().Single().Contains("设备已应用策略"), "85 seconds at KV plus 4 seconds locally is still current");
+            clock.Advance(TimeSpan.FromSeconds(1));
             view.RefreshReceiptFreshness();
             Check(evidence.Items.OfType<string>().All(row => row.Contains("历史回执 · 已超过 90 秒，待同步确认")),
-                "an elapsed 90s window degrades every per-screen receipt to historical wording");
+                "85 seconds at KV plus 5 seconds locally expires the original receipt");
             Check(summary.Text?.Contains("已超过 90 秒") == true && !summary.Text.Contains("已回报就绪"),
                 "the managed-background readiness summary also degrades after 90s");
             Check(stopMode.SelectedItem?.ToString() == "禁止现场操作" && Find<TextBlock>(view, "ActionPolicyDraft").IsVisible,

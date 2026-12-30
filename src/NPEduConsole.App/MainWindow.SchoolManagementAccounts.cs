@@ -19,6 +19,7 @@ public sealed partial class MainWindow
         if (_client != client || _school != school || _academicPages.Any(page => page.Content is SchoolManagementAccountsView)) return;
         var view = new SchoolManagementAccountsView(client, school, account)
         {
+            Journal = _accountOperationJournal,
             AccessLost = error => AcademicScopeUnavailable(error, client, school),
             OpenSchoolProfile = () => ShowSchoolProfileAsync(client, school)
         };

@@ -109,8 +109,10 @@ public sealed partial class ConsoleClient
         bool studyBanjianPolicy = true)
     {
         var session = CurrentSession;
-        var result = ReadData<T>(await SendAsync(method, path, session.Token, ct, version: "0.16", body: body, operationId: id,
-            classroomActionPolicy: true, studyBanjianPolicy: studyBanjianPolicy));
+        var envelope = await SendAsync(method, path, session.Token, ct, version: "0.16", body: body, operationId: id,
+            classroomActionPolicy: true, studyBanjianPolicy: studyBanjianPolicy);
+        var result = ReadData<T>(envelope);
+        if (result is ClassroomActionScope scope) scope.ServerTime = envelope.ServerTime!.Value;
         ct.ThrowIfCancellationRequested();
         if (!ReferenceEquals(session, _session)) throw new ConsoleApiException(401, "登录会话已改变，请重新登录。");
         return result;

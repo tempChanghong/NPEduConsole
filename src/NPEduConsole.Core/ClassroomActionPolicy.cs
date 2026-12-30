@@ -58,6 +58,8 @@ public sealed record ClassroomActionScreen(string ClassId, string BindingId, str
 public record ClassroomActionScope(string SchoolId, string TermId, string ScopeKind, string ScopeId, string ScopeName,
     ClassroomActionRules? SavedActions, ClassroomActionRoom[] Rooms, ClassroomActionScreen[] Screens, ClassroomUsbKey[] UsbKeys)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTimeOffset ServerTime { get; internal set; }
     public ClassroomActionOverrides? SavedClassActionOverrides { get; init; }
     public ClassroomActionRules? InheritedGradeActions { get; init; }
 }

@@ -44,6 +44,7 @@
       <Button x:Name="FieldReports" Content="运行报告" Classes="action" Click="ReportsClicked" />
       <Button x:Name="FieldRead" Content="刷新现场状态与回执" Classes="action" Click="ReadClicked" />
       <Button x:Name="FieldVerify" Content="核对本人回执" Classes="action" Click="VerifyClicked" IsVisible="False" />
+      <Button x:Name="FieldForget" Content="仅移除本机待核对记录" Classes="action" Click="ForgetClicked" IsVisible="False" />
       <Button x:Name="FieldRetry" Content="按原编号重试" Classes="action" Click="RetryClicked" IsVisible="False" />
     </WrapPanel>
   </Grid>

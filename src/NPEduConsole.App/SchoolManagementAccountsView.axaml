@@ -139,6 +139,7 @@
           <WrapPanel ItemSpacing="8" LineSpacing="6">
             <TextBox x:Name="ManagementRetryPin" Width="165" PasswordChar="●" MaxLength="8" IsVisible="False"
                      PlaceholderText="重新输入个人 PIN" AutomationProperties.Name="重新输入个人 PIN"/>
+            <Button x:Name="ManagementForget" Classes="action" Content="仅移除本机待核对记录" Click="ForgetClicked" IsVisible="False"/>
             <Button x:Name="ManagementRetry" Classes="action accent" Content="按原编号重试保存" Click="RetryClicked"/>
           </WrapPanel>
         </StackPanel>

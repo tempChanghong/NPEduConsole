@@ -82,6 +82,7 @@ internal static partial class Program
             new() { ["terms"] = 2, ["workspaces"] = 17, ["students"] = 560, ["screens"] = 18, ["accounts"] = 42,
                 ["publications"] = 230, ["studySettings"] = 8, ["seatVersions"] = 10, ["seatImages"] = 8 },
             new(12, 4), [], true)));
+        app.MapGet("/accounts/profile", () => Envelope(new { id = "admin" }));
         app.MapGet(school + "/management-accounts", () => Envelope(new SchoolManagementDirectory("main", "admin", "ADMIN",
         [
             new("admin", "陈主任", "admin", null, "LOCAL", "ADMIN", false, DateTimeOffset.Now, DateTimeOffset.Now, "LOCAL", false, true, [new("older-class", "高一（2）班", "G1-02", "TEACHER")]),
@@ -197,6 +198,11 @@ internal static partial class Program
             data = new DeviceDiagnosticPage(DateTimeOffset.UtcNow, 1,
                 [new("00000000-0000-0000-0000-000000000001", "main", "older-class", "screen-study", 1, false,
                     "ACTIVE", "ONLINE", DateTimeOffset.UtcNow, [], null, "教室终端", "前排大屏")], null)
+        }));
+        app.MapGet("/api/v2/npep/schools/main/study-sessions", (HttpRequest request) => Results.Json(new
+        {
+            protocolVersion = "0.17", requestId = request.Headers["X-Request-Id"].ToString(), serverTime = DateTimeOffset.UtcNow,
+            data = new { items = Array.Empty<object>(), cursor = (string?)null }
         }));
         app.MapGet("/api/v2/npep/schools/main/seating", (HttpRequest request) =>
             fixture.SeatingResponse?.Task ?? Task.FromResult<IResult>(Results.Json(new
@@ -608,6 +614,17 @@ internal static partial class Program
             denied.SetResult(Results.Json(new { success = false, code = "FORBIDDEN" }, statusCode: 403));
             await Until(() => recordsEntry.IsEffectivelyEnabled && calendar.IsEffectivelyVisible &&
                 !string.IsNullOrEmpty(Find<TextBlock>(calendar, "SchoolStudyStatus").Text), "stay on the calendar after denied lookup");
+            Click(Find<Button>(calendar, "StudyReportsButton"));
+            var reportsOnly = await AcademicPageAsync<StudySessionView>(main);
+            var evidenceOnly = Find<StudyEvidenceView>(reportsOnly, "Evidence");
+            await Until(() => evidenceOnly.IsEffectivelyVisible && Find<Button>(evidenceOnly, "ReadReportsButton").IsEffectivelyEnabled,
+                "a seating-only denial still allows independently authorized report reads");
+            Check(!Find<ComboBox>(evidenceOnly, "DevicePicker").IsEffectivelyVisible && !Find<Button>(evidenceOnly, "StudyEvidenceField").IsEffectivelyVisible,
+                "no device actions or previous target after seating denial");
+            Click(Find<Button>(evidenceOnly, "ReadReportsButton"));
+            await Until(() => Find<TextBlock>(evidenceOnly, "ReportsStatus").Text?.Contains("当前没有符合条件") == true, "reports endpoint authorized independently");
+            Click(Find<Button>(reportsOnly, "SessionBack"));
+            await Until(() => calendar.IsEffectivelyVisible && Find<Button>(calendar, "StudyReportsButton").IsFocused, "calendar restored after independent report read");
             fixture.SeatingResponse = null;
             await RoundTrip<StudyRecordsPage>("StudyClassRecords", "RecordsDone", "study-records");
             Click(roomBack);

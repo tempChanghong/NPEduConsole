@@ -19,14 +19,14 @@ public sealed partial class MainWindow
         if (_client is not { } client || _school is not { } school || room.TermId is not { } term || _academicPages.Count != 0) return;
         var device = _device is { } choice && choice.ScreenId == screen.Id ? screen.Devices.FirstOrDefault(row => row.Id == choice.Device.Id) : null;
         device ??= screen.Devices.Count == 1 ? screen.Devices[0] : null;
-        if (device is null)
+        if (device is null && screen.Devices.Count > 0)
         {
-            SetWorkspaceMessage(screen.Devices.Count > 1 ? "请先选择这台大屏的原生设备。" : "这台大屏暂无有效原生配对。", isError: false);
+            SetWorkspaceMessage("请先选择这台大屏的原生设备。", isError: false);
             return;
         }
 
-        var scope = new DeviceFieldScope(school.Id, term, room.Id, screen.Id, device.Id);
-        var view = new DeviceFieldActionView(client, scope, school.Name, room.Name, screen.Name, device.Name)
+        var scope = new DeviceFieldScope(school.Id, term, room.Id, screen.Id, device?.Id ?? "");
+        var view = new DeviceFieldActionView(client, scope, school.Name, room.Name, screen.Name, device?.Name ?? "暂无配对")
         {
             SessionExpired = error => { if (_client == client && _school == school) ReturnToLoginIfExpired(error); }
         };
@@ -36,6 +36,7 @@ public sealed partial class MainWindow
 
     internal async Task<bool> ShowDeviceFieldActionAsync(DeviceFieldActionView view)
     {
+        view.Journal = _deviceOperationJournal;
         view.CloseRequested = () => ReturnFromAcademicPage(view);
         view.OpenReportsPage = reports => ShowsAcademicPage(view) ? ShowDeviceRunReportsAsync(reports) : Task.FromResult(false);
         return await RunAcademicPageAsync(view, view.CanClose, view.End, view.StartAsync);

@@ -71,6 +71,8 @@ internal static partial class Program
 
             await VerifyFreshnessAndDraftSafeRefreshAsync(clientA, school, store, clock);
 
+            await VerifyOperationRestartAsync(profile.FullName, fixture, ownerA);
+
             var classroomScope = new PolicyPendingScope(ownerA.Server, ownerA.AccountId, "school-a", "classroom-action");
             var lostClassroomId = Guid.NewGuid();
             fixture.ClassroomReceipt = lostClassroomId;
@@ -163,7 +165,21 @@ internal static partial class Program
             Check(explicitPending.Value is null && store.Read(websiteScope) is null, "an explicit clear removes only the stored lookup");
             explicitView.End();
 
-            Console.WriteLine("PASS policy pending receipt: exact-ID restart/re-login recovery, account isolation, " +
+            Check(store.Reserve(PendingClassroom(ownerA, Guid.NewGuid(), clock.GetUtcNow())) &&
+                store.Reserve(PendingWebsite(ownerA, Guid.NewGuid(), clock.GetUtcNow())), "seed unreadable policy records");
+            var damaged = Directory.GetFiles(Path.Combine(profile.FullName, "policy-pending-receipts"), "*.json");
+            foreach (var file in damaged) File.WriteAllText(file, "{");
+            var classroom = new ClassroomActionPolicyView(clientA, school, new(), store, clock);
+            var website = new WebsitePolicyView(clientA, school, new(), store);
+            await classroom.StartAsync();
+            await website.StartAsync();
+            Check(Find<TextBlock>(classroom, "ReceiptStorageWarning").IsVisible && !Find<Button>(classroom, "ActionPolicyApply").IsEnabled &&
+                Find<TextBlock>(website, "ReceiptStorageWarning").IsVisible && !Find<Button>(website, "PublishButton").IsEnabled &&
+                damaged.All(file => File.ReadAllText(file) == "{"), "warn on damaged records without overwriting or publishing");
+            classroom.End();
+            website.End();
+
+            Console.WriteLine("PASS policy, management and field receipts: exact-ID restart/re-login recovery, account isolation, " +
                 "LoseAccess preservation, terminal cleanup and 90s receipt freshness with draft-safe refresh.");
         }
         finally
@@ -171,6 +187,46 @@ internal static partial class Program
             if (profile.Parent?.FullName == Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath())) &&
                 profile.Name.StartsWith("npedu-policy-pending-", StringComparison.Ordinal))
                 profile.Delete(recursive: true);
+        }
+    }
+
+    private static async Task VerifyOperationRestartAsync(string path, PolicyReceiptFixture fixture, DeviceOperationOwner owner)
+    {
+        var accounts = new AccountOperationJournal(path);
+        var accountKey = new DeviceOperationScope(owner.Server, owner.AccountId, "school-a", "", "management-account");
+        var reset = new AccountOperationEntry(Guid.NewGuid(), "RESET_PIN", "member", null);
+        var devices = new DeviceOperationJournal(path);
+        var device = Guid.NewGuid();
+        var scope = new DeviceFieldScope("school-a", "term-a", "class-a", "front", device.ToString("D"));
+        var deviceKey = DeviceFieldActionView.JournalKey(owner, scope);
+        var revoke = new DeviceOperationEntry(Guid.NewGuid(), device, 3, Action: "REVOKE");
+        Check(accounts.Reserve(accountKey, reset) && devices.Reserve(deviceKey, revoke), "reserve original requests");
+        Check(!accounts.Reserve(accountKey, reset with { RequestId = Guid.NewGuid() }) &&
+            accounts.Read(accountKey with { AccountId = "other" }) is null &&
+            devices.Read(DeviceFieldActionView.JournalKey(owner, scope with { BindingId = "rear" })) is null &&
+            !devices.Remove(deviceKey, Guid.NewGuid()), "isolate original actor and physical screen");
+
+        foreach (bool found in new[] { false, true })
+        {
+            using var client = new ConsoleClient(fixture.Origin);
+            var school = (await client.LoginAsync("LOCAL", "admin", "pin", CancellationToken.None)).Single();
+            fixture.ReturnOperations = found;
+            var management = new SchoolManagementAccountsView(client, school, null) { Journal = new(path) };
+            var current = scope with { DeviceId = found ? "" : Guid.NewGuid().ToString("D") };
+            var field = new DeviceFieldActionView(client, current, school.Name, "一班", "前屏", "测试机") { Journal = new(path) };
+            await management.StartAsync();
+            await field.StartAsync();
+            Check(!Find<Button>(field, "FieldRevoke").IsVisible && !Find<Button>(field, "FieldResume").IsVisible &&
+                Find<TextBlock>(field, "FieldIdentifiers").Text?.Contains(scope.DeviceId) == true, "read-only after replacement or unpairing");
+            Check(fixture.AccountRead == reset.RequestId && fixture.FieldRead == revoke.RequestId, "look up exact request IDs after login");
+            Check(!Find<Button>(management, "ManagementRetry").IsVisible && !Find<TextBox>(management, "ManagementRetryPin").IsVisible &&
+                !Find<Button>(field, "FieldRetry").IsVisible, "no replay of restored requests");
+            Check(Find<Button>(management, "ManagementForget").IsVisible == !found &&
+                Find<Button>(field, "FieldForget").IsVisible == !found, $"dismissal after explicit missing receipt {found}: {Find<TextBlock>(management, "ManagementStatus").Text} / {Find<TextBlock>(field, "FieldNotice").Text}");
+            Check(management.Changed == found && field.Revoked == found &&
+                (accounts.Read(accountKey) is null) == found && (devices.Read(deviceKey) is null) == found, "clear only verified requests");
+            management.End();
+            field.End();
         }
     }
 
@@ -207,6 +263,8 @@ internal static partial class Program
 
         public string Origin { get; }
         public string AccountId { get; set; } = "account-a";
+        public Guid? AccountRead, FieldRead;
+        public bool ReturnOperations { get; set; }
         public bool DenyWebsiteCatalog { get; set; }
         public Guid? ClassroomReceipt { get; set; }
         public Guid? WebsiteReceipt { get; set; }
@@ -224,6 +282,22 @@ internal static partial class Program
                 new { role = "ADMIN", school = new { id = "school-a", name = "验收学校",
                     terms = new[] { new { id = "term-a", status = "ACTIVE" } } } }
             }));
+            _app.MapGet("/api/v2/admin/schools/school-a/management-accounts/requests/{id:guid}", (Guid id) =>
+            {
+                AccountRead = id;
+                return ReturnOperations ? Envelope(new SchoolManagementReceipt(id, "member", "RESET_PIN", null))
+                    : Results.Json(new { success = false, code = "MANAGEMENT_ACCOUNT_RECEIPT_NOT_FOUND" }, statusCode: 404);
+            });
+            _app.MapGet("/api/v2/npep/schools/school-a/devices/{device}/field-actions/requests/{id:guid}", (HttpContext context, string device, Guid id) =>
+            {
+                FieldRead = id;
+                var target = new DeviceFieldTarget("school-a", "term-a", "class-a", "front", device, 3, "测试机", "REVOKED", null);
+                return ReturnOperations ? Results.Json(new { success = true, protocolVersion = "0.19", serverTime = DateTimeOffset.UtcNow,
+                    requestId = context.Request.Headers["X-Request-Id"].ToString(),
+                    data = new DeviceFieldResult(id, "REVOKE", target, ObservedAt, null, null, "REVOKED", null, null) })
+                    : Results.Json(new { success = false, protocolVersion = "0.19", serverTime = DateTimeOffset.UtcNow,
+                        requestId = context.Request.Headers["X-Request-Id"].ToString(), error = new { code = "FIELD_ACTION_NOT_FOUND" } }, statusCode: 404);
+            });
             _app.MapGet("/accounts/profile", () => Envelope(new { id = AccountId }));
             const string actionRoot = "/api/v2/npep/schools/school-a/classroom-action-policy";
             _app.MapGet(actionRoot, (HttpContext context) => Versioned(context, Catalog()));
@@ -288,7 +362,7 @@ internal static partial class Program
             data,
             protocolVersion = "0.16",
             requestId = context.Request.Headers["X-Request-Id"].ToString(),
-            serverTime = DateTimeOffset.UtcNow
+            serverTime = data is ClassroomActionScope scope ? scope.Screens[0].ObservedAt!.Value.AddSeconds(85) : DateTimeOffset.UtcNow
         });
 
         public void Dispose() => Task.Run(async () =>

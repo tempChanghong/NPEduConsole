@@ -108,7 +108,11 @@ public sealed partial class WebsitePolicyView : UserControl
         }
         PolicyPendingReceipt? stored;
         try { stored = _policyStore.Read(scope); }
-        catch (Exception error) when (PolicyPendingReceiptStore.IsAccessError(error)) { return; }
+        catch (Exception error) when (PolicyPendingReceiptStore.IsAccessError(error))
+        {
+            ReceiptStorageWarning.IsVisible = true;
+            return;
+        }
         if (stored is null || stored.PolicyKind != "website-policy" || stored.SchoolId != _school.Id) return;
         _pending.Value = new Write(stored.RequestId, new ClassroomActionTarget(stored.TermId, stored.ScopeKind, stored.ScopeId),
             null, "", Restored: true, ScopeLabel: stored.ScopeLabel, TermLabel: stored.TermLabel);
@@ -320,6 +324,7 @@ public sealed partial class WebsitePolicyView : UserControl
 
     private async void PublishClicked(object? sender, RoutedEventArgs args)
     {
+        if (ReceiptStorageWarning.IsVisible) return;
         if (_closing || _posting || _reading) return;
         if (_pending.Value is not { } write)
         {
@@ -607,7 +612,7 @@ public sealed partial class WebsitePolicyView : UserControl
         PreviewButton.IsVisible = _dirty && _preview is null && !unresolved;
         PreviewButton.IsEnabled = editable && _dirty && !unresolved && !incomplete && !NeedsDomain;
         PublishButton.IsVisible = unresolved ? !restored && _canRetry : _preview is not null && (!_narrow || _reviewStep);
-        PublishButton.IsEnabled = available && (unresolved ? !restored && _canRetry : !_downgradeBlocked && !incomplete && !NeedsDomain && _preview is { CanApply: true });
+        PublishButton.IsEnabled = !ReceiptStorageWarning.IsVisible && available && (unresolved ? !restored && _canRetry : !_downgradeBlocked && !incomplete && !NeedsDomain && _preview is { CanApply: true });
         PublishButton.Content = unresolved ? "按原申请重试" : "发布这份配置";
         PublishButton.Classes.Set("accent", !unresolved);
         ReceiptButton.IsVisible = unresolved;
