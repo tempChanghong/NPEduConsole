@@ -5,3 +5,10 @@ obj/
 .idea/
 *.user
 *.suo
+
+# Local UI captures and branding tool logs
+/--owner-recovery-ui/
+/--website-policy-timing-checks/
+/debug.log
+/images/branding/source/illustrator-build.txt
+/images/branding/source/illustrator-verification.txt
